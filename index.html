@@ -895,10 +895,9 @@ function vOzet(){
   const buAy=ym(today());
   const o=donemOzet(h=>ym(h.tarih)===buAy);
   const ayAd=AYLAR[new Date().getMonth()];
-  const kritikler=state.urunler.filter(u=>stokDurum(u)!=="ok");
+  // Anasayfadaki "Stok uyarısı" kutusu kaldırıldı (2026-11-29 isteği); kritik stok bildirimlerde (🔔) görünmeye devam eder
   const ajY=state.ajanda.length||state.faturalar.length||state.personeller.length?ajandaYakin():[];const ajG=ajY.filter(e=>e.tarih<today());
-  return `${ajY.length?`<div class="notice" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Ajanda:</b> ${ajG.length?ajG.length+" geciken, ":""}${ajY.length-ajG.length} kayıt 7 gün içinde · ${ajY.slice(0,3).map(e=>esc(e.baslik)+" ("+trDate(e.tarih)+")").join(", ")}${ajY.length>3?"…":""}</span><a href="#ajanda" style="font-size:.85rem">Ajandaya git</a></div>`:""}${kritikler.length?`<div class="notice" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Stok uyarısı:</b> ${kritikler.slice(0,5).map(u=>esc(u.ad)+" ("+fmtMiktar(stokMiktar(u))+")").join(", ")}${kritikler.length>5?" ve "+(kritikler.length-5)+" ürün daha":""}</span><a href="#stok" style="font-size:.85rem">Stoka git</a></div>`:""}
-  ${anaCiroHtml()}
+  return `${ajY.length?`<div class="notice" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Ajanda:</b> ${ajG.length?ajG.length+" geciken, ":""}${ajY.length-ajG.length} kayıt 7 gün içinde · ${ajY.slice(0,3).map(e=>esc(e.baslik)+" ("+trDate(e.tarih)+")").join(", ")}${ajY.length>3?"…":""}</span><a href="#ajanda" style="font-size:.85rem">Ajandaya git</a></div>`:""}  ${anaCiroHtml()}
   ${anaPzKartlar()}
   <section class="section-head"><h2>${ayAd} ${new Date().getFullYear()}</h2><span class="muted" style="font-size:.85rem">${o.adet} kayıt</span></section>
   <section class="kpis">
@@ -913,6 +912,8 @@ function vOzet(){
    1) En çok satan ürünler: bugün / son 7 gün / son 30 gün (bugün dahil). Satış = stok çıkışı (mağaza, pazaryeri siparişi, fatura, personel).
    2) Son 3 günde tükenen ürünler: 3 gün önce stoğu olup şu an 0 ya da eksi olanlar (2026-11-29 isteği; önceki: çok satıp tükenenler). */
 function anaUrunPanelleri(){
+  // Hızlı düzenlemede "pazaryerlerine de gönder" seçeneği için ilan durumları (Ürünler ekranıyla aynı kayıtlı bilgi)
+  try{pzIlanHazirla()}catch(e){}
   const t=today(),d7=gunEkle(t,-6),d30=gunEkle(t,-29),donem=["gun","hafta","ay"].includes(ui.encokDonem)?ui.encokDonem:"hafta";
   const bas={gun:t,hafta:d7,ay:d30}[donem];
   const adet=new Map(),ciro=new Map(),a30=new Map(),son=new Map();
@@ -932,20 +933,22 @@ function anaUrunPanelleri(){
     tukenen.push({u,n:a30.get(u.id)||0,son:son.get(u.id),tg})}
   tukenen.sort((a,b)=>String(b.tg||"").localeCompare(String(a.tg||""))||b.n-a.n);
   const ad=u=>`<b style="font-size:.88rem">${esc(u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(u.barkod||u.kod||"")}</div>`;
+  // Fiyat / stok hücresi: çift tıklayınca Ürünler ekranındaki hızlı düzenleme açılır (kalıcı kaydeder, ilanı olan pazaryerlerine de gönderir)
+  const ro=state.readonly,duz=(u,alan,metin,cls)=>`<td class="num ${cls}" ${ro?"":`data-dbl="${alan}" data-id="${u.id}" title="Çift tıklayın: ${alan==="stok"?"stoğu":"satış fiyatını"} değiştir (pazaryerlerine de gönderilir)" style="cursor:cell;text-decoration:underline dotted;text-underline-offset:3px"`}>${metin}</td>`;
   const resim=u=>typeof pzUrunResim==="function"?pzUrunResim(u,36):"";
   const sekme=(k,l)=>`<button class="small ${donem===k?"primary":""}" data-act="encokDonem" data-id="${k}" type="button">${l}</button>`;
   return `<div class="two">
     <section class="panel">
       <div class="section-head"><h2>🏆 En çok satan ürünler</h2><div class="filters">${sekme("gun","Bugün")}${sekme("hafta","Son 7 gün")}${sekme("ay","Son 30 gün")}</div></div>
-      ${enCok.length?`<div class="tscroll"><table><thead><tr><th style="width:28px">#</th><th>Ürün</th><th class="num">Satılan</th><th class="num">Ciro</th><th class="num">Stok</th></tr></thead><tbody>
-        ${enCok.map((x,i)=>{const s=stokMiktar(x.u);return `<tr><td class="muted">${i+1}</td><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num">${money(x.c)}</td><td class="num ${s<=0?"neg":""}">${fmtMiktar(s)}</td></tr>`}).join("")}
+      ${enCok.length?`<div class="tscroll"><table><thead><tr><th style="width:28px">#</th><th>Ürün</th><th class="num">Satılan</th><th class="num">Ciro</th><th class="num">Fiyat</th><th class="num">Stok</th></tr></thead><tbody>
+        ${enCok.map((x,i)=>{const s=stokMiktar(x.u);return `<tr><td class="muted">${i+1}</td><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num">${money(x.c)}</td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}</tr>`}).join("")}
       </tbody></table></div>`:`<div class="empty">${donem==="gun"?"Bugün":"Bu dönemde"} satış yok.</div>`}
-      <div class="muted" style="font-size:.75rem">Mağaza, pazaryeri, fatura ve personel satışlarının stok çıkışlarından hesaplanır; ciro KDV dahildir.</div>
+      <div class="muted" style="font-size:.75rem">Mağaza, pazaryeri, fatura ve personel satışlarının stok çıkışlarından hesaplanır; ciro KDV dahildir.${ro?"":" Fiyata ya da stoğa çift tıklayarak değiştirebilirsiniz."}</div>
     </section>
     <section class="panel">
       <div class="section-head"><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${tukenen.length?tukenen.length.toLocaleString("tr-TR")+" ürün · ":""}3 gün önce stokta vardı, şimdi yok</span></div>
-      ${tukenen.length?`<div class="tscroll" style="max-height:520px"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Stok</th></tr></thead><tbody>
-        ${tukenen.slice(0,100).map(x=>`<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num neg">${fmtMiktar(stokMiktar(x.u))}</td></tr>`).join("")}
+      ${tukenen.length?`<div class="tscroll" style="max-height:520px"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Fiyat</th><th class="num">Stok</th></tr></thead><tbody>
+        ${tukenen.slice(0,100).map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}</tr>`}).join("")}
       </tbody></table></div>${tukenen.length>100?`<div class="muted" style="font-size:.78rem">İlk 100 ürün gösteriliyor (toplam ${tukenen.length}).</div>`:""}`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
     </section>
   </div>`}
@@ -2513,7 +2516,7 @@ function vStok(){
     ${sayfaCubuk}
     ${all.length?`<div class="m-liste m-only">${gorunen.length?gorunen.map(u=>{const sec=urunSecim.has(u.id),g=(u.gorseller||[])[0];
       return `<div class="m-satir${sec?" secili":""}" data-act="mUrun" data-id="${u.id}" role="button" tabindex="0">${g?`<img class="m-resim" src="${esc(g)}" alt="" loading="lazy">`:`<span class="m-resim" aria-hidden="true">📦</span>`}
-        <span class="m-orta"><b>${esc(u.ad)}</b><small>${esc([u.barkod||u.kod,u.marka].filter(Boolean).join(" · ")||"—")}</small>${pzIlanRozet(u)}</span>
+        <span class="m-orta"><b>${esc(u.ad)}</b><small>${esc([u.barkod||u.kod,u.marka].filter(Boolean).join(" · ")||"—")}</small>${ui.uSekme==="siparis"?`<small style="color:${u.siparisTedarikci&&tedarikciById(u.siparisTedarikci)?"var(--accent)":"#b26a00"};font-weight:600">🚚 ${esc((tedarikciById(u.siparisTedarikci)||{}).ad||"Tedarikçi seçilmedi")}</small>`:""}${pzIlanRozet(u)}</span>
         <span class="m-sag"><b>${money(u.satisFiyat)}</b><small class="${u.durum==="yok"?"neg":u.durum==="kritik"?"uyari":""}">${u.durum==="yok"?"stokta yok":"stok "+fmtMiktar(u.miktar)}</small></span>${urunSecim.size?`<span class="m-sec" aria-hidden="true">${sec?"✓":""}</span>`:""}</div>`}).join(""):`<div class="empty">Filtreye uyan ürün yok.</div>`}</div>`:""}
     ${all.length?`<div class="tscroll m-masaustu"><table><thead><tr>${ro?"":`<th style="width:28px"><input type="checkbox" data-act="uSayfaSec" aria-label="Bu sayfadakileri seç" title="Bu sayfadakileri seç" ${sayfaSecili?"checked":""}></th>`}${URUN_KOL.map(c=>{const ak=URUN_SIRA[ui.sSira]&&(ui.sSira===c.artan||ui.sSira===c.azalan);const ok=ui.sSira===c.artan?"▲":ui.sSira===c.azalan?"▼":"↕";
         return `<th class="${c.sayi?"num":""}"><button type="button" data-act="uKolSira" data-id="${c.k}" title="${esc(c.l)} sütununa göre sırala (tekrar basınca ters çevirir)" style="all:unset;cursor:pointer;white-space:nowrap;${ak?"color:var(--fg);font-weight:700":""}">${c.l} <span style="opacity:${ak?1:.45}">${ok}</span></button></th>`}).join("")}<th></th></tr>
@@ -2525,7 +2528,7 @@ function vStok(){
       <td class="num ${u.gercek===0?"neg":""}" ${ro?"":`data-dbl="gercek" data-id="${u.id}" title="Çift tıklayın: depoda sayılan adedi girin${u.gercekZaman?" (son sayım "+new Date(Number(u.gercekZaman)).toLocaleDateString("tr-TR")+")":""}" style="cursor:cell"`}>${u.gercek==null?`<span class="muted" style="font-size:.8rem">sayılmadı</span>`:`${fmtMiktar(u.gercek)}${u.gercek===0&&u.miktar>0?`<div><span class="chip ornek" title="Depoda kalmadı; pazaryerinde tedarikçi stoğuyla satış sürüyor">Tedarikçiden</span></div>`:""}`}</td>
       <td class="num" ${ro?"":`data-dbl="alis" data-id="${u.id}" title="Çift tıklayın: alış fiyatını değiştir" style="cursor:cell"`}>${money(u.alisFiyat)}</td><td class="num" ${ro?"":`data-dbl="satis" data-id="${u.id}" title="Çift tıklayın: satış fiyatını değiştir" style="cursor:cell"`}>${money(u.satisFiyat)}</td>${(()=>{const x=tyKar(u);if(!x)return `<td class="num muted" title="Alış ya da satış fiyatı yok">—</td>`;const neg=x.kar<0;
         return `<td class="num" title="Trendyol'da satınca kalan kâr: ${money(x.kar)} (kâr % satış fiyatına göre; giderler Kâr hesabı sekmesinden)" style="font-weight:600;color:${neg?"var(--out)":"var(--in)"}"><button type="button" data-act="tyKarDetay" data-id="${u.id}" title="Giderleri göster (komisyon, kargo, hizmet bedeli…)" style="all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">${karYuzde(x.yuzde)}</button><div class="muted" style="font-size:.72rem;font-weight:400">${money(x.kar)}</div></td>`})()}<td>${pzFsHucre(u)}</td>
-      <td><div class="rowact">${state.readonly?"":`<button class="small primary" data-act="stokGiris" data-id="${u.id}" type="button">Giriş</button><button class="small" data-act="stokCikis" data-id="${u.id}" type="button">Çıkış</button><button class="small ghost" data-act="stokSayim" data-id="${u.id}" type="button">Sayım</button>${u.arsiv?`<button class="small ghost" data-act="arsivCikar" data-id="${u.id}" type="button" title="Arşivden çıkar (${esc(u.arsivNeden||"")})">🗄️</button>`:""}<button class="small${u.siparisVerilecek?" primary":" ghost"}" data-act="sipVerilecek" data-id="${u.id}" type="button" title="${u.siparisVerilecek?"Sipariş verildi: listeden çıkar":"Sipariş verilecekler listesine ekle"}">${u.siparisVerilecek?"✓ Verildi":"🛒"}</button>`}<button class="small ghost" data-act="stokGecmis" data-id="${u.id}" type="button">Hareketler</button>${state.readonly?"":`<button class="small ghost" data-act="editUrun" data-id="${u.id}" type="button">Düzenle</button>`}</div></td></tr>`).join("")}
+      <td><div class="rowact">${!state.readonly&&ui.uSekme==="siparis"?sipTedSecim(u):""}${state.readonly?"":`<button class="small primary" data-act="stokGiris" data-id="${u.id}" type="button">Giriş</button><button class="small" data-act="stokCikis" data-id="${u.id}" type="button">Çıkış</button><button class="small ghost" data-act="stokSayim" data-id="${u.id}" type="button">Sayım</button>${u.arsiv?`<button class="small ghost" data-act="arsivCikar" data-id="${u.id}" type="button" title="Arşivden çıkar (${esc(u.arsivNeden||"")})">🗄️</button>`:""}<button class="small${u.siparisVerilecek?" primary":" ghost"}" data-act="sipVerilecek" data-id="${u.id}" type="button" title="${u.siparisVerilecek?"Sipariş verildi: listeden çıkar":"Sipariş verilecekler listesine ekle"}">${u.siparisVerilecek?"✓ Verildi":"🛒"}</button>`}<button class="small ghost" data-act="stokGecmis" data-id="${u.id}" type="button">Hareketler</button>${state.readonly?"":`<button class="small ghost" data-act="editUrun" data-id="${u.id}" type="button">Düzenle</button>`}</div></td></tr>`).join("")}
     </tbody></table></div>`:`<div class="empty">${"Henüz ürün yok. <b>+ Ürün ekle</b> ile defter, kalem, boya gibi ürünlerinizi ve mevcut stok miktarlarını girin. Sonra mal geldiğinde <b>Giriş</b>, sattığınızda <b>Çıkış</b> yapın."}</div>`}
     ${sayfaSay>1?sayfaCubuk.replace('id="fSBoyut"','id="fSBoyut2"'):""}
   </section>`;
@@ -4349,6 +4352,36 @@ const tAnahtar=s=>tdLow(s).replace(/[^a-z0-9çğıöşü]/g,"");
 function kisaHash(s){let h=5381;for(const c of String(s))h=((h<<5)+h+c.charCodeAt(0))>>>0;return h.toString(36)}
 const tedarikciListe=()=>[...state.tedarikciler].sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"));
 const tedarikciById=id=>state.tedarikciler.find(t=>t.id===id);
+/* Sipariş verilecek ürünün tedarikçisi (2026-11-29): ürün kaydında siparisTedarikci = tedarikçi id'si.
+   Ürünler › Sipariş verilecekler'de seçilir; Tedarikçiler › firma adına tıklayınca o firmaya verilecek ürünler listelenir. */
+const sipTedSecim=u=>`<select data-sipted="${esc(u.id)}" aria-label="Tedarikçi" title="Bu ürünün siparişi hangi tedarikçiye verilecek" style="padding:4px 6px;font-size:.82rem;max-width:180px${u.siparisTedarikci&&tedarikciById(u.siparisTedarikci)?";border-color:var(--accent);background:var(--accent-soft)":""}"><option value="">🚚 Tedarikçi seç…</option>${tedarikciListe().map(t=>`<option value="${esc(t.id)}" ${u.siparisTedarikci===t.id?"selected":""}>${esc(t.ad)}</option>`).join("")}</select>`;
+async function sipTedYaz(uid,tid){const u=state.urunler.find(x=>x.id===uid);if(!u||state.readonly)return;const {id:_,...rest}=u;
+  try{await api.setDoc("urunler",u.id,{...rest,siparisTedarikci:tid||""});const t=tedarikciById(tid);toast(t?`🚚 ${u.ad.slice(0,40)} → ${t.ad} sipariş listesine eklendi`:"Tedarikçi kaldırıldı")}catch(e){toast(errMsg(e))}}
+document.addEventListener("change",e=>{const s=e.target.closest&&e.target.closest("select[data-sipted]");if(s)sipTedYaz(s.dataset.sipted,s.value)});
+// Bir tedarikçiye sipariş verilecek ürünler (firma adına tıklayınca)
+const tdSipUrunler=tid=>state.urunler.filter(u=>u.siparisVerilecek&&u.siparisTedarikci===tid).sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"));
+const tdSonFiyat=(tid,u)=>{let en=null;for(const f of state.tfiyatlar){if(f.tedarikciId!==tid)continue;if(f.urunId===u.id||(u.barkod&&String(f.barkod||"")===String(u.barkod))){if(!en||String(f.tarih||"")>String(en.tarih||""))en=f}}return en};
+function tdSipModal(tid){const t=tedarikciById(tid);if(!t)return;
+  const ciz=root=>{const l=tdSipUrunler(tid),ro=state.readonly;
+    root.querySelector("#tsIc").innerHTML=l.length?`<div class="tscroll"><table class="kart-yok"><thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">${esc(t.ad)} fiyatı</th><th></th></tr></thead><tbody>
+      ${l.map(u=>{const f=tdSonFiyat(tid,u),s=stokMiktar(u);return `<tr><td><b style="font-size:.88rem">${esc(u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(u.barkod||u.kod||"")}${u.marka?" · "+esc(u.marka):""}</div></td>
+        <td class="num ${s<=0?"neg":""}">${fmtMiktar(s)}</td><td class="num">${f?money(f.fiyat)+`<div class="muted" style="font-size:.7rem">${f.tarih?trDate(String(f.tarih).slice(0,10)):""}</div>`:`<span class="muted">—</span>`}</td>
+        <td>${ro?"":`<div class="rowact"><button class="small primary" type="button" data-m="verildi" data-u="${esc(u.id)}" title="Sipariş verildi: listeden çıkar">✓ Verildi</button><button class="small ghost" type="button" data-m="cikar" data-u="${esc(u.id)}" title="Bu firmadan çıkar (sipariş verilecekler listesinde kalır)">✕ Firmadan çıkar</button></div>`}</td></tr>`}).join("")}
+      </tbody></table></div>`:`<div class="empty">${esc(t.ad)} için sipariş verilecek ürün yok. Ürünler › 🛒 Sipariş verilecekler'de ürünün yanındaki tedarikçi kutusundan bu firmayı seçin.</div>`;
+    const f=root.querySelector(".modal-foot");if(f)f.querySelectorAll("[data-m=form],[data-m=kopya],[data-m=hepsi]").forEach(b=>b.disabled=!l.length)};
+  openModal(`<div class="section-head"><h2>🚚 ${esc(t.ad)} · sipariş verilecekler</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div id="tsIc"></div>
+    <div class="modal-foot" style="flex-wrap:wrap"><button type="button" data-m="close">Kapat</button><button type="button" data-m="kopya">📋 Listeyi kopyala</button>${state.readonly?"":`<button type="button" data-m="hepsi">✓ Hepsi verildi</button><button type="button" class="primary" data-m="form">📝 Sipariş formu hazırla</button>`}</div>`,
+  root=>{root.style.maxWidth="760px";ciz(root);
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m,l=tdSipUrunler(tid);
+      if(m==="close")return closeModal();
+      const yaz=async(u,patch)=>{const {id:_,...rest}=u;await api.setDoc("urunler",u.id,{...rest,...patch})};
+      if(m==="verildi"||m==="cikar"){const u=state.urunler.find(x=>x.id===b.dataset.u);if(!u)return;b.disabled=true;
+        try{await yaz(u,m==="verildi"?{siparisVerilecek:false,siparisVerilecekZaman:null,siparisTedarikci:""}:{siparisTedarikci:""});ciz(root)}catch(err){b.disabled=false;toast(errMsg(err))}return}
+      if(m==="hepsi"){if(!l.length)return;b.disabled=true;try{for(const u of l)await yaz(u,{siparisVerilecek:false,siparisVerilecekZaman:null,siparisTedarikci:""});toast(l.length+" ürün sipariş verildi olarak işaretlendi");ciz(root)}catch(err){b.disabled=false;toast(errMsg(err))}return}
+      if(m==="kopya"){const metin=`${t.ad} sipariş listesi\n`+l.map((u,i)=>`${i+1}. ${u.ad}${u.barkod?" ("+u.barkod+")":""}`).join("\n");try{await navigator.clipboard.writeText(metin);toast("Liste kopyalandı")}catch(err){toast("Kopyalanamadı")}return}
+      if(m==="form"){if(!l.length)return;closeModal();
+        siparisForm(null,{tedarikciId:tid,tel:t.tel||"",satirlar:l.map(u=>{const f=tdSonFiyat(tid,u);return {urunId:u.id,ad:u.ad,barkod:u.barkod||"",miktar:1,birim:u.birim||"Adet",birimFiyat:f?r2(Number(f.fiyat)||0):"",kdvOran:Number(u.kdvOran)||20}})})}})})}
 function barkodHaritasi(){const m=new Map();for(const u of state.urunler){const b=String(u.barkod??"").trim();if(b)m.set(b,u)}return m}
 const urunByBarkod=b=>{b=String(b??"").trim();return b?state.urunler.find(u=>String(u.barkod??"").trim()===b)||null:null};
 function tdUrunBul(raw){if(!raw)return null;const b=urunByBarkod(raw);if(b)return b;const q=tdLow(raw);if(q.length<3)return null;return state.urunler.find(u=>tdLow(u.ad)===q)||null}
@@ -4436,10 +4469,11 @@ function vSiparis(){
       <td><div class="rowact">${ro?"":`<button class="small ghost" data-act="editSiparis" data-id="${s.id}" type="button">Aç</button>`}<button class="small primary" data-act="sipWa" data-id="${s.id}" type="button">🟢 WhatsApp'tan ilet</button><button class="small" data-act="sipPdf" data-id="${s.id}" type="button" title="Siparişi PDF olarak WhatsApp'tan gönder">📄 PDF gönder</button>${sipMobil()?"":`<button class="small ghost" data-act="sipWa" data-web="1" data-id="${s.id}" type="button" title="WhatsApp masaüstü uygulaması yüklü değilse">WhatsApp Web</button>`}<button class="small ghost" data-act="sipKopya" data-id="${s.id}" type="button">Metni kopyala</button></div></td></tr>`).join("")}
     </tbody></table></div>`:`<div class="empty">${all.length?"Bu filtrede sipariş yok.":"Henüz sipariş yok. <b>+ Yeni sipariş</b> ile tedarikçiye vereceğiniz siparişi hazırlayın, <b>WhatsApp'tan ilet</b> ile gönderin."}</div>`}
   </section>`}
-function siparisForm(existing){
+// taslak: yeni siparişin önceden doldurulmuş alanları (ör. Tedarikçiler › firma › "Sipariş formu hazırla")
+function siparisForm(existing,taslak){
   const yeniSatir=()=>({urunId:"",ad:"",barkod:"",miktar:1,birim:"Adet",birimFiyat:"",kdvOran:20});sipPdfOnYukle();
   let tedKarar=null,bekleyen=null;// listede olmayan tedarikçi: "kaydet" | "tek"
-  const s=existing?JSON.parse(JSON.stringify(existing)):{no:yeniSiparisNo(),tedarikciId:"",tedarikciAd:"",tel:"",tarih:today(),durum:"Taslak",satirlar:[yeniSatir()],notlar:""};
+  const s=existing?JSON.parse(JSON.stringify(existing)):Object.assign({no:yeniSiparisNo(),tedarikciId:"",tedarikciAd:"",tel:"",tarih:today(),durum:"Taslak",satirlar:[yeniSatir()],notlar:""},taslak||{});
   if(!s.satirlar||!s.satirlar.length)s.satirlar=[yeniSatir()];
   const tedOpts=()=>tedarikciListe().map(t=>`<option value="${t.id}" ${s.tedarikciId===t.id?"selected":""}>${esc(t.ad)}</option>`).join("");
   const satTut=x=>r2((Number(x.miktar)||0)*(Number(x.birimFiyat)||0));
@@ -4562,11 +4596,14 @@ function vTedarik(){
   </section>
   <section class="panel">
     <div class="section-head"><h2>Tedarikçi firmalar</h2>${ro?"":`<button class="small primary" data-act="tdYeni" type="button">+ Tedarikçi ekle</button>`}</div>
-    ${ts.length?`<div class="tscroll"><table><thead><tr><th>Firma</th><th class="hide-m">Web sitesi</th><th class="hide-m">Telefon</th><th class="num">Kayıtlı fiyat</th><th></th></tr></thead><tbody>${ts.map(t=>`<tr><td><b class="td-ad">${esc(t.ad)}</b>${t.not?`<div class="muted" style="font-size:.8rem">${esc(t.not)}</div>`:""}${t.aramaUrl?"":`<div style="font-size:.78rem;color:var(--warn)">arama adresi yok — yalnızca site açılır</div>`}</td>
+    ${(()=>{const sipTop=state.urunler.filter(u=>u.siparisVerilecek).length,secsiz=state.urunler.filter(u=>u.siparisVerilecek&&!(u.siparisTedarikci&&tedarikciById(u.siparisTedarikci))).length;
+      return sipTop?`<div class="muted" style="font-size:.85rem">🛒 Sipariş verilecek ${sipTop.toLocaleString("tr-TR")} ürün var${secsiz?` · <a href="#stok" data-act="tdSipSecsiz">${secsiz.toLocaleString("tr-TR")} tanesinin tedarikçisi seçilmedi</a>`:""}. Firma adına tıklayınca o firmaya verilecek ürünler açılır.</div>`:""})()}
+    ${ts.length?`<div class="tscroll"><table><thead><tr><th>Firma</th><th class="num">Sipariş verilecek</th><th class="hide-m">Web sitesi</th><th class="hide-m">Telefon</th><th class="num">Kayıtlı fiyat</th><th></th></tr></thead><tbody>${ts.map(t=>{const sn=tdSipUrunler(t.id).length;return `<tr><td><a href="#" data-act="tdSipListe" data-id="${esc(t.id)}" title="${esc(t.ad)} firmasına sipariş verilecek ürünleri göster"><b class="td-ad">${esc(t.ad)}</b></a>${t.not?`<div class="muted" style="font-size:.8rem">${esc(t.not)}</div>`:""}${t.aramaUrl?"":`<div style="font-size:.78rem;color:var(--warn)">arama adresi yok — yalnızca site açılır</div>`}</td>
+      <td class="num">${sn?`<button class="small primary" data-act="tdSipListe" data-id="${esc(t.id)}" type="button">🛒 ${sn.toLocaleString("tr-TR")} ürün</button>`:`<span class="muted">—</span>`}</td>
       <td class="hide-m">${siteAdresi(t)?`<a href="${esc(siteAdresi(t))}" target="_blank" rel="noopener">${esc(t.site)}</a>`:"—"}</td>
       <td class="hide-m">${t.tel?`<a href="tel:${esc(t.tel)}">${esc(t.tel)}</a>`:"—"}</td>
       <td class="num">${fSay.get(t.id)||0}</td>
-      <td>${ro?"":`<div class="rowact"><button class="small ghost" data-act="tdDuz" data-id="${esc(t.id)}" type="button">Düzenle</button></div>`}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Henüz tedarikçi yok.</div>`}
+      <td>${ro?"":`<div class="rowact"><button class="small ghost" data-act="tdDuz" data-id="${esc(t.id)}" type="button">Düzenle</button></div>`}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Henüz tedarikçi yok.</div>`}
   </section>`;
 }
 // Canlı sonuç tablosu: Liste / Net fiyat / Stok sütunları tüm tedarikçilerde alt alta hizalı
@@ -7772,6 +7809,8 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="esKat"){e.preventDefault();if(firmaRol!=="sahip"&&state.readonly){toast("Yetkiniz yok");return}pzKatEslesModal(b.dataset.k,b.dataset.p)}
   else if(a==="esMarka"){e.preventDefault();pzMarkaEslesModal(b.dataset.k,b.dataset.p)}
   else if(a==="encokDonem"){ui.encokDonem=id;render()}
+  else if(a==="tdSipListe"){e.preventDefault();tdSipModal(id)}
+  else if(a==="tdSipSecsiz"){e.preventDefault();ui.uSekme="siparis";location.hash="#stok";render()}
   // Telefon: ürün satırına dokununca işlem sayfası (seçim modundaysa seçer / bırakır)
   else if(a==="mUrun"){const u=state.urunler.find(x=>x.id===id);if(!u)return;
     if(urunSecim.size&&!state.readonly){if(urunSecim.has(id))urunSecim.delete(id);else urunSecim.add(id);render();return}
@@ -7779,6 +7818,7 @@ document.getElementById("main").addEventListener("click",async e=>{
     if(!ro)og.push({ik:"✏️",ad:"Düzenle",fn:()=>mAksiyon("editUrun",id)},{ik:"⬇️",ad:"Stok girişi",fn:()=>mAksiyon("stokGiris",id)},{ik:"⬆️",ad:"Stok çıkışı",fn:()=>mAksiyon("stokCikis",id)},
       {ik:"🔢",ad:"Stoğu değiştir",fn:()=>hizliDuzenle(id,"stok")},{ik:"💰",ad:"Satış fiyatını değiştir",fn:()=>hizliDuzenle(id,"satis")},{ik:"🏷️",ad:"Alış fiyatını değiştir",fn:()=>hizliDuzenle(id,"alis")});
     og.push({ik:"📜",ad:"Stok hareketleri",fn:()=>mAksiyon("stokGecmis",id)});
+    if(!ro&&u.siparisVerilecek&&state.tedarikciler.length)og.push({ik:"🚚",ad:"Tedarikçi: "+((tedarikciById(u.siparisTedarikci)||{}).ad||"seçilmedi")+" (değiştir)",fn:()=>mSheetAc(`<b>Tedarikçi seç</b><small>${esc(u.ad)}</small>`,[...tedarikciListe().map(t=>({ik:u.siparisTedarikci===t.id?"✓":"🚚",ad:t.ad,fn:()=>sipTedYaz(id,t.id)})),"-",{ik:"✕",ad:"Tedarikçiyi kaldır",fn:()=>sipTedYaz(id,"")}])});
     if(!ro)og.push({ik:"🛒",ad:u.siparisVerilecek?"Sipariş verildi, listeden çıkar":"Sipariş verilecekler listesine ekle",fn:()=>mAksiyon("sipVerilecek",id)},"-",{ik:"☑",ad:"Seç (toplu işlem için)",fn:()=>{urunSecim.add(id);render()}});
     mSheetAc(`<b>${esc(u.ad)}</b><small>${esc(u.barkod||u.kod||"")} · ${money(u.satisFiyat)} · stok ${fmtMiktar(stokMiktar(u))}</small>`,og)}
   else if(a==="mFiltre"){ui.mFiltre=!ui.mFiltre;render()}
