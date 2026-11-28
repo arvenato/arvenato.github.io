@@ -137,10 +137,13 @@ main{padding-block:20px 60px;display:flex;flex-direction:column;gap:20px}
 h2{font-family:var(--font-display);font-size:1.15rem;margin:0;text-wrap:balance}
 .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.ciro-izgara{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;align-items:start}
 .ciro-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-@media (max-width:1000px){.ciro-izgara{grid-template-columns:1fr}}
-@media (max-width:520px){.ciro-top{grid-template-columns:1fr}}
+.ciro-pz-izgara{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ciro-pz-kart{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.ciro-pz-bas{display:flex;align-items:center;gap:6px;margin-bottom:2px}.ciro-pz-bas b{font-size:.9rem}
+.ciro-pz-sat{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:baseline;font-size:.8rem}
+.ciro-pz-sat span{color:var(--muted);white-space:nowrap}.ciro-pz-sat small{white-space:nowrap}.ciro-pz-sat b{font-family:var(--font-num);text-align:right;font-size:.86rem}.ciro-pz-sat small{color:var(--muted);font-size:.7rem;text-align:right}
+@media (max-width:520px){.ciro-top{grid-template-columns:1fr}.ciro-pz-izgara{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .kpi .lbl{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
 .kpi .val{font-family:var(--font-num);font-size:1.35rem;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -883,14 +886,11 @@ function anaCiroHtml(){
     for(const [a,,b0,b1] of ARA){let c=0,n=0;for(const x of v.liste||[]){const t=Number(x.siparisTarihi);if(t>=b0&&t<b1&&!IPTAL.test(String(x.durum||""))){c+=ciroT(x);n++}}
       s[a]={c:r2(c),n};top[a].c+=c;top[a].n+=n}}
   const rozet=k=>`<span class="pzk-lg" style="display:inline-flex;min-width:38px;justify-content:center;font-size:.72rem;padding:2px 6px;border-radius:6px;font-weight:700;color:${PZ_RENK[k]};background:color-mix(in srgb,${PZ_RENK[k]} 10%,var(--surface))">${esc(ANA_KISA[k])}</span>`;
-  const hucre=x=>`<td class="num"><b>${money(x.c)}</b><div class="muted" style="font-size:.72rem">${x.n.toLocaleString("tr-TR")} sipariş</div></td>`;
+  // Üstte bütün pazaryerlerinin toplamı (3 kart, tam genişlik), altında her pazaryeri bir kart (satıra yayılır, boşluk kalmaz)
+  const sat=(ad,x)=>`<div class="ciro-pz-sat" title="${x.n.toLocaleString("tr-TR")} sipariş"><span>${ad}</span><b>${money(x.c)}</b><small>(${x.n.toLocaleString("tr-TR")})</small></div>`;
   return `<section class="section-head"><h2>Pazaryeri cirosu</h2><span class="muted" style="font-size:.85rem">Bütün pazaryerleri · KDV dahil, iptal / iade hariç${eksik?" · ⏳ 30 günlük siparişler okunuyor, rakamlar tamamlanacak":""}</span></section>
-  <section class="ciro-izgara">
-    <div class="ciro-top">${ARA.map(([a,ad])=>kpi(ad+" ciro",money(r2(top[a].c)),top[a].n.toLocaleString("tr-TR")+" sipariş · bütün pazaryerleri")).join("")}</div>
-    <div class="panel ciro-pz" style="padding:8px 12px"><div class="tscroll"><table><thead><tr><th>Pazaryeri</th><th class="num">Dün</th><th class="num">Son 7 gün</th><th class="num">Son 30 gün</th></tr></thead><tbody>
-      ${goster.map(k=>`<tr><td style="white-space:nowrap">${rozet(k)} ${esc(PZ_ADLAR[k])}</td>${hucre(pzS[k].dun)}${hucre(pzS[k].g7)}${hucre(pzS[k].g30)}</tr>`).join("")}
-    </tbody></table></div></div>
-  </section>`}
+  <section class="ciro-top">${ARA.map(([a,ad])=>kpi(ad+" ciro",money(r2(top[a].c)),top[a].n.toLocaleString("tr-TR")+" sipariş · bütün pazaryerleri")).join("")}</section>
+  <section class="ciro-pz-izgara">${goster.map(k=>`<div class="ciro-pz-kart"><div class="ciro-pz-bas">${rozet(k)} <b>${esc(PZ_ADLAR[k])}</b></div>${sat("Dün",pzS[k].dun)}${sat("7 gün",pzS[k].g7)}${sat("30 gün",pzS[k].g30)}</div>`).join("")}</section>`}
 function vOzet(){
   const buAy=ym(today());
   const o=donemOzet(h=>ym(h.tarih)===buAy);
@@ -911,7 +911,7 @@ function vOzet(){
 }
 /* Anasayfa ürün panelleri (2026-11-29, "Son hareketler" ve "Bu ay satış kanalları" yerine):
    1) En çok satan ürünler: bugün / son 7 gün / son 30 gün (bugün dahil). Satış = stok çıkışı (mağaza, pazaryeri siparişi, fatura, personel).
-   2) Tükenen çok satanlar: son 30 günde 5'ten fazla satılıp stoğu bitmiş (0 ya da eksi) ürünler. */
+   2) Son 3 günde tükenen ürünler: 3 gün önce stoğu olup şu an 0 ya da eksi olanlar (2026-11-29 isteği; önceki: çok satıp tükenenler). */
 function anaUrunPanelleri(){
   const t=today(),d7=gunEkle(t,-6),d30=gunEkle(t,-29),donem=["gun","hafta","ay"].includes(ui.encokDonem)?ui.encokDonem:"hafta";
   const bas={gun:t,hafta:d7,ay:d30}[donem];
@@ -921,7 +921,16 @@ function anaUrunPanelleri(){
     if(tr>=bas){adet.set(h.urunId,(adet.get(h.urunId)||0)+m);ciro.set(h.urunId,(ciro.get(h.urunId)||0)+m*(Number(h.birimFiyat)||0))}}
   const uBul=new Map(state.urunler.map(u=>[u.id,u]));
   const enCok=[...adet.entries()].map(([id,n])=>({u:uBul.get(id),n,c:r2(ciro.get(id)||0)})).filter(x=>x.u).sort((a,b)=>b.n-a.n||b.c-a.c).slice(0,15);
-  const tukenen=[...a30.entries()].filter(([,n])=>n>5).map(([id,n])=>({u:uBul.get(id),n,son:son.get(id)})).filter(x=>x.u&&stokMiktar(x.u)<=0).sort((a,b)=>b.n-a.n);
+  // Son 3 günde tükenen: 3 gün önceki stoğu 0'dan büyükken şu an 0 ya da eksi olan ürünler; tükendiği gün hareketlerden bulunur
+  const d3=gunEkle(t,-2),hrk=new Map();
+  for(const h of state.stokHareketleri){if(!h.urunId)continue;(hrk.get(h.urunId)||hrk.set(h.urunId,[]).get(h.urunId)).push(h)}
+  const tukenen=[];
+  for(const u of state.urunler){if(stokMiktar(u)>0)continue;const l=hrk.get(u.id)||[];
+    let s=Number(u.acilis)||0;const yeni=[];for(const h of l){if(String(h.tarih||"")<d3)s+=Number(h.miktar)||0;else yeni.push(h)}
+    if(!(s>0)||!yeni.length)continue;
+    yeni.sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))||(a.olusturma||0)-(b.olusturma||0));let tg="";for(const h of yeni){s+=Number(h.miktar)||0;if(s<=0&&!tg)tg=h.tarih;if(s>0)tg=""}
+    tukenen.push({u,n:a30.get(u.id)||0,son:son.get(u.id),tg})}
+  tukenen.sort((a,b)=>String(b.tg||"").localeCompare(String(a.tg||""))||b.n-a.n);
   const ad=u=>`<b style="font-size:.88rem">${esc(u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(u.barkod||u.kod||"")}</div>`;
   const resim=u=>typeof pzUrunResim==="function"?pzUrunResim(u,36):"";
   const sekme=(k,l)=>`<button class="small ${donem===k?"primary":""}" data-act="encokDonem" data-id="${k}" type="button">${l}</button>`;
@@ -934,10 +943,10 @@ function anaUrunPanelleri(){
       <div class="muted" style="font-size:.75rem">Mağaza, pazaryeri, fatura ve personel satışlarının stok çıkışlarından hesaplanır; ciro KDV dahildir.</div>
     </section>
     <section class="panel">
-      <div class="section-head"><h2>⚠️ Tükenen çok satanlar</h2><span class="muted" style="font-size:.85rem">son 30 günde 5'ten fazla satıldı, stokta yok</span></div>
-      ${tukenen.length?`<div class="tscroll" style="max-height:520px"><table><thead><tr><th>Ürün</th><th class="num">30 günde satılan</th><th>Son satış</th><th class="num">Stok</th></tr></thead><tbody>
-        ${tukenen.slice(0,100).map(x=>`<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="date">${x.son?trDate(x.son):"—"}</td><td class="num neg">${fmtMiktar(stokMiktar(x.u))}</td></tr>`).join("")}
-      </tbody></table></div>${tukenen.length>100?`<div class="muted" style="font-size:.78rem">İlk 100 ürün gösteriliyor (toplam ${tukenen.length}).</div>`:""}`:`<div class="empty">Son 30 günde çok satıp tükenen ürün yok.</div>`}
+      <div class="section-head"><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${tukenen.length?tukenen.length.toLocaleString("tr-TR")+" ürün · ":""}3 gün önce stokta vardı, şimdi yok</span></div>
+      ${tukenen.length?`<div class="tscroll" style="max-height:520px"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Stok</th></tr></thead><tbody>
+        ${tukenen.slice(0,100).map(x=>`<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num neg">${fmtMiktar(stokMiktar(x.u))}</td></tr>`).join("")}
+      </tbody></table></div>${tukenen.length>100?`<div class="muted" style="font-size:.78rem">İlk 100 ürün gösteriliyor (toplam ${tukenen.length}).</div>`:""}`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
     </section>
   </div>`}
 function kpi(l,v,s,neg,pos){return `<div class="kpi"><span class="lbl">${l}</span><span class="val ${neg?"neg":pos?"pos":""}">${v}</span><span class="sub">${s||""}</span></div>`}
