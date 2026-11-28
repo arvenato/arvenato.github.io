@@ -5775,7 +5775,7 @@ async function gdTekrarEkle(l){if(gdIs)return;const f=firmaId;gdIs="Hazırlanıy
     else toast(eksik.length?"Eksik bilgi: "+eksik.slice(0,2).join(" · "):"Eklenecek bir şey yok")}
   catch(e){toast(e.message||String(e))}
   finally{gdIs="";render()}}
-async function gdOnaySorgula(){if(gdIs)return;const f=firmaId,l=pzGonderimListe().filter(x=>x.durum==="gonderildi"&&(!ui.gdPz||x.p===ui.gdPz)).slice(0,100);if(!l.length)return;
+async function gdOnaySorgula(){if(gdIs)return;const f=firmaId,l=pzGonderimListe().filter(x=>x.durum==="gonderildi"&&(!ui.gdPz||x.p===ui.gdPz));if(!l.length)return;
   let yk={},n=0,tamam=0,red=0;const kaydet=async()=>{if(!Object.keys(yk).length)return;const t=((state.ayarEk||{}).pzUrunAc||{}),y={...t};for(const id of Object.keys(yk))y[id]={...(t[id]||{}),...yk[id]};await api.setDoc("ayar","pzUrunAc",y);yk={}};
   try{for(const x of l){if(firmaId!==f)return;n++;gdIs=`Onay durumları soruluyor… ${n}/${l.length}`;renderSonra();
       try{const r=await pzCagir({islem:"urunSonuc",pazaryeri:x.p,kod:x.u.kod||x.u.barkod,id:x.sid||""});
