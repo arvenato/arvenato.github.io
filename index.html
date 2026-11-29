@@ -2406,6 +2406,10 @@ async function firmaAktarModal(){
     <div class="field"><label for="faHedef">Hedef firma</label><select id="faHedef">${firmalar.map(f=>`<option value="${esc(f.id)}">${esc(f.ad)}</option>`).join("")}</select></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:140px"><label for="faEski">Stok kodundan kaldırılacak önek</label><input id="faEski" value="SYF"></div>
       <div class="field" style="flex:1;min-width:140px"><label for="faYeni">Yeni stok kodu öneki</label><input id="faYeni" value="AR"></div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:2;min-width:200px"><label for="faFiyat">Satış fiyatı</label><select id="faFiyat">
+        <option value="ayni">Aynı fiyat</option><option value="tlArti">Belli bir tutar fazla (+ ₺)</option><option value="tlEksi">Belli bir tutar eksik (− ₺)</option>
+        <option value="yuzArti">Yüzde fazla (+ %)</option><option value="yuzEksi">Yüzde eksik (− %)</option></select></div>
+      <div class="field" style="flex:1;min-width:120px"><label for="faFiyatD">Tutar / yüzde</label><input id="faFiyatD" type="number" min="0" step="0.01" value="0" inputmode="decimal"></div></div>
     <div style="display:flex;flex-direction:column;gap:6px;font-size:.9rem">
       <label style="display:flex;gap:8px;align-items:center"><input id="faOrtak" type="checkbox" checked> Stok ortak olsun (hangi firmada satılırsa satılsın aynı stoktan düşer)</label>
       <label style="display:flex;gap:8px;align-items:center"><input id="faKapali" type="checkbox" checked> Hedef firmada pazaryerine stok gönderimi kapalı olsun (ilanlar açılana kadar her yere 0 gider)</label></div>
@@ -2419,16 +2423,23 @@ async function firmaAktarModal(){
       if(b.dataset.m==="close")return closeModal();
       if(b.dataset.m==="onizle"){const hedef=$("#faHedef").value,eski=$("#faEski").value.trim(),yeni=$("#faYeni").value.trim();
         if(!yeni){er.textContent="Yeni stok kodu öneki boş olamaz.";return}
+        const fTip=$("#faFiyat").value,fD=Number(String($("#faFiyatD").value).replace(",","."))||0;
+        if(fTip!=="ayni"&&!(fD>0)){er.textContent="Fiyat farkı için sıfırdan büyük bir tutar ya da yüzde yazın.";return}
+        if(/^yuz/.test(fTip)&&fD>=100&&fTip==="yuzEksi"){er.textContent="Yüzde eksik 100 ve üstü olamaz.";return}
+        const fiyatH=f=>{f=Number(f)||0;if(!(f>0))return 0;const y={ayni:f,tlArti:f+fD,tlEksi:f-fD,yuzArti:f*(1+fD/100),yuzEksi:f*(1-fD/100)}[fTip];return r2(y)};
         b.disabled=true;du.textContent="Hedef firmadaki ürünler okunuyor…";
         try{// Hedefteki kartlar: bu firmanın ürünlerine bağlı olanlar ve stok kodları (çakışma kontrolü)
           const hed=await ortakHepsi(()=>sb.from("kayitlar").select("id,veri").eq("firma_id",hedef).eq("koleksiyon","urunler"));
           const bagli=new Map(),kodlu=new Map();
           for(const r of hed){const v=r.veri||{};const kok=v.ortakFirma===firmaId&&v.ortakUrun?v.ortakUrun:(v.kaynakId||"");if(kok)bagli.set(kok,r);if(v.kod)kodlu.set(String(v.kod).toLocaleUpperCase("tr"),r)}
           const satirlar=secili.map(u=>{const kod=aktarKod(u.kod||u.barkod,eski,yeni),ex=bagli.get(u.id),cak=kodlu.get(kod.toLocaleUpperCase("tr"));
-            const durum=!kod?"kodsuz":ex?"guncelle":cak?"cakisma":"yeni";return {u,kod,ex,cak,durum}});
-          plan={hedef,eski,yeni,satirlar};const say=k=>satirlar.filter(s=>s.durum===k).length;
-          $("#faOnizleme").innerHTML=`<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${kpi("Yeni",say("yeni").toLocaleString("tr-TR"),"eklenecek",false,say("yeni")>0)}${kpi("Güncellenecek",say("guncelle").toLocaleString("tr-TR"),"daha önce aktarılmış")}${kpi("Atlanacak",(say("cakisma")+say("kodsuz")).toLocaleString("tr-TR"),"aynı stok kodu başka kartta / kodsuz",say("cakisma")+say("kodsuz")>0)}</div>
-            <div class="tscroll"><table><thead><tr><th>Ürün</th><th>Barkod (aynı)</th><th>Yeni stok kodu</th><th>Durum</th></tr></thead><tbody>${satirlar.slice(0,12).map(s=>`<tr><td>${esc(s.u.ad)}</td><td class="date">${esc(s.u.barkod||"—")}</td><td class="date"><b>${esc(s.kod||"—")}</b></td><td>${{yeni:"Yeni",guncelle:"Güncellenecek",cakisma:'<span class="neg">Atlanır: bu stok kodu hedefte başka kartta</span>',kodsuz:'<span class="neg">Atlanır: kodu yok</span>'}[s.durum]}</td></tr>`).join("")}</tbody></table></div>${satirlar.length>12?`<div class="muted" style="font-size:.8rem">ve ${(satirlar.length-12).toLocaleString("tr-TR")} ürün daha</div>`:""}`;
+            const fiyat=fiyatH(u.satisFiyat),fiyatYok=!(Number(u.satisFiyat)>0);
+            const durum=!kod?"kodsuz":!fiyatYok&&!(fiyat>0)?"fiyat":ex?"guncelle":cak?"cakisma":"yeni";return {u,kod,ex,cak,durum,fiyat:fiyatYok?Number(u.satisFiyat)||0:fiyat}});
+          plan={hedef,eski,yeni,satirlar};const say=k=>satirlar.filter(s=>s.durum===k).length,atla=say("cakisma")+say("kodsuz")+say("fiyat");
+          const fAd={ayni:"aynı fiyat",tlArti:"+"+money(fD),tlEksi:"−"+money(fD),yuzArti:"+%"+fD,yuzEksi:"−%"+fD}[fTip];
+          $("#faOnizleme").innerHTML=`<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${kpi("Yeni",say("yeni").toLocaleString("tr-TR"),"eklenecek",false,say("yeni")>0)}${kpi("Güncellenecek",say("guncelle").toLocaleString("tr-TR"),"daha önce aktarılmış")}${kpi("Atlanacak",atla.toLocaleString("tr-TR"),"stok kodu başka kartta / kodsuz / fiyat sıfırın altında",atla>0)}</div>
+            <div class="muted" style="font-size:.85rem">Satış fiyatı: <b>${esc(fAd)}</b> (Seyfi'deki satış fiyatına göre; kuruşa yuvarlanır)</div>
+            <div class="tscroll"><table><thead><tr><th>Ürün</th><th>Barkod (aynı)</th><th>Yeni stok kodu</th><th class="num">Satış fiyatı</th><th>Durum</th></tr></thead><tbody>${satirlar.slice(0,12).map(s=>`<tr><td>${esc(s.u.ad)}</td><td class="date">${esc(s.u.barkod||"—")}</td><td class="date"><b>${esc(s.kod||"—")}</b></td><td class="num">${Number(s.u.satisFiyat)>0?(fTip==="ayni"?money(s.fiyat):`<span class="muted">${money(s.u.satisFiyat)}</span> → <b>${money(s.fiyat)}</b>`):'<span class="muted">fiyat yok</span>'}</td><td>${{yeni:"Yeni",guncelle:"Güncellenecek",cakisma:'<span class="neg">Atlanır: bu stok kodu hedefte başka kartta</span>',kodsuz:'<span class="neg">Atlanır: kodu yok</span>',fiyat:'<span class="neg">Atlanır: yeni fiyat sıfır ya da eksi</span>'}[s.durum]}</td></tr>`).join("")}</tbody></table></div>${satirlar.length>12?`<div class="muted" style="font-size:.8rem">ve ${(satirlar.length-12).toLocaleString("tr-TR")} ürün daha</div>`:""}`;
           $("#faAktar").disabled=!(say("yeni")+say("guncelle"));du.textContent=""}
         catch(err){er.textContent="Hedef firma okunamadı: "+errMsg(err);du.textContent=""}
         b.disabled=false;return}
@@ -2438,7 +2449,7 @@ async function firmaAktarModal(){
         root.querySelectorAll("button,input,select").forEach(x=>x.disabled=true);const simdi=Date.now(),zaman=new Date().toISOString();
         const rows=yaz.map((s,i)=>{const v={};for(const [k,x] of Object.entries(s.u))if(!AKTAR_ATLA.has(k)&&k!=="miktar"&&k!=="durum"&&k!=="gercek")v[k]=x;
           const eskiV=s.ex?(s.ex.veri||{}):null;
-          const veri={...(eskiV||{}),...v,kod:s.kod,barkod:String(s.u.barkod||"").trim()||s.kod,acilis:eskiV?(Number(eskiV.acilis)||0):0,kaynak:kaynakAd,kaynakId:s.u.id,
+          const veri={...(eskiV||{}),...v,kod:s.kod,barkod:String(s.u.barkod||"").trim()||s.kod,satisFiyat:s.fiyat,acilis:eskiV?(Number(eskiV.acilis)||0):0,kaynak:kaynakAd,kaynakId:s.u.id,
             olusturma:eskiV?(eskiV.olusturma||simdi+i):simdi+i};
           if(ortak){veri.ortakFirma=firmaId;veri.ortakUrun=s.u.id}else{delete veri.ortakFirma;delete veri.ortakUrun}
           // Stok gönderimi kapalılığı: yeni kartta seçime göre; daha önce aktarılmış kartta hedefteki değer korunur (açılmışsa yeniden kapanmaz)
