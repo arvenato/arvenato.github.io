@@ -2452,6 +2452,18 @@ function urunGrupHtml(tur){
       ${l.map(g=>`<tr><td>${g.ad?`<a href="#" data-act="ugAc" data-id="${esc(g.ad)}" data-p="${alan}"><b>${esc(g.ad)}</b></a>`:`<span class="muted">(${tur==="marka"?"marka":"kategori"} boş)</span>`}</td><td class="num"><b>${g.n.toLocaleString("tr-TR")}</b></td><td class="num">${g.stokta.toLocaleString("tr-TR")}</td><td class="num">${fmtMiktar(r2(g.adet))}</td><td class="num">${money(r2(g.deger))}</td></tr>`).join("")||`<tr><td colspan="5" class="empty">Aramaya uyan ${tur==="marka"?"marka":"kategori"} yok.</td></tr>`}
     </tbody></table></div>
   </section>`}
+// Ürünler › "Eksik bilgi" filtresi: [seçenek adı, ürün bu bilgiden yoksun mu]
+const _bos=v=>!String(v??"").trim();
+const URUN_EKSIK={
+  gorsel:["🖼 Görseli yok",u=>!(u.gorseller||[]).some(Boolean)],
+  aciklama:["📝 Açıklaması yok",u=>!String(u.aciklama||"").replace(/<[^>]*>/g,"").trim()],
+  kod:["🏷 Stok kodu yok",u=>_bos(u.kod)],
+  barkod:["▥ Barkodu yok",u=>_bos(u.barkod)],
+  satis:["💰 Satış fiyatı yok",u=>!(Number(u.satisFiyat)>0)],
+  alis:["🧾 Alış fiyatı yok",u=>!(Number(u.alisFiyat)>0)],
+  kategori:["📂 Kategorisi yok",u=>_bos(u.kategori)],
+  marka:["🏷️ Markası yok",u=>_bos(u.marka)],
+  herhangi:["⚠️ Herhangi biri eksik",u=>["gorsel","aciklama","kod","barkod","satis","alis","kategori","marka"].some(k=>URUN_EKSIK[k][1](u))]};
 function vStok(){
   if(ui.uSekme==="kategori"||ui.uSekme==="marka")return urunGrupHtml(ui.uSekme);
   if(ui.uSekme==="gonderim")return `<section class="section-head"><h2>Ürünler</h2></section>${urunSekmeHtml()}${pzGonderimHtml()}`;
@@ -2461,13 +2473,13 @@ function vStok(){
   const markalar=[...new Set(state.urunler.map(u=>u.marka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
   const all=state.urunler.map(u=>({...u,miktar:stokMiktar(u),durum:stokDurum(u),gercek:gercekStok(u)}));
   const kf=ui.sKol||{};const kolUy=u=>URUN_KOL.every(c=>{const v=(kf[c.k]||"").trim();if(!v)return true;return c.sayi?sayiFiltre(v,c.deger(u)):_norm(c.deger(u)).includes(_norm(v))});
-  const list=all.filter(u=>(!q||[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ").toLocaleLowerCase("tr").includes(q))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||u.miktar<=0||pzTyTukendi(u))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
+  const list=all.filter(u=>(!q||[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ").toLocaleLowerCase("tr").includes(q))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||u.miktar<=0||pzTyTukendi(u))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
   const kolVar=URUN_KOL.some(c=>(kf[c.k]||"").trim());
   for(const id of [...urunSecim])if(!state.urunler.some(u=>u.id===id))urunSecim.delete(id);
   stokListeSon=list.map(u=>u.id);
   const hepsiSecili=list.length>0&&list.every(u=>urunSecim.has(u.id));
   // Sayfalama: filtre değişince ilk sayfaya dön
-  const fk=[ui.sAra,ui.sKat,ui.sMarka,ui.sDurum,ui.sPz,ui.sSira,JSON.stringify(kf)].join("|");if(fk!==stokFiltreSon){stokFiltreSon=fk;ui.sSayfa=1}
+  const fk=[ui.sAra,ui.sKat,ui.sMarka,ui.sDurum,ui.sPz,ui.sSira,ui.sEksik||"",JSON.stringify(kf)].join("|");if(fk!==stokFiltreSon){stokFiltreSon=fk;ui.sSayfa=1}
   const boyut=[100,200,500,1000].includes(Number(ui.sBoyut))?Number(ui.sBoyut):100;const sayfaSay=Math.max(1,Math.ceil(list.length/boyut));
   const sayfa=Math.min(sayfaSay,Math.max(1,Number(ui.sSayfa)||1));ui.sSayfa=sayfa;
   const gorunen=list.slice((sayfa-1)*boyut,sayfa*boyut);stokSayfaSon=gorunen.map(u=>u.id);
@@ -2493,11 +2505,12 @@ function vStok(){
   <section class="panel">
     <div class="filters u-filtre${ui.mFiltre?" acik":""}">
       <input id="fSAra" type="search" data-filter="sAra" value="${esc(ui.sAra)}" placeholder="Ürün adı, stok kodu, barkod…" aria-label="Ara" style="flex:1;min-width:160px">
-      <button class="small m-filtre-btn${ui.sKat||ui.sMarka||ui.sDurum||ui.sPz?" primary":""}" data-act="mFiltre" type="button" aria-expanded="${!!ui.mFiltre}">⚙ Filtre${[ui.sKat,ui.sMarka,ui.sDurum,ui.sPz].filter(Boolean).length?" ("+[ui.sKat,ui.sMarka,ui.sDurum,ui.sPz].filter(Boolean).length+")":""}</button>
+      <button class="small m-filtre-btn${ui.sKat||ui.sMarka||ui.sDurum||ui.sPz||ui.sEksik?" primary":""}" data-act="mFiltre" type="button" aria-expanded="${!!ui.mFiltre}">⚙ Filtre${[ui.sKat,ui.sMarka,ui.sDurum,ui.sPz,ui.sEksik].filter(Boolean).length?" ("+[ui.sKat,ui.sMarka,ui.sDurum,ui.sPz,ui.sEksik].filter(Boolean).length+")":""}</button>
       <select id="fSKat" data-filter="sKat" aria-label="Kategori"><option value="">Tüm kategoriler</option>${kats.map(k=>`<option ${ui.sKat===k?"selected":""}>${esc(k)}</option>`).join("")}</select>
       ${markalar.length?`<select id="fSMarka" data-filter="sMarka" aria-label="Marka"><option value="">Tüm markalar</option>${markalar.map(k=>`<option ${ui.sMarka===k?"selected":""}>${esc(k)}</option>`).join("")}</select>`:""}
       <select id="fSDurum" data-filter="sDurum" aria-label="Durum"><option value="">Tüm durumlar</option><option value="ok" ${ui.sDurum==="ok"?"selected":""}>Yeterli</option><option value="kritik" ${ui.sDurum==="kritik"?"selected":""}>Kritik</option><option value="yok" ${ui.sDurum==="yok"?"selected":""}>Stokta yok</option></select>
       ${ilanPz.length?`<select id="fSPz" data-filter="sPz" aria-label="Pazaryeri durumu"><option value="">Tüm pazaryeri durumları</option>${ilanPz.map(p=>[["ak","'da aktif"],["pa","'da pasif"],["yok","'da yok"],["tk","'da stoğu biten"],["fr","'da tükenmiş, programda stoğu var"],["ff","'da fiyatı farklı"],["sf","'da stoğu farklı"],["hf","'da fiyatı ya da stoğu farklı"]].map(([t,ad])=>`<option value="${p}:${t}" ${ui.sPz===p+":"+t?"selected":""}>${esc(PZ_ADLAR[p])}${ad}</option>`).join("")).join("")}</select>`:""}
+      <select id="fSEksik" data-filter="sEksik" aria-label="Eksik bilgi" title="Bilgisi eksik ürünleri göster" ${ui.sEksik?'style="border-color:var(--accent);background:var(--accent-soft)"':""}><option value="">Eksik bilgi: hepsi</option>${Object.entries(URUN_EKSIK).map(([k,[ad,f]])=>`<option value="${k}" ${ui.sEksik===k?"selected":""}>${ad} (${all.filter(f).length.toLocaleString("tr-TR")})</option>`).join("")}</select>
       <select id="fSSira" data-act-sayfa="sira" aria-label="Sıralama" title="Sıralama">${Object.entries(URUN_SIRA).map(([k,v])=>`<option value="${k}" ${(ui.sSira||"adAZ")===k?"selected":""}>↕ ${v[0]}</option>`).join("")}</select>
       ${ro||!list.length?"":`<button class="small" data-act="uHepsi" type="button">${hepsiSecili?"☐ Seçimi kaldır":"☑ Hepsini seç ("+list.length.toLocaleString("tr-TR")+")"}</button>`}${ro?"":`<button class="small" data-act="uListeSec" type="button" title="Barkod veya stok kodu listesini yapıştırın (Excel'den sütun kopyalayabilirsiniz); o ürünler seçilir">📋 Listeden seç</button>`}${ro?"":`<button class="small" data-act="uKatDuzelt" type="button" title="Hazırlanmış kategori düzeltme listesini (.json) yükleyip onayla uygular">📂 Kategori düzeltme dosyası</button>`}${ro?"":`<button class="small" data-act="pzIlanOku" type="button" ${pzIlanIs?"disabled":""} title="Bağlı pazaryerlerindeki ilanları okur (hiçbir şey göndermez); ürün seçiliyse yalnız seçilenler okunur">${urunSecim.size?"🛒 Seçili "+urunSecim.size.toLocaleString("tr-TR")+" ürünün durumunu oku":"🛒 Pazaryeri durumlarını oku"}</button>${PZ_ILAN.some(p=>pzIlan.veri[p])?`<button class="small" data-act="pzIlanYeni" type="button" title="Yalnız programdan açılmış ama rozeti henüz aktif olmayan ürünleri sorar (hızlı). Program açıkken ~30 dakikada bir kendiliğinden de çalışır.">↻ Yenileri kontrol et</button>`:""}<button class="small" data-act="pzFiyatRapor" type="button" title="Pazaryerlerindeki fiyatı programdaki satış fiyatından farklı olan ürünleri listeler">💰 Fiyat farkı raporu</button><button class="small" data-act="pzStokRapor" type="button" title="Pazaryerlerindeki stoğu programdaki stoktan farklı olan ürünleri listeler">📦 Stok farkı raporu</button>`}
     </div>
