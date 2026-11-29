@@ -5856,15 +5856,18 @@ async function pzOtoOku(ilk,pzAd){const simdi=Date.now(),GUN=86400000;const tum=
    Eşleşme: alıcı adı + toplam tutar (±5 kuruş) + tarih (teslimden en fazla 30 gün önce / 15 gün sonra). */
 function pzAdEs(a,b){a=_norm(a||"");b=_norm(b||"");return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a))}
 function pzTySiparisOzet(){const m={};for(const h of state.hareketler){if(!/^(tyh|pzh)-/.test(String(h.id))||!h.belgeNo)continue;
-  const o=m[h.belgeNo]=m[h.belgeNo]||{no:h.belgeNo,toplam:0,musteri:h.musteri||"",tarih:h.tarih};o.toplam=r2(o.toplam+(Number(h.toplam)||0));if(!o.musteri&&h.musteri)o.musteri=h.musteri}
+  const o=m[h.belgeNo]=m[h.belgeNo]||{no:h.belgeNo,toplam:0,musteri:h.musteri||"",tarih:h.tarih,kanal:h.kanal||""};o.toplam=r2(o.toplam+(Number(h.toplam)||0));if(!o.musteri&&h.musteri)o.musteri=h.musteri}
   return Object.values(m)}
 const pzGunFark=(a,b)=>Math.round((new Date(a+"T12:00")-new Date(b+"T12:00"))/86400000);
 function pzFaturaAdi(f){const c=f.cariId&&cariById(f.cariId);return (c&&c.ad)||f.musteriAd||""}
 async function pzFaturaMutabakat(){
   if(state.readonly)return 0;const bagli=new Set(state.faturalar.filter(f=>f.tySiparisNo).map(f=>f.tySiparisNo));let n=0;
   for(const o of pzTySiparisOzet()){if(bagli.has(o.no)||!o.musteri)continue;
-    const aday=state.faturalar.filter(f=>f.tur==="satis"&&f.kaynak==="trendyol"&&!f.tySiparisNo&&Math.abs((Number(f.toplam)||0)-o.toplam)<=0.05&&pzAdEs(pzFaturaAdi(f),o.musteri)&&f.tarih&&o.tarih&&(d=>d>=-30&&d<=15)(pzGunFark(f.tarih,o.tarih)))
-      .sort((x,y)=>Math.abs(pzGunFark(x.tarih,o.tarih))-Math.abs(pzGunFark(y.tarih,o.tarih)));
+    // v209: Trendyol dışındaki pazaryerlerinde (İdefix vb.) fatura müşterinin ödediği indirimli tutarla kesilebiliyor; program satışı
+    // pazaryerinin karşıladığı indirim dahil yazar. Tam tutar tutmazsa satıştan %30'a kadar düşük fatura da kabul edilir (ad + tarih şartıyla).
+    const ytut=f=>{const ft=Number(f.toplam)||0;return Math.abs(ft-o.toplam)<=0.05?0:o.kanal!=="Trendyol"&&ft<o.toplam&&ft>=o.toplam*0.7?1:-1};
+    const aday=state.faturalar.filter(f=>f.tur==="satis"&&f.kaynak==="trendyol"&&!f.tySiparisNo&&ytut(f)>=0&&pzAdEs(pzFaturaAdi(f),o.musteri)&&f.tarih&&o.tarih&&(d=>d>=-30&&d<=15)(pzGunFark(f.tarih,o.tarih)))
+      .sort((x,y)=>ytut(x)-ytut(y)||Math.abs(pzGunFark(x.tarih,o.tarih))-Math.abs(pzGunFark(y.tarih,o.tarih))||(Number(y.toplam)||0)-(Number(x.toplam)||0));
     const f=aday[0];if(!f)continue;
     for(const hid of f.hareketIds||[])if(state.hareketler.some(h=>h.id===hid))await api.del("hareketler",hid);
     const {id,...rest}=f;await api.setDoc("faturalar",id,{...rest,odeme:"pazaryeri",bankaId:"",vade:"",hareketIds:[],tySiparisNo:o.no,notlar:((f.notlar||"")+" · Pazaryeri sipariş "+o.no+": satış pazaryeri carisinde").slice(0,500)});
