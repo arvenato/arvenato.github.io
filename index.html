@@ -4693,6 +4693,7 @@ function vSayim(){if(sy.firma!==firmaId)Object.assign(sy,{log:[],yerel:new Map()
       <button class="primary" type="button" id="syKamera" style="padding:10px 16px" title="Telefonun kamerasıyla art arda barkod okut">📷 Kamerayla okut</button></div>
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:.85rem;cursor:pointer"><input type="checkbox" id="sySifir" ${sy.sifir?"checked":""}> <span><b>Sıfırdan sayım:</b> bu ekranda bir ürün ilk kez okutulduğunda eski gerçek stoğu yok sayılır, sayım 0'dan başlar. (İşaretli değilse okutulan adet mevcut gerçek stoğun üstüne eklenir.)</span></label>`}
     <div id="syMesaj" role="status" style="min-height:1.6em;font-weight:600"></div>
+    <div id="syYeni"></div>
     <div id="syOnay"></div>
     <div id="syListe"></div>
   </section>`}
@@ -4747,10 +4748,43 @@ function syOnayHtml(){const l=(sy.bek||[]).filter(b=>state.urunler.some(x=>x.id=
 function syOnayCiz(){const h=syOnayHtml();for(const id of ["syOnay","kamOnay"]){const el=document.getElementById(id);if(el)el.innerHTML=h}}
 function sySonraGuncelle(uid){const b=(sy.bek||[]).find(x=>x.uid===uid),u=state.urunler.find(x=>x.id===uid);if(!b||!u)return;
   document.querySelectorAll("[data-syo-sonra]").forEach(s=>{if(s.dataset.syoSonra===uid)s.textContent=fmtMiktar(syOnce(u)+(Number(b.n)||0))})}
+/* Hızlı ürün ekleme (2026-11-29): okutulan barkod programda yoksa sayım ekranında küçük bir form açılır.
+   Ad + fiyat girilip kaydedilince ürün oluşturulur ve okutulan adetle onay bekleyenler listesine eklenir. */
+function syYeniAc(kod,n){const el=document.getElementById("syYeni");if(!el||state.readonly)return;
+  const kats=[...new Set(state.urunler.map(x=>x.kategori).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr")),mks=[...new Set(state.urunler.map(x=>x.marka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
+  el.innerHTML=`<div class="notice" style="display:grid;gap:10px;border:2px solid #b26a00;background:color-mix(in srgb,#b26a00 7%,transparent)">
+    <b style="font-size:1rem">➕ Hızlı ürün ekle · bu barkod programda yok</b>
+    <div class="grid2">
+      <div class="field"><label for="syyBarkod">Barkod</label><input id="syyBarkod" value="${esc(kod)}" style="font-family:var(--font-num)"></div>
+      <div class="field"><label for="syyAd">Ürün adı</label><input id="syyAd" placeholder="Örn. 55x75 cm suni deri proje çantası" autocomplete="off"></div>
+      <div class="field"><label for="syySatis">Satış fiyatı, KDV dahil (₺)</label><input id="syySatis" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div class="field"><label for="syyAlis">Alış fiyatı, KDV dahil (₺) <span class="muted">· isteğe bağlı</span></label><input id="syyAlis" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div class="field"><label for="syyKat">Kategori <span class="muted">· isteğe bağlı</span></label><input id="syyKat" list="syyKatL"><datalist id="syyKatL">${kats.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist></div>
+      <div class="field"><label for="syyMarka">Marka <span class="muted">· isteğe bağlı</span></label><input id="syyMarka" list="syyMkL"><datalist id="syyMkL">${mks.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist></div>
+      <div class="field"><label for="syyAdet">Sayılan adet</label><input id="syyAdet" type="number" min="1" step="1" inputmode="numeric" value="${Math.max(1,Math.round(Number(n)||1))}"></div>
+    </div>
+    <div class="err" id="syyErr" role="alert"></div>
+    <div class="filters"><button type="button" class="primary" data-syy="kaydet">✓ Ürünü ekle ve sayıma al</button><button type="button" data-syy="vaz">Vazgeç</button><span class="muted" style="font-size:.8rem">Diğer bilgileri (görsel, açıklama, stok kodu) sonra Ürünler ekranından tamamlayabilirsiniz.</span></div></div>`;
+  const ad=el.querySelector("#syyAd");if(ad&&!(window.matchMedia&&matchMedia("(pointer:coarse)").matches))ad.focus();try{el.scrollIntoView({block:"nearest"})}catch(e){}}
+async function syYeniKaydet(b){const el=document.getElementById("syYeni");if(!el)return;const g=id=>(el.querySelector("#"+id)||{}).value||"",er=el.querySelector("#syyErr");er.textContent="";
+  const barkod=g("syyBarkod").trim(),ad=g("syyAd").trim(),satis=r2(Number(String(g("syySatis")).replace(",","."))||0),alis=r2(Number(String(g("syyAlis")).replace(",","."))||0),adet=Math.round(Number(g("syyAdet"))||0);
+  if(!ad){er.textContent="Ürün adını yazın.";return}if(!barkod){er.textContent="Barkod boş olamaz.";return}
+  if(!(adet>=1&&adet<=100000)){er.textContent="Adet 1 ile 100000 arasında olmalı.";return}
+  const var_=syUrunBul(barkod);if(var_){er.textContent="Bu barkod zaten kayıtlı: "+var_.ad;return}
+  b.disabled=true;const id=api.newId("urunler");
+  try{await api.setDoc("urunler",id,{ad,kod:"",barkod,kategori:g("syyKat").trim(),marka:g("syyMarka").trim(),birim:"Adet",alisFiyat:alis,satisFiyat:satis,kdvOran:20,kritik:"",acilis:0,kaynak:"Stok sayımı",olusturma:Date.now()});
+    for(let i=0;i<30&&!state.urunler.some(x=>x.id===id);i++)await new Promise(r=>setTimeout(r,100));// kayıt listeye düşsün
+    if(!Array.isArray(sy.bek))sy.bek=[];sy.bek.unshift({uid:id,n:adet});el.innerHTML="";syBip(true);syMesaj("✓ Ürün eklendi: "+ad+" · "+fmtMiktar(adet)+" adet onay bekliyor",true);syOnayCiz();
+    const bk=document.getElementById("syBarkod");if(bk&&!(window.matchMedia&&matchMedia("(pointer:coarse)").matches))bk.focus()}
+  catch(err){b.disabled=false;er.textContent="Kaydedilemedi: "+errMsg(err)}}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-syy]");if(!b)return;
+  if(b.dataset.syy==="vaz"){const el=document.getElementById("syYeni");if(el)el.innerHTML="";const bk=document.getElementById("syBarkod");if(bk)bk.focus();return}
+  if(b.dataset.syy==="kaydet")syYeniKaydet(b)});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest&&e.target.closest("#syYeni")&&e.target.tagName==="INPUT"){e.preventDefault();const b=document.querySelector('#syYeni [data-syy="kaydet"]');if(b&&!b.disabled)syYeniKaydet(b)}});
 // Okutma: ürünü bulur, onay listesine ekler (ya da listedeki adedini artırır). Kamera penceresine gösterilecek metni döndürür.
 function syOku(kod,n){kod=String(kod||"").trim();if(!kod)return;
   const u=syUrunBul(kod);
-  if(!u){syBip(false);syMesaj("❌ Ürün bulunamadı: "+kod,false);return `<span style="color:var(--out);font-weight:700">❌ Ürün bulunamadı: ${esc(kod)}</span><div id="kamOnay">${syOnayHtml()}</div>`}
+  if(!u){syBip(false);syMesaj("❌ Ürün bulunamadı: "+kod,false);syYeniAc(kod,n);return `<span style="color:var(--out);font-weight:700">❌ Ürün bulunamadı: ${esc(kod)}</span>${state.readonly?"":`<div class="muted" style="font-size:.82rem">Sayım ekranında hızlı ürün ekleme alanı açıldı; kamerayı kapatıp ürünü ekleyebilirsiniz.</div>`}<div id="kamOnay">${syOnayHtml()}</div>`}
   n=Math.max(1,Math.round(Number(n)||1));if(!Array.isArray(sy.bek))sy.bek=[];
   const i=sy.bek.findIndex(x=>x.uid===u.id);let b;
   if(i>=0){b=sy.bek.splice(i,1)[0];b.n=(Number(b.n)||0)+n}else b={uid:u.id,n};sy.bek.unshift(b);
@@ -6821,7 +6855,7 @@ function pzIlanDurum(u,p){const d=pzIlan.veri[p];if(!d||!d.m)return null;const b
 /* Pazaryeri stok kodu eşleşmesi (ayar › pzKodEsleme): entegratörün verdiği stok koduyla açılmış ilanlar (ör. Hepsiburada "ENT-HB…")
    barkoddan programdaki ürüne bağlanır. Biçim: {[pazaryeri]:{[pazaryeri stok kodu (pzKimlik)]: urunId}}. */
 let _pzKE=null,_pzKEK=null;
-function pzKodEsleme(){const e=(state.ayarEk||{}).pzKodEsleme||null;if(_pzKEK!==e){_pzKEK=e;_pzKE={ileri:new Map(),geri:{}};
+function pzKodEsleme(){const e=(state.ayarEk||{}).pzKodEsleme||null;if(_pzKEK!==e||!_pzKE){/* eşleştirme kaydı hiç yoksa da boş tablo kurulur */_pzKEK=e;_pzKE={ileri:new Map(),geri:{}};
     for(const [p,m] of Object.entries(e||{})){if(!m||typeof m!=="object"||p==="id"||p==="guncelleme")continue;const g=_pzKE.geri[p]=new Map();
       for(const [sku,uid] of Object.entries(m)){_pzKE.ileri.set(sku,uid);if(!g.has(uid))g.set(uid,[]);g.get(uid).push(sku)}}}
   return _pzKE}
