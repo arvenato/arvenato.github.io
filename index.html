@@ -2362,12 +2362,17 @@ async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
     const kokler=new Map(),uye=(k,m)=>{let s=kokler.get(k);if(!s)kokler.set(k,s=new Set([k]));s.add(m)};
     for(const u of state.urunler)if(u.ortakFirma&&u.ortakUrun)uye(u.ortakFirma+"|"+u.ortakUrun,f+"|"+u.id);
     for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").eq("veri->>ortakFirma",f)))if(x.ortakUrun)uye(f+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
-    const disKok=[...kokler.keys()].filter(k=>!k.startsWith(f+"|")).map(k=>k.split("|")[1]);
-    for(let i=0;i<disKok.length;i+=150)for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").in("veri->>ortakUrun",disKok.slice(i,i+150))))if(x.ortakFirma&&x.ortakUrun)uye(x.ortakFirma+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
-    // Öteki firmalardaki üyelerin açılış + hareket toplamı
+    // Bu firmanın kartlarının köklerine bağlı öteki kartlar: kök firma başına "o firmaya bağlı bütün kartlar" okunur (binlerce kökte de birkaç sorgu)
+    const disKokF=new Set([...kokler.keys()].filter(k=>!k.startsWith(f+"|")).map(k=>k.split("|")[0]));
+    for(const kf of disKokF)for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").eq("veri->>ortakFirma",kf)))if(x.ortakUrun&&kokler.has(kf+"|"+x.ortakUrun))uye(kf+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
+    // Öteki firmalardaki üyelerin açılış + hareket toplamı (çok üyede firmanın bütün ürün / hareket listesi okunur, azsa parça parça)
     const firmaUye=new Map();for(const s of kokler.values())for(const m of s){const i=m.indexOf("|"),g=m.slice(0,i);if(g===f)continue;(firmaUye.get(g)||firmaUye.set(g,new Set()).get(g)).add(m.slice(i+1))}
     const mik=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
     for(const [g,ids] of firmaUye){const l=[...ids];
+      if(l.length>300){
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler")))if(ids.has(x.id))ekle(g+"|"+x.id,x.acilis);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri")))if(ids.has(x.urunId))ekle(g+"|"+x.urunId,x.miktar);
+        continue}
       for(let i=0;i<l.length;i+=150){const p=l.slice(i,i+150);
         for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))ekle(g+"|"+x.id,x.acilis);
         for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))ekle(g+"|"+x.urunId,x.miktar)}}
@@ -2383,6 +2388,66 @@ async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
     const imza=o=>JSON.stringify([...o.entries()].map(([k,v])=>[k,v.dis,v.yerel]));
     const degisti=imza(yeni)!==imza(_ortak);_ortak=yeni;if(degisti)render()}
   catch(e){console.warn("Ortak stok okunamadı",e)}}
+/* ---------- BAŞKA FİRMAYA AKTAR (2026-11-29): seçili ürünler başka firmaya kopyalanır (ör. Seyfi → Arvenato) ----------
+   Barkod AYNI kalır (pazaryerinde aynı ilana 2. satıcı olarak eklenmek için), stok kodu yeni önekle (SYF… → AR…, diğerleri AR + kod).
+   Stok ortak (ortakFirma/ortakUrun: bu firmadaki kart kök) ve istenirse pazaryerine stok gönderimi kapalı (pzStokKapali: her yere 0 gider).
+   Daha önce aktarılan kart (aynı köke bağlı) yeniden yazılmaz, güncellenir; hedefte aynı stok kodlu bağsız kart varsa atlanır. */
+const AKTAR_ATLA=new Set(["id","acilis","gercekSayim","gercekZaman","siparisVerilecek","siparisTedarikci","trendyolId","yengecId","ortakFirma","ortakUrun","kaynakId","kaynak","pzStokKapali"]);
+function aktarKod(k,eski,yeni){k=String(k||"").trim();if(!k)return "";const E=String(eski||"").trim(),Y=String(yeni||"").trim();
+  if(Y&&k.toLocaleUpperCase("tr").startsWith(Y.toLocaleUpperCase("tr")))return k;
+  if(E&&k.toLocaleUpperCase("tr").startsWith(E.toLocaleUpperCase("tr")))return Y+k.slice(E.length);return Y+k}
+async function firmaAktarModal(){
+  const secili=state.urunler.filter(u=>urunSecim.has(u.id));if(!secili.length){toast("Önce ürün seçin");return}
+  let firmalar=[];try{const {data,error}=await sb.from("firmalar").select("id,ad");if(error)throw error;firmalar=(data||[]).filter(f=>f.id!==firmaId)}catch(e){toast("Firmalar okunamadı: "+errMsg(e));return}
+  if(!firmalar.length){toast("Aktarılacak başka firmanız yok");return}
+  const kaynakAd=state.firma||"";let plan=null;
+  openModal(`<div class="section-head"><h2>🔁 Başka firmaya aktar</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div class="muted" style="font-size:.88rem"><b>${secili.length.toLocaleString("tr-TR")} ürün</b> seçili. Ürünler hedef firmaya kopyalanır; bu firmadaki ürünler değişmez.</div>
+    <div class="field"><label for="faHedef">Hedef firma</label><select id="faHedef">${firmalar.map(f=>`<option value="${esc(f.id)}">${esc(f.ad)}</option>`).join("")}</select></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:140px"><label for="faEski">Stok kodundan kaldırılacak önek</label><input id="faEski" value="SYF"></div>
+      <div class="field" style="flex:1;min-width:140px"><label for="faYeni">Yeni stok kodu öneki</label><input id="faYeni" value="AR"></div></div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:.9rem">
+      <label style="display:flex;gap:8px;align-items:center"><input id="faOrtak" type="checkbox" checked> Stok ortak olsun (hangi firmada satılırsa satılsın aynı stoktan düşer)</label>
+      <label style="display:flex;gap:8px;align-items:center"><input id="faKapali" type="checkbox" checked> Hedef firmada pazaryerine stok gönderimi kapalı olsun (ilanlar açılana kadar her yere 0 gider)</label></div>
+    <div class="muted" style="font-size:.8rem">Barkod aynı kalır: pazaryerinde Seyfi'nin ilanına 2. satıcı olarak eklenebilmek için. Stok kodu yeni önekle yazılır (ör. SYFZENTOX6 → ARZENTOX6, 8698517923930 → AR8698517923930).</div>
+    <div id="faOnizleme"></div><div class="err" id="faErr" role="alert"></div><div class="muted" id="faDurum" role="status" style="font-size:.85rem"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" data-m="onizle">Önizle</button><button type="button" class="primary" data-m="aktar" id="faAktar" disabled>Aktar</button></div>`,
+  root=>{const $=s=>root.querySelector(s),er=$("#faErr"),du=$("#faDurum");
+    const sifirla=()=>{plan=null;$("#faAktar").disabled=true;$("#faOnizleme").innerHTML=""};
+    root.addEventListener("input",sifirla);root.addEventListener("change",e=>{if(e.target.type!=="checkbox")sifirla()});
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;er.textContent="";
+      if(b.dataset.m==="close")return closeModal();
+      if(b.dataset.m==="onizle"){const hedef=$("#faHedef").value,eski=$("#faEski").value.trim(),yeni=$("#faYeni").value.trim();
+        if(!yeni){er.textContent="Yeni stok kodu öneki boş olamaz.";return}
+        b.disabled=true;du.textContent="Hedef firmadaki ürünler okunuyor…";
+        try{// Hedefteki kartlar: bu firmanın ürünlerine bağlı olanlar ve stok kodları (çakışma kontrolü)
+          const hed=await ortakHepsi(()=>sb.from("kayitlar").select("id,veri").eq("firma_id",hedef).eq("koleksiyon","urunler"));
+          const bagli=new Map(),kodlu=new Map();
+          for(const r of hed){const v=r.veri||{};const kok=v.ortakFirma===firmaId&&v.ortakUrun?v.ortakUrun:(v.kaynakId||"");if(kok)bagli.set(kok,r);if(v.kod)kodlu.set(String(v.kod).toLocaleUpperCase("tr"),r)}
+          const satirlar=secili.map(u=>{const kod=aktarKod(u.kod||u.barkod,eski,yeni),ex=bagli.get(u.id),cak=kodlu.get(kod.toLocaleUpperCase("tr"));
+            const durum=!kod?"kodsuz":ex?"guncelle":cak?"cakisma":"yeni";return {u,kod,ex,cak,durum}});
+          plan={hedef,eski,yeni,satirlar};const say=k=>satirlar.filter(s=>s.durum===k).length;
+          $("#faOnizleme").innerHTML=`<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${kpi("Yeni",say("yeni").toLocaleString("tr-TR"),"eklenecek",false,say("yeni")>0)}${kpi("Güncellenecek",say("guncelle").toLocaleString("tr-TR"),"daha önce aktarılmış")}${kpi("Atlanacak",(say("cakisma")+say("kodsuz")).toLocaleString("tr-TR"),"aynı stok kodu başka kartta / kodsuz",say("cakisma")+say("kodsuz")>0)}</div>
+            <div class="tscroll"><table><thead><tr><th>Ürün</th><th>Barkod (aynı)</th><th>Yeni stok kodu</th><th>Durum</th></tr></thead><tbody>${satirlar.slice(0,12).map(s=>`<tr><td>${esc(s.u.ad)}</td><td class="date">${esc(s.u.barkod||"—")}</td><td class="date"><b>${esc(s.kod||"—")}</b></td><td>${{yeni:"Yeni",guncelle:"Güncellenecek",cakisma:'<span class="neg">Atlanır: bu stok kodu hedefte başka kartta</span>',kodsuz:'<span class="neg">Atlanır: kodu yok</span>'}[s.durum]}</td></tr>`).join("")}</tbody></table></div>${satirlar.length>12?`<div class="muted" style="font-size:.8rem">ve ${(satirlar.length-12).toLocaleString("tr-TR")} ürün daha</div>`:""}`;
+          $("#faAktar").disabled=!(say("yeni")+say("guncelle"));du.textContent=""}
+        catch(err){er.textContent="Hedef firma okunamadı: "+errMsg(err);du.textContent=""}
+        b.disabled=false;return}
+      if(b.dataset.m==="aktar"&&plan){const ortak=$("#faOrtak").checked,kapali=$("#faKapali").checked,hedefAd=(firmalar.find(f=>f.id===plan.hedef)||{}).ad||"hedef firma";
+        const yaz=plan.satirlar.filter(s=>s.durum==="yeni"||s.durum==="guncelle");
+        if(!confirm(`${yaz.length.toLocaleString("tr-TR")} ürün “${hedefAd}” firmasına aktarılsın mı?\n\nBarkod aynı kalır, stok kodu “${plan.yeni}” önekli olur${ortak?", stok ortak olur":""}${kapali?", pazaryerine stok gönderimi kapalı olur":""}.`))return;
+        root.querySelectorAll("button,input,select").forEach(x=>x.disabled=true);const simdi=Date.now(),zaman=new Date().toISOString();
+        const rows=yaz.map((s,i)=>{const v={};for(const [k,x] of Object.entries(s.u))if(!AKTAR_ATLA.has(k)&&k!=="miktar"&&k!=="durum"&&k!=="gercek")v[k]=x;
+          const eskiV=s.ex?(s.ex.veri||{}):null;
+          const veri={...(eskiV||{}),...v,kod:s.kod,barkod:String(s.u.barkod||"").trim()||s.kod,acilis:eskiV?(Number(eskiV.acilis)||0):0,kaynak:kaynakAd,kaynakId:s.u.id,
+            olusturma:eskiV?(eskiV.olusturma||simdi+i):simdi+i};
+          if(ortak){veri.ortakFirma=firmaId;veri.ortakUrun=s.u.id}else{delete veri.ortakFirma;delete veri.ortakUrun}
+          // Stok gönderimi kapalılığı: yeni kartta seçime göre; daha önce aktarılmış kartta hedefteki değer korunur (açılmışsa yeniden kapanmaz)
+          if(eskiV&&eskiV.pzStokKapali!==undefined)veri.pzStokKapali=eskiV.pzStokKapali;else if(kapali)veri.pzStokKapali=true;else delete veri.pzStokKapali;
+          return {firma_id:plan.hedef,koleksiyon:"urunler",id:s.ex?s.ex.id:idUret(),veri,guncelleme:zaman}});
+        try{for(let i=0;i<rows.length;i+=500){let dene=0;for(;;){const {error}=await sb.from("kayitlar").upsert(rows.slice(i,i+500));if(!error)break;if(++dene>3)throw error;await new Promise(r=>setTimeout(r,1500*dene))}
+            du.textContent=`Aktarılıyor… ${Math.min(i+500,rows.length).toLocaleString("tr-TR")} / ${rows.length.toLocaleString("tr-TR")}`}
+          closeModal();toast(`${rows.length.toLocaleString("tr-TR")} ürün “${hedefAd}” firmasına aktarıldı`);ortakYukle()}
+        catch(err){er.textContent="Aktarım yarıda kaldı: "+errMsg(err)+" — tekrar Önizle › Aktar deyin; aktarılanlar güncellenir, çift kart oluşmaz.";root.querySelectorAll("button,input,select").forEach(x=>x.disabled=false)}}})})}
 function ortakRozet(u){const o=_ortak.get(u.id);if(!o)return "";const ad=o.firmalar.map(g=>String(_ortakAd.get(g)||"başka firma").split(" ").slice(0,2).join(" ")).join(", ");
   return `<small style="display:block;color:var(--muted);font-size:.76rem" title="Stok bu firmalarla ortak: hangi firmada satılırsa satılsın aynı stoktan düşer">🔗 Ortak stok · ${esc(ad)}</small>`}
 /* Gerçek (depo) stok: pazaryerine giden stoktan (tedarikçi stoğu dahil, örn. 500) ayrı, depoda sayılan adet.
@@ -2569,6 +2634,7 @@ function vStok(){
       <button class="small" data-act="uToplu" data-id="kdv" type="button">KDV</button><button class="small" data-act="uToplu" data-id="birim" type="button">Birim</button>
       <button class="small" data-act="uToplu" data-id="stok" type="button">Stok (ekle / çıkar / eşitle)</button>
       ${firmaRol==="sahip"&&sb?`<button class="small primary" data-act="pzTopluAc" type="button" title="Seçili ürünleri bağlı pazaryerlerinde açar (önce hazır mı tablosu ve onay)">🚀 Pazaryerlerinde aç</button>`:""}
+      ${sb?`<button class="small" data-act="firmaAktar" type="button" title="Seçili ürünleri başka firmanıza kopyalar (ör. Seyfi → Arvenato): barkod aynı kalır, stok kodu yeni önekle, stok ortak">🔁 Başka firmaya aktar</button>`:""}
       <button class="small primary" data-act="pzFsSecili" type="button" title="Seçili ürünlerin programdaki satış fiyatını ve stoğunu seçtiğiniz pazaryerlerine gönderir">🔄 Pazaryerine fiyat / stok gönder</button>
       <button class="small" data-act="tyGorselSecili" type="button" title="Seçili ürünlerin görsellerini ve açıklamasını Trendyol'dan alır">🖼 Görselleri Trendyol'dan çek</button>
       <button class="small" data-act="uToplu" data-id="satis" type="button">Satış fiyatı</button><button class="small" data-act="uToplu" data-id="alis" type="button">Alış fiyatı</button>
@@ -5936,7 +6002,7 @@ const pzUrunAyar=()=>(state.ayarEk||{}).pzUrunAyar||{};
 async function pzUrunGovde(u,p){
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
-  const fiyat=r2(Number(u.satisFiyat)||0),kdv=Number(u.kdvOran)||0,stok=Math.max(0,Math.floor(Number(u.miktar)||0)),desi=Number(u.desi)>0?Number(u.desi):1;
+  const fiyat=r2(Number(u.satisFiyat)||0),kdv=Number(u.kdvOran)||0,stok=u.pzStokKapali?0:Math.max(0,Math.floor(Number(u.miktar)||0)),desi=Number(u.desi)>0?Number(u.desi):1;
   const acik=String(u.aciklama||"").trim(),acikHtml=esc(acik).replace(/\r?\n/g,"<br>"),gor=(u.gorseller||[]).filter(x=>/^https:\/\//i.test(x)).slice(0,8);
   if((u.gorseller||[]).length&&!gor.length)ek.push("görsel adresi https olmalı");
   const ana=(kod||bk).slice(0,40);
@@ -7853,6 +7919,7 @@ document.getElementById("main").addEventListener("click",async e=>{
     if(a==="efkSil"){if(!confirm("Bu e-Fatura kaydı listeden silinsin mi?"+(k.durum==="belirsiz"?"\n\nÖnce e-Faturam portalından faturanın kesilip kesilmediğini kontrol edin.":"")))return;api.del("ayar",id).then(()=>toast("Silindi")).catch(err=>toast(errMsg(err)))}
     else api.setDoc("ayar",id,{...k,durum:"bekliyor",hata:""}).then(()=>{toast("Yeniden sıraya alındı");setTimeout(()=>efkKuyrukIsle(id).then(s=>{if(s.durum!=="bekliyor")render()}),800)}).catch(err=>toast(errMsg(err)))}
   else if(a==="pzGetir")pzGetir();
+  else if(a==="firmaAktar")firmaAktarModal();
   else if(a==="trendyolCek")trendyolUrunCek();
   else if(a==="tyGorsel")tyGorselAl();
   else if(a==="tyGorselSecili")tyGorselAl(new Set(urunSecim));
