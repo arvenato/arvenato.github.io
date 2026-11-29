@@ -2346,8 +2346,45 @@ const BIRIMLER=["Adet","Paket","Kutu","Koli","Set","Top","Kg","Lt","Metre"];
 function fmtMiktar(n){return (Math.round((Number(n)||0)*100)/100).toLocaleString("tr-TR")}
 // Ürün başına stok hareketi toplamı önbellekte (hareket listesi değişince — yeni dizi — yeniden hesaplanır); her çağrıda tüm hareketler taranmaz
 let _stokTopK=null,_stokTop=null;
-function stokMiktar(u){if(_stokTopK!==state.stokHareketleri){_stokTopK=state.stokHareketleri;_stokTop=new Map();for(const s of state.stokHareketleri)_stokTop.set(s.urunId,(_stokTop.get(s.urunId)||0)+(Number(s.miktar)||0))}
+function stokKendi(u){if(_stokTopK!==state.stokHareketleri){_stokTopK=state.stokHareketleri;_stokTop=new Map();for(const s of state.stokHareketleri)_stokTop.set(s.urunId,(_stokTop.get(s.urunId)||0)+(Number(s.miktar)||0))}
   return r2((Number(u.acilis)||0)+(_stokTop.get(u.id)||0))}
+// Ortak stokta (başka firmayla paylaşılan) ürünün stoğu = kendi stoğu + havuzdaki öteki kartların stoğu
+function stokMiktar(u){const o=_ortak.get(u.id);if(!o)return stokKendi(u);
+  let t=stokKendi(u)+o.dis;for(const id of o.yerel){const x=state.urunler.find(y=>y.id===id);if(x)t+=stokKendi(x)}return r2(t)}
+/* ---------- ORTAK STOK (2026-11-29): firmalar arası tek stok havuzu ----------
+   Bağlı kartta ortakFirma + ortakUrun = kök ürünün (ör. Seyfi'deki ürün) firması ve kimliği. Havuz = kök + köke bağlı bütün kartlar.
+   Her firma satışını kendi kartına yazar (muhasebe ayrı kalır); stok, havuzdaki bütün kartların toplamıdır.
+   Öteki firmalardaki kartların stoğu burada okunur (açılışta, yenilemede ve dakikada bir); pazaryerlerine gönderimi sunucu turu yapar. */
+let _ortak=new Map(),_ortakAd=new Map();
+async function ortakHepsi(kur){const out=[];for(let b=0;;b+=1000){const {data,error}=await kur().order("id").range(b,b+999);if(error)throw error;out.push(...(data||[]));if(!data||data.length<1000)break}return out}
+async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
+  try{const ALAN="firma_id,id,ortakFirma:veri->>ortakFirma,ortakUrun:veri->>ortakUrun";
+    const kokler=new Map(),uye=(k,m)=>{let s=kokler.get(k);if(!s)kokler.set(k,s=new Set([k]));s.add(m)};
+    for(const u of state.urunler)if(u.ortakFirma&&u.ortakUrun)uye(u.ortakFirma+"|"+u.ortakUrun,f+"|"+u.id);
+    for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").eq("veri->>ortakFirma",f)))if(x.ortakUrun)uye(f+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
+    const disKok=[...kokler.keys()].filter(k=>!k.startsWith(f+"|")).map(k=>k.split("|")[1]);
+    for(let i=0;i<disKok.length;i+=150)for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").in("veri->>ortakUrun",disKok.slice(i,i+150))))if(x.ortakFirma&&x.ortakUrun)uye(x.ortakFirma+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
+    // Öteki firmalardaki üyelerin açılış + hareket toplamı
+    const firmaUye=new Map();for(const s of kokler.values())for(const m of s){const i=m.indexOf("|"),g=m.slice(0,i);if(g===f)continue;(firmaUye.get(g)||firmaUye.set(g,new Set()).get(g)).add(m.slice(i+1))}
+    const mik=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
+    for(const [g,ids] of firmaUye){const l=[...ids];
+      for(let i=0;i<l.length;i+=150){const p=l.slice(i,i+150);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))ekle(g+"|"+x.id,x.acilis);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))ekle(g+"|"+x.urunId,x.miktar)}}
+    const yeni=new Map();
+    for(const s of kokler.values()){const uyeler=[...s],yerel=uyeler.filter(m=>m.startsWith(f+"|")).map(m=>m.slice(f.length+1));
+      const dis=r2(uyeler.filter(m=>!m.startsWith(f+"|")).reduce((t,m)=>t+(mik.get(m)||0),0));
+      const firmalar=[...new Set(uyeler.map(m=>m.split("|")[0]).filter(g=>g!==f))];
+      for(const id of yerel)yeni.set(id,{dis,yerel:yerel.filter(x=>x!==id),firmalar})}
+    if(f!==firmaId)return;
+    // Firma adları (rozet için)
+    const eksik=[...new Set([...yeni.values()].flatMap(o=>o.firmalar))].filter(g=>!_ortakAd.has(g));
+    if(eksik.length){try{const {data}=await sb.from("firmalar").select("id,ad").in("id",eksik);for(const r of data||[])_ortakAd.set(r.id,r.ad)}catch(e){}}
+    const imza=o=>JSON.stringify([...o.entries()].map(([k,v])=>[k,v.dis,v.yerel]));
+    const degisti=imza(yeni)!==imza(_ortak);_ortak=yeni;if(degisti)render()}
+  catch(e){console.warn("Ortak stok okunamadı",e)}}
+function ortakRozet(u){const o=_ortak.get(u.id);if(!o)return "";const ad=o.firmalar.map(g=>String(_ortakAd.get(g)||"başka firma").split(" ").slice(0,2).join(" ")).join(", ");
+  return `<small style="display:block;color:var(--muted);font-size:.76rem" title="Stok bu firmalarla ortak: hangi firmada satılırsa satılsın aynı stoktan düşer">🔗 Ortak stok · ${esc(ad)}</small>`}
 /* Gerçek (depo) stok: pazaryerine giden stoktan (tedarikçi stoğu dahil, örn. 500) ayrı, depoda sayılan adet.
    Ürün kartında gercekSayim (sayılan adet) ve gercekZaman (sayım anı) tutulur; sayımdan SONRA oluşan satış / giriş / çıkış
    hareketleri eklenir. "Sayım" hareketleri (pazaryeri stoğunu düzeltmek için) gerçek stoğu etkilemez.
@@ -2540,13 +2577,13 @@ function vStok(){
     ${sayfaCubuk}
     ${all.length?`<div class="m-liste m-only">${gorunen.length?gorunen.map(u=>{const sec=urunSecim.has(u.id),g=(u.gorseller||[])[0];
       return `<div class="m-satir${sec?" secili":""}" data-act="mUrun" data-id="${u.id}" role="button" tabindex="0">${g?`<img class="m-resim" src="${esc(g)}" alt="" loading="lazy">`:`<span class="m-resim" aria-hidden="true">📦</span>`}
-        <span class="m-orta"><b>${esc(u.ad)}</b><small>${esc([u.barkod||u.kod,u.marka].filter(Boolean).join(" · ")||"—")}</small>${satRozet(u)}${ui.uSekme==="siparis"?`<small style="color:${u.siparisTedarikci&&tedarikciById(u.siparisTedarikci)?"var(--accent)":"#b26a00"};font-weight:600">🚚 ${esc((tedarikciById(u.siparisTedarikci)||{}).ad||"Tedarikçi seçilmedi")}</small>`:""}${pzIlanRozet(u)}</span>
+        <span class="m-orta"><b>${esc(u.ad)}</b><small>${esc([u.barkod||u.kod,u.marka].filter(Boolean).join(" · ")||"—")}</small>${satRozet(u)}${ortakRozet(u)}${ui.uSekme==="siparis"?`<small style="color:${u.siparisTedarikci&&tedarikciById(u.siparisTedarikci)?"var(--accent)":"#b26a00"};font-weight:600">🚚 ${esc((tedarikciById(u.siparisTedarikci)||{}).ad||"Tedarikçi seçilmedi")}</small>`:""}${pzIlanRozet(u)}</span>
         <span class="m-sag"><b>${money(u.satisFiyat)}</b><small class="${u.durum==="yok"?"neg":u.durum==="kritik"?"uyari":""}">${u.durum==="yok"?"stokta yok":"stok "+fmtMiktar(u.miktar)}</small></span>${urunSecim.size?`<span class="m-sec" aria-hidden="true">${sec?"✓":""}</span>`:""}</div>`}).join(""):`<div class="empty">Filtreye uyan ürün yok.</div>`}</div>`:""}
     ${all.length?`<div class="tscroll m-masaustu"><table><thead><tr>${ro?"":`<th style="width:28px"><input type="checkbox" data-act="uSayfaSec" aria-label="Bu sayfadakileri seç" title="Bu sayfadakileri seç" ${sayfaSecili?"checked":""}></th>`}${URUN_KOL.map(c=>{const ak=URUN_SIRA[ui.sSira]&&(ui.sSira===c.artan||ui.sSira===c.azalan);const ok=ui.sSira===c.artan?"▲":ui.sSira===c.azalan?"▼":"↕";
         return `<th class="${c.sayi?"num":""}"><button type="button" data-act="uKolSira" data-id="${c.k}" title="${esc(c.l)} sütununa göre sırala (tekrar basınca ters çevirir)" style="all:unset;cursor:pointer;white-space:nowrap;${ak?"color:var(--fg);font-weight:700":""}">${c.l} <span style="opacity:${ak?1:.45}">${ok}</span></button></th>`}).join("")}<th></th></tr>
       <tr class="kol-filtre">${ro?"":"<th></th>"}${URUN_KOL.map(c=>`<th style="padding-top:0"><input id="fK_${c.k}" data-kolf="${c.k}" value="${esc(kf[c.k]||"")}" placeholder="${c.sayi?"örn. 70-100":"Filtrele…"}" title="${c.sayi?"Sayı filtresi — aralık: 70-100 (70 ve 100 dahil) · 70- (70 ve üstü) · tek değer: 5 · >10 · <100 · >=5 · <=20. Kuruş: 70,50":"Bu sütunda içerenleri göster"}" style="width:100%;min-width:${c.sayi?"64px":"80px"};padding:4px 6px;font-size:.78rem;font-weight:400;${c.sayi?"text-align:right;":""}${(kf[c.k]||"").trim()?"border-color:var(--accent,#17624d);background:rgba(23,98,77,.06)":""}"></th>`).join("")}<th>${kolVar?`<button class="small ghost" data-act="uKolTemizle" type="button" title="Sütun filtrelerini temizle">✕ Temizle</button>`:""}</th></tr></thead><tbody>
     ${gorunen.length?"":`<tr><td colspan="${URUN_KOL.length+(ro?1:2)}" class="empty">Filtreye uyan ürün yok.</td></tr>`}
-    ${gorunen.map(u=>`<tr${urunSecim.has(u.id)?' class="secili" style="background:rgba(23,98,77,.07)"':""}>${ro?"":`<td><input type="checkbox" autocomplete="off" data-act="uSec" data-id="${u.id}" aria-label="Seç" ${urunSecim.has(u.id)?"checked":""}></td>`}<td><div style="display:flex;gap:8px;align-items:center">${(u.gorseller||[])[0]?`<img src="${esc(u.gorseller[0])}" alt="" loading="lazy" data-buyut="${esc(u.id)}" title="Büyütmek için tıklayın" style="cursor:zoom-in;width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none">`:""}<div><b>${esc(u.ad)}</b>${pzIlanRozet(u)}${satRozet(u)}</div></div></td>
+    ${gorunen.map(u=>`<tr${urunSecim.has(u.id)?' class="secili" style="background:rgba(23,98,77,.07)"':""}>${ro?"":`<td><input type="checkbox" autocomplete="off" data-act="uSec" data-id="${u.id}" aria-label="Seç" ${urunSecim.has(u.id)?"checked":""}></td>`}<td><div style="display:flex;gap:8px;align-items:center">${(u.gorseller||[])[0]?`<img src="${esc(u.gorseller[0])}" alt="" loading="lazy" data-buyut="${esc(u.id)}" title="Büyütmek için tıklayın" style="cursor:zoom-in;width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none">`:""}<div><b>${esc(u.ad)}</b>${pzIlanRozet(u)}${satRozet(u)}${ortakRozet(u)}</div></div></td>
       <td class="date">${esc(u.barkod||"—")}</td><td>${u.marka?`<a href="#" data-act="ugAc" data-id="${esc(u.marka)}" data-p="marka" title="Bu markanın ürünlerini göster">${esc(u.marka)}</a>`:"—"}</td><td>${u.kategori?`<a href="#" data-act="ugAc" data-id="${esc(u.kategori)}" data-p="kategori" title="Bu kategorinin ürünlerini göster">${esc(u.kategori)}</a>`:"—"}</td>
       <td class="num ${u.durum==="yok"?"neg":""}" ${ro?"":`data-dbl="stok" data-id="${u.id}" title="Çift tıklayın: stoğu değiştir" style="cursor:cell"`}>${fmtMiktar(u.miktar)} <span class="muted" style="font-family:var(--font-body);font-size:.78rem">${esc(u.birim||"Adet")}</span>${u.durum==="yok"?`<div><span class="chip alis">Stokta yok</span></div>`:u.durum==="kritik"?`<div><span class="chip ornek">Kritik (${fmtMiktar(u.kritik)})</span></div>`:""}</td>
       <td class="num ${u.gercek===0?"neg":""}" ${ro?"":`data-dbl="gercek" data-id="${u.id}" title="Çift tıklayın: depoda sayılan adedi girin${u.gercekZaman?" (son sayım "+new Date(Number(u.gercekZaman)).toLocaleDateString("tr-TR")+")":""}" style="cursor:cell"`}>${u.gercek==null?`<span class="muted" style="font-size:.8rem">sayılmadı</span>`:`${fmtMiktar(u.gercek)}${u.gercek===0&&u.miktar>0?`<div><span class="chip ornek" title="Depoda kalmadı; pazaryerinde tedarikçi stoğuyla satış sürüyor">Tedarikçiden</span></div>`:""}`}</td>
@@ -8207,7 +8244,7 @@ function kayitUygula(rows){for(const s of Object.values(KOLEKSIYONLAR))state[s]=
   for(const [k,m] of Object.entries(gr))state[k]=[...m.values()]}
 function sbHata(e){const m=e.message||"";const x=new Error(m);x.code=/rate|too many|429/i.test(m)?"resource_exhausted":/fetch|network|Failed/i.test(m)?"unavailable":"invalid_argument";return x}
 let _yazSay=0;
-let _yenileZ=null;function veriYenile(){clearTimeout(_yenileZ);_yenileZ=setTimeout(async()=>{try{await tumunuYukle();render()}catch(e){}},800)}
+let _yenileZ=null;function veriYenile(){clearTimeout(_yenileZ);_yenileZ=setTimeout(async()=>{try{await tumunuYukle();render();ortakYukle()}catch(e){}},800)}
 /* ---------- Yengeç'ten ürün ve stok aktarımı (yer imi düğmesi) ---------- */
 const YENGEC_KAYNAK="https://app.yengec.co";let yengecBekleyen=null,yengecHazir=false;
 window.addEventListener("message",e=>{if(e.origin!==YENGEC_KAYNAK||!e.data||e.data.tip!=="yengec-urunler"||!Array.isArray(e.data.urunler))return;
@@ -8292,7 +8329,7 @@ function yengecKurulumModal(){
     if(b.dataset.m==="kopyala"){try{await navigator.clipboard.writeText(decodeURIComponent(YENGEC_YERIMI.slice(11)).replace(/^/,"javascript:"));toast("Kod kopyalandı")}catch(err){toast("Kopyalanamadı")}}}));
 }
 async function veriBaslat(){
-  state.mode="loading";state.error="";state.guncelleniyor=false;render();
+  state.mode="loading";state.error="";state.guncelleniyor=false;_ortak=new Map();render();
   // Bu cihazda saklanan son kayıtlar varsa hemen gösterilir; güncelleri arkadan gelir
   const f=firmaId;const ob=await pzDepo.al("kayitlar-"+f);
   if(f!==firmaId)return;
@@ -8306,6 +8343,8 @@ async function veriBaslat(){
   try{await tumunuYukle();state.mode="db"}catch(e){state.mode="db";state.error="Kayıtlar yüklenemedi. "+sbMesaj(e)}
   if(f!==firmaId)return;
   state.guncelleniyor=false;render();
+  ortakYukle();// ortak stok: öteki firmalardaki kartların stoğu
+  if(!window._ortakZamanlayici)window._ortakZamanlayici=setInterval(()=>{if(!document.hidden)ortakYukle()},60000);
   // Güncelleme sürerken kayıt yazıldıysa okunan liste o yazmayı kaçırmış olabilir: bir kez daha oku
   if(_yazSay!==yaz0)veriYenile();
   pzOtoPlanla();
