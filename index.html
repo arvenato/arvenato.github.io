@@ -2371,27 +2371,53 @@ async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
     for(const kf of disKokF)for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").eq("veri->>ortakFirma",kf)))if(x.ortakUrun&&kokler.has(kf+"|"+x.ortakUrun))uye(kf+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
     // Öteki firmalardaki üyelerin açılış + hareket toplamı (çok üyede firmanın bütün ürün / hareket listesi okunur, azsa parça parça)
     const firmaUye=new Map();for(const s of kokler.values())for(const m of s){const i=m.indexOf("|"),g=m.slice(0,i);if(g===f)continue;(firmaUye.get(g)||firmaUye.set(g,new Set()).get(g)).add(m.slice(i+1))}
-    const mik=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
+    const mik=new Map(),ac=new Map(),har=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
+    const acEkle=(k,n)=>{ac.set(k,Number(n)||0);ekle(k,n)},harEkle=(g,x)=>{har.set(g+"|"+x.id,[g+"|"+x.urunId,Number(x.miktar)||0]);ekle(g+"|"+x.urunId,x.miktar)};
     for(const [g,ids] of firmaUye){const l=[...ids];
       if(l.length>300){
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler")))if(ids.has(x.id))ekle(g+"|"+x.id,x.acilis);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri")))if(ids.has(x.urunId))ekle(g+"|"+x.urunId,x.miktar);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler")))if(ids.has(x.id))acEkle(g+"|"+x.id,x.acilis);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri")))if(ids.has(x.urunId))harEkle(g,x);
         continue}
       for(let i=0;i<l.length;i+=150){const p=l.slice(i,i+150);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))ekle(g+"|"+x.id,x.acilis);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))ekle(g+"|"+x.urunId,x.miktar)}}
-    const yeni=new Map();
-    for(const s of kokler.values()){const uyeler=[...s],yerel=uyeler.filter(m=>m.startsWith(f+"|")).map(m=>m.slice(f.length+1));
-      const dis=r2(uyeler.filter(m=>!m.startsWith(f+"|")).reduce((t,m)=>t+(mik.get(m)||0),0));
-      const firmalar=[...new Set(uyeler.map(m=>m.split("|")[0]).filter(g=>g!==f))];
-      for(const id of yerel)yeni.set(id,{dis,yerel:yerel.filter(x=>x!==id),firmalar})}
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))acEkle(g+"|"+x.id,x.acilis);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))harEkle(g,x)}}
     if(f!==firmaId)return;
-    // Firma adları (rozet için)
-    const eksik=[...new Set([...yeni.values()].flatMap(o=>o.firmalar))].filter(g=>!_ortakAd.has(g));
-    if(eksik.length){try{const {data}=await sb.from("firmalar").select("id,ad").in("id",eksik);for(const r of data||[])_ortakAd.set(r.id,r.ad)}catch(e){}}
-    const imza=o=>JSON.stringify([...o.entries()].map(([k,v])=>[k,v.dis,v.yerel]));
-    const degisti=imza(yeni)!==imza(_ortak);_ortak=yeni;if(degisti)render()}
+    const uyeKok=new Map();for(const [k,s] of kokler)for(const m of s)uyeKok.set(m,k);
+    _oD={f,kokler,uyeKok,mik,ac,har};
+    await ortakHesapla();
+    ortakKanal([...firmaUye.keys()])}
   catch(e){console.warn("Ortak stok okunamadı",e)}}
+/* ANLIK ORTAK STOK (2026-11-29): öteki firmadaki satış / stok hareketi / açılış değişikliği canlı kanaldan gelir,
+   havuz toplamı yeniden okumadan güncellenir (dakikalık tam okuma yine sürer, kayma olursa düzeltir). */
+let _oD=null,_oZ=null,_oYZ=null,_oKanal=null,_oKanalF="";
+async function ortakHesapla(){const d=_oD;if(!d||d.f!==firmaId)return;const f=d.f,yeni=new Map();
+  for(const s of d.kokler.values()){const uyeler=[...s],yerel=uyeler.filter(m=>m.startsWith(f+"|")).map(m=>m.slice(f.length+1));
+    const dis=r2(uyeler.filter(m=>!m.startsWith(f+"|")).reduce((t,m)=>t+(d.mik.get(m)||0),0));
+    const firmalar=[...new Set(uyeler.map(m=>m.split("|")[0]).filter(g=>g!==f))];
+    for(const id of yerel)yeni.set(id,{dis,yerel:yerel.filter(x=>x!==id),firmalar})}
+  // Firma adları (rozet için)
+  const eksik=[...new Set([...yeni.values()].flatMap(o=>o.firmalar))].filter(g=>!_ortakAd.has(g));
+  if(eksik.length){try{const {data}=await sb.from("firmalar").select("id,ad").in("id",eksik);for(const r of data||[])_ortakAd.set(r.id,r.ad)}catch(e){}}
+  if(d!==_oD||f!==firmaId)return;
+  const imza=o=>JSON.stringify([...o.entries()].map(([k,v])=>[k,v.dis,v.yerel]));
+  const degisti=imza(yeni)!==imza(_ortak);_ortak=yeni;if(degisti)render()}
+const ortakSonra=()=>{clearTimeout(_oZ);_oZ=setTimeout(()=>ortakHesapla(),300)};
+const ortakYukleSonra=()=>{clearTimeout(_oYZ);_oYZ=setTimeout(()=>ortakYukle(),2000)};
+function ortakKanal(gs){const anah=firmaId+":"+[...gs].sort().join(",");if(anah===_oKanalF&&_oKanal)return;
+  if(_oKanal){try{sb.removeChannel(_oKanal)}catch(e){}_oKanal=null}_oKanalF=anah;if(!gs.length)return;
+  const gset=new Set(gs);let ch=sb.channel("ortak-"+firmaId);
+  for(const g of gs)for(const ev of ["INSERT","UPDATE"])ch=ch.on("postgres_changes",{event:ev,schema:"public",table:"kayitlar",filter:"firma_id=eq."+g},p=>ortakOlay(p.new,false));
+  ch=ch.on("postgres_changes",{event:"DELETE",schema:"public",table:"kayitlar"},p=>{const o=p.old||{};if(gset.has(o.firma_id))ortakOlay(o,true)});
+  _oKanal=ch.subscribe()}
+function ortakOlay(r,sil){const d=_oD;if(!d||!r||!r.koleksiyon||d.f!==firmaId)return;const g=r.firma_id,v=r.veri||{};
+  if(r.koleksiyon==="stokHareketleri"){const k=g+"|"+r.id,e=d.har.get(k);let oldu=false;
+    if(e){d.mik.set(e[0],(d.mik.get(e[0])||0)-e[1]);d.har.delete(k);oldu=true}
+    if(!sil){const m=g+"|"+v.urunId;if(d.uyeKok.has(m)){const q=Number(v.miktar)||0;d.har.set(k,[m,q]);d.mik.set(m,(d.mik.get(m)||0)+q);oldu=true}}
+    if(oldu)ortakSonra();return}
+  if(r.koleksiyon==="urunler"){const m=g+"|"+r.id;
+    if(sil){if(d.uyeKok.has(m))ortakYukleSonra();return}
+    if(d.uyeKok.has(m)){const a=Number(v.acilis)||0,o=d.ac.get(m)||0;if(a!==o){d.ac.set(m,a);d.mik.set(m,(d.mik.get(m)||0)+a-o);ortakSonra()}}
+    else if(v.ortakFirma&&v.ortakUrun&&d.kokler.has(v.ortakFirma+"|"+v.ortakUrun))ortakYukleSonra()}}
 /* ---------- BAŞKA FİRMAYA AKTAR (2026-11-29): seçili ürünler başka firmaya kopyalanır (ör. Seyfi → Arvenato) ----------
    Barkod AYNI kalır (pazaryerinde aynı ilana 2. satıcı olarak eklenmek için), stok kodu yeni önekle (SYF… → AR…, diğerleri AR + kod).
    Stok ortak (ortakFirma/ortakUrun: bu firmadaki kart kök) ve istenirse pazaryerine stok gönderimi kapalı (pzStokKapali: her yere 0 gider).
