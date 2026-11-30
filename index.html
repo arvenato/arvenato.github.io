@@ -419,6 +419,7 @@ body.kapali header.top,body.kapali .wrap>main{display:none}
       <a href="#sayim">Stok sayımı</a>
       <a href="#tedarik">Tedarikçiler</a>
       <a href="#pazaryeri">Pazaryeri</a>
+      <a href="#toplama">Toplama listesi</a>
       <a href="#sorular" id="sqSekme">Sorular</a>
       <a href="#kar">Kâr hesabı</a>
       <a href="#teklifler">Teklifler</a>
@@ -446,7 +447,7 @@ body.kapali header.top,body.kapali .wrap>main{display:none}
 <div class="m-sheet-kok" id="mSheet" hidden></div>
 <div class="alt-menu" id="altMenu" hidden><div class="sayfa" role="menu">
   <a href="#satis"><span class="ik">🧾</span>Satış</a><a href="#stok"><span class="ik">📦</span>Ürünler</a><a href="#sayim"><span class="ik">📋</span>Stok sayımı</a><a href="#tedarik"><span class="ik">🚚</span>Tedarikçiler</a>
-<a href="#pazaryeri"><span class="ik">🛒</span>Pazaryeri</a><a href="#sorular" id="sqSekmeM"><span class="ik">💬</span>Sorular</a><a href="#faturalar"><span class="ik">📄</span>Faturalar</a>
+<a href="#pazaryeri"><span class="ik">🛒</span>Pazaryeri</a><a href="#toplama"><span class="ik">🧺</span>Toplama listesi</a><a href="#sorular" id="sqSekmeM"><span class="ik">💬</span>Sorular</a><a href="#faturalar"><span class="ik">📄</span>Faturalar</a>
   <a href="#cariler"><span class="ik">👥</span>Cariler</a><a href="#personeller"><span class="ik">🧑‍💼</span>Personeller</a><a href="#bankalar"><span class="ik">🏦</span>Bankalar</a>
   <a href="#gelirler"><span class="ik">⬇️</span>Gelirler</a><a href="#giderler"><span class="ik">⬆️</span>Giderler</a><a href="#hareketler"><span class="ik">↔️</span>Hareketler</a>
   <a href="#teklifler"><span class="ik">📝</span>Teklifler</a><a href="#rapor"><span class="ik">📈</span>Aylık rapor</a><a href="#ozet"><span class="ik">📊</span>Özet</a>
@@ -535,7 +536,7 @@ function donemOzet(filter){
 }
 
 /* ---------- Görünümler ---------- */
-const VIEWS=["ozet","hareketler","gelirler","giderler","stok","teklifler","bankalar","cariler","personeller","rapor","faturalar","ajanda","tedarik","siparis","satis","pazaryeri","kar","odemeler","sorular","sayim"];
+const VIEWS=["ozet","hareketler","gelirler","giderler","stok","teklifler","bankalar","cariler","personeller","rapor","faturalar","ajanda","tedarik","siparis","satis","pazaryeri","kar","odemeler","sorular","sayim","toplama"];
 let view="ozet";
 const ui={tur:"",ay:"",ara:"",cariTur:"",gAy:ym(today()),gKat:"",lAy:ym(today()),lKanal:"",lOdeme:"",sAra:"",sKat:"",sMarka:"",sSayfa:1,sKol:{},sSira:(()=>{try{return localStorage.getItem("urun-sira")||"adAZ"}catch(e){return "adAZ"}})(),sBoyut:(()=>{try{return Number(localStorage.getItem("urun-sayfa-boyut"))||100}catch(e){return 100}})(),sDurum:"",tDurum:"",fTur:"",fDurum:"",fAy:"",fCari:"",fAra:"",ajGor:"liste",ajAy:ym(today()),ajGun:"",pDurum:"aktif",tdAra:"",pzGun:"bugun",pzDurum:"",pzAra:"",raporYil:new Date().getFullYear(),raporAy:ym(today())};
 
@@ -563,7 +564,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")altMenuAc(false)});
    Her sayfanın başlığındaki düğmeler (ör. Trendyol'dan çek, Excel'den aktar) ⋮ menüsüne taşınır; "+" ile başlayan ilk düğme
    sağ alttaki yuvarlak + düğmesi olur. Bilgisayar görünümü değişmez. */
 const mobilMi=()=>!!(window.matchMedia&&matchMedia("(max-width:700px)").matches);
-const VIEW_AD={ozet:"Anasayfa",satis:"Satış",stok:"Ürünler",sayim:"Stok sayımı",tedarik:"Tedarikçiler",pazaryeri:"Pazaryeri",sorular:"Sorular",kar:"Kâr hesabı",teklifler:"Teklifler",ajanda:"Ajanda",siparis:"Firma siparişleri",faturalar:"Faturalar",cariler:"Cariler",bankalar:"Bankalar",gelirler:"Gelirler",giderler:"Giderler",hareketler:"Hareketler",rapor:"Aylık rapor",odemeler:"Kira ve faturalar",personeller:"Personeller"};
+const VIEW_AD={ozet:"Anasayfa",satis:"Satış",stok:"Ürünler",sayim:"Stok sayımı",tedarik:"Tedarikçiler",pazaryeri:"Pazaryeri",sorular:"Sorular",kar:"Kâr hesabı",toplama:"Toplama listesi",teklifler:"Teklifler",ajanda:"Ajanda",siparis:"Firma siparişleri",faturalar:"Faturalar",cariler:"Cariler",bankalar:"Bankalar",gelirler:"Gelirler",giderler:"Giderler",hareketler:"Hareketler",rapor:"Aylık rapor",odemeler:"Kira ve faturalar",personeller:"Personeller"};
 const M_YENI_KAYIT=["ozet","hareketler","gelirler","giderler"];
 let _mAks=[],_mFab=null,_mSheetFn=[];
 function mobilCerceve(){const m=document.getElementById("main");if(!m)return;m.dataset.view=view;
@@ -685,6 +686,8 @@ function render(){
   if(state.mode==="loading"){m.innerHTML=`<div class="empty">Kayıtlar yükleniyor…</div>`;return}
   // Satış ekranı bir kez kurulur; sonraki güncellemelerde yalnızca sepet/toplam/hızlı ürünler yenilenir (okutma kutusu bozulmasın)
   if(view==="satis"&&document.getElementById("posKok")){posYenile();return}
+  // Toplama listesi sayfası bir kez kurulur (işaretler / kaydırma bozulmasın); yenileme sayfadaki düğmeyle
+  {const tp=document.getElementById("tpSayfa");if(view==="toplama"&&tp&&tp.dataset.ok==="1")return}
   let html=notices();
   if(view==="ozet")html+=vOzet();
   else if(view==="hareketler")html+=vHareketler();
@@ -704,11 +707,13 @@ function render(){
   else if(view==="sayim")html+=vSayim();
   else if(view==="satis")html+=vSatis();
   else if(view==="kar")html+=vKar();
+  else if(view==="toplama")html+=vToplama();
   else if(view==="odemeler")html+=vOdemeler();
   else html+=vRapor();
   if(!(_tutEl&&m.contains(_tutEl)&&yerindeGuncelle(m,html,_tutEl)))m.innerHTML=html;
   try{bildGuncelle()}catch(e){}
   if(view==="kar")karBagla();
+  if(view==="toplama")pzToplamaSayfa();
   const f=m.querySelectorAll("[data-filter]");
   f.forEach(el=>{if(el._fb)return;el._fb=1;el.addEventListener("input",()=>{ui[el.dataset.filter]=el.value;
     // Yazı kutularında her harfte değil, yazma durunca (kısa bekleme) yeniden çizilir; kutu yerinde kalır (telefon klavyesi bozulmaz)
@@ -767,11 +772,11 @@ async function anaPzYukle(zorla){
   _anaPz.yuk=true;_anaPz.yukBas=_anaPz.son=Date.now();const bitti=()=>_anaPz.nesil!==n||firmaId!==f;
   try{if(_anaPz.firma!==f){_anaPz.firma=f;_anaPz.veri={};_anaPz.bagli=null}
     for(const k of PZ_SIRA){const d=await pzDepo.al(pzDepoAnahtari(k));if(bitti())return;if(d&&!(_anaPz.veri[k]&&_anaPz.veri[k].zaman>(d.zaman||0)))_anaPz.veri[k]={liste:d.liste||[],zaman:d.zaman||0,ilk:Number(d.ilk)||0}}
-    if(view==="ozet"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra();
+    if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra();
     if(!sb||!oturum)return;
     // Kartlar için bütün bağlı hesaplar (otomatik sipariş işlemenin dışında tutulan Amazon dahil); okunamazsa otomatik takip listesi
     let bl=null;try{const {data,error}=await _anaSure(sb.rpc("pazaryeri_hesap_durum",{p_firma:f}),30000);if(!error)bl=(data||[]).map(x=>x.pazaryeri).filter(k=>PZ_ADLAR[k])}catch(e){}
-    if(bitti())return;_anaPz.bagli=bl||await pzBagliAl();if(bitti())return;if(view==="ozet"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra();
+    if(bitti())return;_anaPz.bagli=bl||await pzBagliAl();if(bitti())return;if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra();
     const GUN=86400000,simdi=Date.now();
     // v157: pazaryerleri AYNI ANDA ve tekrar denemesiz okunur. Önceden sırayla ve 429'da uzun bekleyen tekrar denemeyle
     // okunuyordu; Amazon'un "çok fazla istek" (429) yanıtı bütün okumayı dakikalarca bekletiyordu.
@@ -786,10 +791,10 @@ async function anaPzYukle(zorla){
         if(bitti())return;
         const an=pzDepoAnahtari(k),dep=await pzDepo.al(an);const m=new Map(((dep&&dep.liste)||[]).map(x=>[x.paketId,x]));for(const x of yeni)if(x.paketId)m.set(x.paketId,x);
         const liste=[...m.values()],ilk2=Math.min(Number(dep&&dep.ilk)||ilk,ilk);await pzDepo.koy(an,dep?Object.assign({},dep,{zaman:simdi,liste,ilk:ilk2}):{ilk,tamZaman:0,zaman:simdi,liste});
-        _anaPz.veri[k]={liste,zaman:simdi,ilk:ilk2};if(view==="ozet"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra()}
+        _anaPz.veri[k]={liste,zaman:simdi,ilk:ilk2};if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra()}
       catch(e){/* okunamazsa saklanan liste gösterilir */}};
     await Promise.all(_anaPz.bagli.map(oku))}
-  finally{if(_anaPz.nesil===n){_anaPz.yuk=false;if(view==="ozet"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra()}}}
+  finally{if(_anaPz.nesil===n){_anaPz.yuk=false;if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&ui.pzSipHepsi)renderSonra()}}}
 function anaPzKartlar(){
   // İlk açılışta ve sonra 5 dakikada bir (ekran açıkken) yeniden okunur
   if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length&&!_anaPz.bagli||Date.now()-_anaPz.son>5*60000)setTimeout(()=>anaPzYukle(),0);
@@ -7661,9 +7666,11 @@ function pzToplamaHesap(kaynak){
 /* v215: Sekmeler — Toplanacak / Eksik ürünler / Toplanan. İşaret = {d:"t"(toplandı)|"e"(eksik), z:zaman}.
    "Toplamayı onayla": toplanacak listede işaretlenmeyenler "eksik" olur; eksik ürün bulunup işaretlenince "toplandı" olur.
    (Eski işaretler sayı olarak saklanıyordu: toplandı sayılır.) */
-function pzToplamaModal(kaynak){
-  kaynak=kaynak||(pzHSecilen().length?"secili":"bekleyen");
-  let H=pzToplamaHesap(kaynak),sira="adet",ara="",sekme="topla";const isr=pzTopIsaret();
+/* v217: kap verilirse pencere yerine o kutuya (Menü › Toplama listesi sayfası) çizilir. Sıralama / sekme / arama TP'de hatırlanır. */
+const TP={sira:"adet",ara:"",araHam:"",sekme:"topla"};
+function pzToplamaModal(kaynak,kap){
+  kaynak=kaynak||(pzHSecilen().length?"secili":"bekleyen");if(kaynak==="secili"&&!pzHSecilen().length)kaynak="bekleyen";
+  let H=pzToplamaHesap(kaynak),sira=TP.sira,ara=TP.ara,sekme=TP.sekme;const isr=pzTopIsaret();
   for(const [k,v] of Object.entries(isr))if(typeof v!=="object"||!v)isr[k]={d:"t",z:Number(v)||Date.now()};
   const imza=g=>g.key+"#"+g.adet,dur=g=>(isr[imza(g)]||{}).d||"";
   const kaydet=()=>{for(const [k,v] of Object.entries(isr))if(Date.now()-Number(v&&v.z)>3*86400000)delete isr[k];pzTopIsaretYaz(isr)};
@@ -7692,21 +7699,22 @@ function pzToplamaModal(kaynak){
           <td style="font-size:.78rem">${Object.entries(g.pz).map(([k,n])=>pzRozet(k)+" "+n).join(" ")}</td>
           <td class="num">${st==null?"—":st<g.adet?`<span class="neg" title="Stok istenenden az">${st}</span>`:st}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">${H.liste.length?(ara?"Bu aramada ürün yok.":bos):"Toplanacak ürün yok."}</div>`}
     ${sekme==="topla"&&l.length?`<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" data-m="eksigeAt" ${c.secili?"":"disabled"} title="İşaretlediğiniz ürünler toplanmadan Eksik ürünler sekmesine geçer; işaretsizler burada kalır">⚠️ İşaretlileri eksiğe at (${c.secili})</button><button type="button" class="primary" data-m="onayla">✔ Toplamayı onayla (${c.secili} toplandı · ${c.topla} eksik)</button></div>`:""}`};
-  openModal(`<div class="section-head"><h2>🧺 Toplama listesi</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+  const UST=`<div class="section-head"><h2>🧺 Toplama listesi</h2>${kap?`<button class="small" data-m="yenile" type="button" title="Siparişleri yeniden topla">↻ Yenile</button>`:`<button class="ghost small" data-m="close" type="button">Kapat</button>`}</div>
     <div class="filters" style="align-items:center">
       <select id="tpKaynak" aria-label="Siparişler"><option value="bekleyen" ${kaynak!=="secili"?"selected":""}>Kargo bekleyen siparişler</option><option value="secili" ${kaynak==="secili"?"selected":""} ${pzHSecilen().length?"":"disabled"}>Seçili siparişler (${pzHSecilen().length})</option></select>
       <select id="tpSira" aria-label="Sıralama"><option value="adet">En çok istenen üstte</option><option value="eski">Sipariş zamanı: en eski üstte</option><option value="yeni">Sipariş zamanı: en yeni üstte</option><option value="ad">Ürün adına göre</option><option value="kod">Stok koduna göre</option></select>
       <input id="tpAra" type="search" placeholder="Ürün adı, barkod, stok kodu…" style="flex:1;min-width:160px"></div>
     <div id="tpGovde">${govde()}</div>
-    <div class="modal-foot"><button type="button" class="ghost small" data-m="sifirla">Baştan başla</button><button type="button" data-m="close">Kapat</button><button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button></div>`,
-  root=>{root.style.maxWidth="1000px";
+    <div class="modal-foot"><button type="button" class="ghost small" data-m="sifirla">Baştan başla</button>${kap?"":`<button type="button" data-m="close">Kapat</button>`}<button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button></div>`;
+  const BAGLA=root=>{if(!kap)root.style.maxWidth="1000px";
+    root.querySelector("#tpSira").value=sira;root.querySelector("#tpAra").value=TP.araHam||"";
     // Yeniden çizimde kaydırma yeri korunur (liste başa dönmesin): iç liste, pencere ve arka katman
-    const ciz=()=>{const ic=root.querySelector("#tpGovde .tscroll"),ov=root.closest(".overlay")||document.getElementById("ov"),y=[ic&&ic.scrollTop,root.scrollTop,ov&&ov.scrollTop,window.scrollY];
+    const ciz=()=>{Object.assign(TP,{sira,ara,sekme});const ic=root.querySelector("#tpGovde .tscroll"),ov=root.closest(".overlay")||document.getElementById("ov"),y=[ic&&ic.scrollTop,root.scrollTop,ov&&ov.scrollTop,window.scrollY];
       root.querySelector("#tpGovde").innerHTML=govde();const ic2=root.querySelector("#tpGovde .tscroll");
       if(ic2&&y[0])ic2.scrollTop=y[0];if(y[1])root.scrollTop=y[1];if(ov&&y[2])ov.scrollTop=y[2];if(y[3])window.scrollTo(0,y[3])};
     root.querySelector("#tpKaynak").addEventListener("change",e=>{H=pzToplamaHesap(e.target.value);ciz()});
     root.querySelector("#tpSira").addEventListener("change",e=>{sira=e.target.value;ciz()});
-    root.querySelector("#tpAra").addEventListener("input",e=>{ara=_norm(e.target.value||"");ciz()});
+    root.querySelector("#tpAra").addEventListener("input",e=>{TP.araHam=e.target.value||"";ara=_norm(TP.araHam);ciz()});
     root.addEventListener("change",e=>{const c=e.target.closest("[data-top]");if(!c)return;const k=c.dataset.top;
       if(sekme==="topla"){if(c.checked)isr[k]={d:"t",z:Date.now()};else delete isr[k]}
       else if(sekme==="eksik"){if(c.checked)isr[k]={d:"t",o:1,z:Date.now()};}
@@ -7717,6 +7725,8 @@ function pzToplamaModal(kaynak){
       // Tek ürünü onayla: doğrudan Toplanan'a geçer
       const to=e.target.closest("[data-tekonay]");if(to){isr[to.dataset.tekonay]={d:"t",o:1,z:Date.now()};kaydet();ciz();toast("Toplandı ✓");return}
       const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
+      if(m==="yenile"){b.disabled=true;b.textContent="⏳ Yenileniyor…";
+        Promise.resolve().then(()=>anaPzYukle(true)).catch(()=>{}).then(()=>{H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz();b.disabled=false;b.textContent="↻ Yenile";toast("Liste yenilendi")});return}
       if(m==="onayla"){const c=say();if(!confirm(`Toplama onaylansın mı?\n\n• ${c.secili} ürün toplandı\n• ${c.topla} ürün işaretlenmedi → Eksik ürünler sekmesine geçecek`))return;
         for(const g of H.liste){const k=imza(g),v=isr[k]||{};if(v.d==="e"||(v.d==="t"&&v.o===1))continue;isr[k]=v.d==="t"?{d:"t",o:1,z:Date.now()}:{d:"e",z:Date.now()}}
         kaydet();sekme=say().eksik?"eksik":"tamam";ciz();toast(say().eksik?"Toplama onaylandı · "+say().eksik+" eksik ürün":"Toplama onaylandı · eksik yok");return}
@@ -7730,7 +7740,15 @@ function pzToplamaModal(kaynak){
           <div style="margin-bottom:6px">${H.sip.length} sipariş · ${l.length} ürün · toplam ${top} adet</div>
           <table><thead><tr><th style="width:22px"></th><th>Ürün</th><th>Barkod / stok kodu</th><th style="width:60px">Adet</th><th>Pazaryeri</th></tr></thead><tbody>
           ${l.map(g=>`<tr><td class="c"><span class="tp-kutu"></span></td><td>${esc(g.ad)}</td><td>${esc([g.barkod,g.kod&&g.kod!==g.barkod?g.kod:""].filter(Boolean).join(" · "))}</td><td class="tp-adet">${g.adet}</td><td>${Object.entries(g.pz).map(([k,n])=>esc(ANA_KISA[k]||k)+" "+n).join(", ")}</td></tr>`).join("")}</tbody></table>`;
-        setTimeout(()=>window.print(),80)}})})}
+        setTimeout(()=>window.print(),80)}})};
+  if(kap){kap.innerHTML=UST;BAGLA(kap)}else openModal(UST,BAGLA)}
+/* v217: Menü › Toplama listesi sayfası. Bir kez kurulur (arka plan yenilemeleri sayfayı baştan çizmez, işaretler ve kaydırma bozulmaz);
+   siparişler yüklenirken bekler. Yeni siparişler için sayfadaki "↻ Yenile". */
+const vToplama=()=>`<div id="tpSayfa"><div class="empty">⏳ Siparişler yükleniyor…</div></div>`;
+function pzToplamaSayfa(){const kap=document.getElementById("tpSayfa");if(!kap||kap.dataset.ok==="1")return;
+  if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length){if(!_anaPz.yuk)setTimeout(()=>anaPzYukle(),0);return}
+  if(_anaPz.yuk&&Date.now()-(_anaPz.yukBas||0)<45000)return;
+  kap.dataset.ok="1";pzToplamaModal("bekleyen",kap)}
 function pzSipHepsiHtml(){
   if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(),0);
   const ara=_norm(ui.pzAra||""),l0=[];
