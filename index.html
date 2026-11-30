@@ -6199,6 +6199,10 @@ async function pzKokIlanVar(u,p){if(!u.ortakFirma||!u.ortakUrun||!sb)return fals
   return (await pzKokIlanHarita(kf,p)).has(String(u.ortakUrun))}
 async function pzUrunGovde(u,p){
   if(u._oto){let kv=false;try{kv=await pzKokIlanVar(u,p)}catch(err){return {ek:[err.message||String(err)],govde:null,yol:""}}
+    // Arvenato markasıyla açılacaksa o pazaryerindeki marka eşleştirmesi gerçekten "Arvenato" olmalı (eski otomatik eşleştirmeler
+    // Arvenato'yu Seyfi Kırtasiye markasına bağlamıştı: öyle gönderilirse ürün Seyfi markasıyla açılır)
+    if(!kv&&pzYeniMarka(u.marka)===PZ_YENI_MARKA&&["n11","idefix","pazarama","trendyol"].includes(p)){const e=pzEsMarka(PZ_YENI_MARKA,p);
+      if(!e||!pzKimlik(e.ad).includes("ARVENATO"))return {ek:[`${PZ_ADLAR[p]||p}'da “${PZ_YENI_MARKA}” markası eşleştirilmemiş${e?` (şu an “${e.ad}” markasına bağlı)`:""}${p==="n11"?"":" — marka başvurusu gerekebilir"}`],govde:null,yol:"yeni"}}
     const r=await pzUrunGovde({...u,_oto:false,_katalog:kv&&(p==="idefix"||p==="hepsiburada"),_amzYeni:!kv,marka:kv?u.marka:pzYeniMarka(u.marka)},p);
     return {...r,yol:kv?"ilan":"yeni"}}
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
@@ -6222,7 +6226,8 @@ async function pzUrunGovde(u,p){
   if(u._katalog){
     if(p==="amazon")return {ek:["Amazon'da katalogtan ekleme yalnız Seyfi'ye bağlı (ortak stoklu) ürünlerde"],govde:null};
     if(p!=="idefix"&&p!=="hepsiburada")return {ek:[(PZ_ADLAR[p]||p)+"'da katalogtan ekleme henüz yok"],govde:null};
-    const eb=pzAmzEan(u.barkod);if(!eb)return {ek:["geçerli barkod (EAN) yok; katalogtan eklenemez"],govde:null};
+    // Kontrol hanesi tutmayan barkodlar da pazaryeri kataloğunda kayıtlı olabilir (Seyfi'nin ilanı aynı barkodla): rakamsa olduğu gibi gönderilir
+    const eb=pzAmzEan(u.barkod)||(/^\d{8,14}$/.test(bk)?bk:"");if(!eb)return {ek:["geçerli barkod yok; katalogtan eklenemez"],govde:null};
     if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
     // v221: Hepsiburada fastlisting (HB kataloğunda bu barkod yoksa eklenmez; "Eşleşen"e düşerse sunucu onaylar)
     if(p==="hepsiburada"){let hs="";if(u.ortakFirma&&sb){try{const hm=await pzHbKokHarita(String(u.ortakFirma));hs=hm.get(pzKimlik(eb))||hm.get(pzKimlik(bk))||""}catch(e){}}
