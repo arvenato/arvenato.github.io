@@ -6162,6 +6162,14 @@ async function pzUrunGovde(u,p){
       // Liste fiyatı gönderilmez (teklifte Amazon "geçerli değil" uyarısı verip yok sayıyor)
       attributes:{condition_type:V("new_new"),purchasable_offer:[{currency:"TRY",marketplace_id:M,our_price:[{schedule:[{value_with_tax:fiyat}]}]}],
         fulfillment_availability:[{fulfillment_channel_code:"DEFAULT",quantity:0}]}}}}
+  /* v212: "Katalogtan ekle" (toplu açmada seçilir, u._katalog): ürün pazaryerinin kataloğunda zaten varsa ürün sayfası açılmadan yalnız satıcı
+     olarak eklenir (barkod, ad, stok kodu, fiyat, stok). Katalogda yoksa pazaryeri reddeder; yeni ürün AÇILMAZ. Şimdilik yalnız İdefix (fast-listing). */
+  if(u._katalog){
+    if(p==="amazon")return {ek:["Amazon'da katalogtan ekleme yalnız Seyfi'ye bağlı (ortak stoklu) ürünlerde"],govde:null};
+    if(p!=="idefix")return {ek:[(PZ_ADLAR[p]||p)+"'da katalogtan ekleme henüz yok"],govde:null};
+    const eb=pzAmzEan(u.barkod);if(!eb)return {ek:["geçerli barkod (EAN) yok; katalogtan eklenemez"],govde:null};
+    if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
+    return {ek:[],govde:{hizli:true,items:[{barcode:eb,title:ad,vendorStockCode:kod||bk,price:fiyat,comparePrice:fiyat,inventoryQuantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}
   if(p==="shopify"){
     const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:String(u.marka||"").trim()||undefined,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
       files:gor.map(url=>({originalSource:url,contentType:"IMAGE"})),productOptions:[{name:"Title",values:[{name:"Default Title"}]}],
@@ -6335,7 +6343,8 @@ function gdOneri(x){const m=String(x.mesaj||"");
   return ""}
 async function gdTekrarEkle(l){if(gdIs)return;const f=firmaId;gdIs="Hazırlanıyor…";render();const is=[],eksik=[];
   try{for(const [i,x] of l.entries()){if(firmaId!==f)return;gdIs=`Hazırlanıyor… ${i+1}/${l.length}`;renderSonra();
-      try{const r=await pzUrunGovde({...x.u,miktar:stokMiktar(x.u)},x.p);if((r.ek||[]).length||!r.govde)eksik.push(x.u.ad+" ("+PZ_ADLAR[x.p]+"): "+(r.ek||[]).join(", "));else is.push({id:x.id,p:x.p,govde:r.govde,u:x.u})}
+      // Katalogtan eklemede hata almış ürün yeniden yine katalogtan denenir (yeni ürün açılmasın)
+      try{const r=await pzUrunGovde({...x.u,miktar:stokMiktar(x.u),_katalog:/^Katalogtan ekle/.test(String(x.mesaj||""))},x.p);if((r.ek||[]).length||!r.govde)eksik.push(x.u.ad+" ("+PZ_ADLAR[x.p]+"): "+(r.ek||[]).join(", "));else is.push({id:x.id,p:x.p,govde:r.govde,u:x.u})}
       catch(e){eksik.push(x.u.ad+": "+(e.message||e))}}
     if(is.length){const n=await pzTIEkle(is);toast(`${n} gönderim yeniden sıraya eklendi`+(eksik.length?` · ${eksik.length} tanesinde eksik bilgi var`:""))}
     else toast(eksik.length?"Eksik bilgi: "+eksik.slice(0,2).join(" · "):"Eklenecek bir şey yok")}
@@ -6382,13 +6391,15 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
     openModal(`<div class="section-head"><h2>🚀 Hangi pazaryerlerine gönderilsin?</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
       <div class="muted" style="font-size:.88rem;margin-bottom:8px"><b>${urunler.length.toLocaleString("tr-TR")}</b> ürün seçili. Göndermek istediğiniz pazaryerlerini işaretleyin; sonraki ekranda her ürün için hazır mı tablosu gelir, onaylamadan hiçbir şey gönderilmez.</div>
       <div style="display:grid;gap:6px;margin-bottom:10px">${pzl.map(p=>`<label style="display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:1rem;cursor:pointer"><input type="checkbox" data-tsp="${p}" ${!Array.isArray(son)||son.includes(p)?"checked":""} style="width:20px;height:20px"> <b>${esc(PZ_ADLAR[p])}</b></label>`).join("")}</div>
+      <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px dashed var(--accent,#17624d);border-radius:10px;font-size:.92rem;cursor:pointer;margin-bottom:10px"><input type="checkbox" id="tsKatalog" style="width:20px;height:20px;flex:none"> <span><b>📚 Katalogtan ekle</b><div class="muted" style="font-size:.8rem">Ürün pazaryerinde zaten varsa (başka satıcının ilanı) ürün sayfası açılmaz; yalnız satıcı olarak eklenir. Katalogda yoksa gönderilmez. Şimdilik yalnız <b>İdefix</b>.</div></span></label>
       <div class="filters" style="align-items:center"><button class="small" type="button" data-tsh="1">Hepsini seç</button><button class="small" type="button" data-tsh="0">Hiçbiri</button><span style="flex:1"></span><span class="err" id="tsErr" style="font-size:.85rem"></span><button class="primary" type="button" data-tsdevam="1">Devam →</button></div>`,
     root=>{root.style.maxWidth="520px";
       root.addEventListener("click",e=>{if(e.target.closest("[data-m='close']")){closeModal();return}const h=e.target.closest("[data-tsh]");if(h){root.querySelectorAll("[data-tsp]").forEach(c=>c.checked=h.dataset.tsh==="1");return}
         if(!e.target.closest("[data-tsdevam]"))return;const sec=[...root.querySelectorAll("[data-tsp]:checked")].map(c=>c.dataset.tsp);
         if(!sec.length){root.querySelector("#tsErr").textContent="En az bir pazaryeri seçin";return}
         try{localStorage.setItem("pzTopluSec:"+firmaId,JSON.stringify(sec))}catch(er){}
-        closeModal();pzTopluAcModal({...op,ids,pzSec:sec})})});
+        const kat=!!(root.querySelector("#tsKatalog")||{}).checked;
+        closeModal();pzTopluAcModal({...op,ids,pzSec:sec,katalog:kat})})});
     return}
   const acKayit=()=>((state.ayarEk||{}).pzUrunAc||{});
   let hucre=[];// {u,p,ek[],govde,durum:"hazir"|"var"|"once"|"eksik"}
@@ -6397,7 +6408,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
     if(pzIlanDurum(u,p))h.durum="var";
     else if(k&&((k[u.id]||{})[p]||{}).durum&&/^(gonderildi|tamam)$/.test(k[u.id][p].durum))h.durum="once";
     else if(pzTISirada(u.id,p))h.durum="sirada";
-    else{try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u)},p);h.ek=r.ek||[];h.govde=r.govde}catch(err){h.ek=[err.message||String(err)]}h.durum=h.ek.length||!h.govde?"eksik":"hazir"}
+    else{try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u),_katalog:!!op.katalog},p);h.ek=r.ek||[];h.govde=r.govde}catch(err){h.ek=[err.message||String(err)]}h.durum=h.ek.length||!h.govde?"eksik":"hazir"}
     return h};
   const ozet=()=>{const say=d=>hucre.filter(h=>h.durum===d).length;return `${say("hazir")} gönderime hazır · ${say("eksik")} eksik bilgi · ${say("var")+say("once")} zaten var / daha önce gönderildi${say("sirada")?` · ${say("sirada")} sunucu sırasında`:""}`};
   await pzTIYenile();// sunucu sırasındakiler yeniden gönderilmesin
@@ -6412,7 +6423,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       if(h.durum==="once")return `<td class="muted" style="font-size:.78rem">daha önce gönderildi</td>`;
       if(h.durum==="sirada")return `<td class="muted" style="font-size:.78rem">⏳ sırada (sunucuda)</td>`;
       return `<td${ek}><div class="neg" style="font-size:.75rem;max-width:180px">${esc(h.ek.join(", "))}</div>${dz}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
-  openModal(`<div class="section-head"><h2>🚀 Pazaryerlerinde toplu aç</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+  openModal(`<div class="section-head"><h2>${op.katalog?"📚 Katalogtan ekle":"🚀 Pazaryerlerinde toplu aç"}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     <div id="taIc"><div class="muted">${urunler.length} ürün × ${pzl.length} pazaryeri hazırlanıyor…</div></div>`,
   root=>{root.style.maxWidth="1100px";const ic=root.querySelector("#taIc");let takipVar=false,sonPzr=0;
     const ciz=()=>{const t=ic.querySelector("#taTablo");if(t)t.innerHTML=tablo();const o=ic.querySelector("#taOzet");if(o)o.textContent=ozet()};
