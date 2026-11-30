@@ -780,7 +780,12 @@ const _anaSure=(p,ms)=>Promise.race([p,new Promise((_,red)=>setTimeout(()=>red(n
 const KARGO_BEKLER=new Set(["Created","Picking","Invoiced","Open","Packaged","Unshipped"]);
 const pzKargoBekler=x=>KARGO_BEKLER.has(String(x.durum||"").trim())&&Number(x.siparisTarihi)>Date.now()-30*86400000;
 const _kanalAnahtar=k=>String(k||"").toLocaleLowerCase("tr").replace(/ı/g,"i").replace(/[^a-z0-9]/g,"");
-async function anaPzYukle(zorla){
+/* v232: kisa=true → yalnız son 3 gün okunur (toplama listesi / siparişler: 31 günlük ciro okuması beklenmez; HB ~35 sn, Amazon ~25 sn sürüyordu).
+   Okuma sürerken yeniden çağrılırsa süren okumanın sonu beklenir (önceden hemen dönüyordu, "Yenile" eski listeyi gösteriyordu). */
+function anaPzYukle(zorla,kisa){
+  if(firmaId&&_anaPz.yuk&&Date.now()-_anaPz.yukBas<90000&&_anaPz.is)return _anaPz.is;
+  const is=_anaPzYukle(zorla,kisa);_anaPz.is=is;return is}
+async function _anaPzYukle(zorla,kisa){
   // Önceki okuma 90 sn'den uzun sürdüyse (telefon uyuyunca takılmış olabilir) yenisi başlar; eskisi sonuçlarını yazamaz
   if(!firmaId||_anaPz.yuk&&Date.now()-_anaPz.yukBas<90000)return;const f=firmaId,n=++_anaPz.nesil;
   _anaPz.yuk=true;_anaPz.yukBas=_anaPz.son=Date.now();const bitti=()=>_anaPz.nesil!==n||firmaId!==f;
@@ -798,7 +803,7 @@ async function anaPzYukle(zorla){
     const ARALIK={amazon:15*60000};_anaPz.deneme=_anaPz.deneme||{};
     const oku=async(k)=>{const v=_anaPz.veri[k],en=ARALIK[k]||(zorla?0:5*60000);
       // Ciro kartları (son 30 gün) için kayıtlı liste en az 30 gün geriye gitmeli: kısaysa bir kez 31 gün okunur, sonra yine son 3 gün
-      const uzun=!(v&&Number(v.ilk)>0&&Number(v.ilk)<=simdi-30*GUN);
+      const uzun=!kisa&&!(v&&Number(v.ilk)>0&&Number(v.ilk)<=simdi-30*GUN);
       if(!uzun&&v&&simdi-v.zaman<en)return;if(simdi-(_anaPz.deneme[k]||0)<(ARALIK[k]||60000))return;_anaPz.deneme[k]=simdi;
       try{const yeni=[],ilk=simdi-(uzun?31:3)*GUN;
         await _anaSure((async()=>{for(let s=0;s<20;s++){const r=await pzCagir({islem:"siparisler",baslangic:ilk,bitis:simdi,sayfa:s,pazaryeri:k});yeni.push(...(r.siparisler||[]));if(s+1>=(r.toplamSayfa||1))break}})(),45000);
@@ -7806,7 +7811,7 @@ function pzToplamaModal(kaynak,kap){
         ${r?"":`<details style="font-size:.75rem"><summary class="muted" style="cursor:pointer">${rl.length} sipariş satırı</summary>${rl.map(x=>`<div>${pzRozet(x.k)} ${esc(x.no)} · ${esc(x.musteri)} · <b>${x.adet}</b>${sv(g,x).d==="t"?" ✓":""}</div>`).join("")}</details>`}${sekme==="topla"?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button type="button" class="small primary" data-tekonay="1" ${hedef}>✔ Onayla</button><button type="button" class="small ghost" data-eksik="1" ${hedef}>⚠️ Eksiğe at</button></div>`
           :sekme==="eksik"?`<div style="margin-top:4px"><button type="button" class="small primary" data-tekonay="1" ${hedef}>✔ Bulundu, onayla</button></div>`:""}</div></div></td>
       <td style="font-size:.78rem">${(r?[r.kargo]:[...new Set(rl.map(x=>x.kargo))]).map(x=>`<div>🚚 ${esc(x)}</div>`).join("")}</td>
-      <td class="num" style="font-size:1.35rem"><b>${adet}</b>${g.adet!==adet?`<div class="muted" style="font-size:.7rem">toplam ${g.adet}</div>`:""}</td><td class="num">${r?1:new Set(rl.map(x=>x.k+"|"+x.no)).size}</td>
+      <td class="num" style="font-size:1.85rem;color:#d32f2f"><b>${adet}</b>${g.adet!==adet?`<div class="muted" style="font-size:.7rem">toplam ${g.adet}</div>`:""}</td><td class="num">${r?1:new Set(rl.map(x=>x.k+"|"+x.no)).size}</td>
       <td style="font-size:.78rem">${r?pzRozet(r.k)+" "+r.adet:Object.entries(rl.reduce((m,x)=>(m[x.k]=(m[x.k]||0)+x.adet,m),{})).map(([k,n])=>pzRozet(k)+" "+n).join(" ")}</td>
       <td class="num">${st==null?"—":`<span class="tp-duz${st<g.adet?" neg":""}" data-tpduz="stok" data-uid="${esc(g.u.id)}" title="${st<g.adet?"Stok istenenden az · ":""}Değiştirmek için çift tıklayın" style="cursor:pointer">${st}</span>`}</td></tr>`};
   // Siparişe göre: her sipariş bir başlık altında, o sekmedeki satırları alt alta (en eski sipariş üstte); her satır ayrı işaretlenir
@@ -7886,7 +7891,7 @@ function pzToplamaModal(kaynak,kap){
       const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
       if(m==="filtreSil"){TP.pz="*";TP.kargo="*";H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz();return}
       if(m==="yenile"){b.disabled=true;b.textContent="⏳ Yenileniyor…";
-        Promise.resolve().then(()=>anaPzYukle(true)).catch(()=>{}).then(()=>{H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz();b.disabled=false;b.textContent="↻ Yenile";toast("Liste yenilendi")});return}
+        Promise.resolve().then(()=>anaPzYukle(true,true)).catch(()=>{}).then(()=>{H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz();b.disabled=false;b.textContent="↻ Yenile";toast("Liste yenilendi")});return}
       if(m==="onayla"){const c=say();if(!confirm(`Toplama onaylansın mı?\n\n• ${c.secSat} sipariş satırı toplandı\n• ${c.kalanSat} satır işaretlenmedi → Eksik ürünler sekmesine geçecek`))return;
         const z=Date.now();for(const g of H.liste)for(const r of sekSat(g,"topla")){const k=L(g,r);isr[k]=sv(g,r).d==="t"?{d:"t",o:1,z}:{d:"e",z}}
         kaydet();const c2=say();sekme=c2.eksik?"eksik":"tamam";ciz();toast(c2.eksik?"Toplama onaylandı · "+c2.eksik+" eksik ürün":"Toplama onaylandı · eksik yok");return}
@@ -7914,13 +7919,13 @@ async function pzToplamaOnYukle(){const f=firmaId;if(!f)return;
 function pzToplamaSayfa(){const kap=document.getElementById("tpSayfa");if(!kap||kap.dataset.ok==="1")return;
   const veriVar=()=>_anaPz.firma===firmaId&&Object.keys(_anaPz.veri).length>0;
   // Arka planda güncel okuma (zaten sürüyorsa yeniden başlatılmaz)
-  if(!_anaPz.yuk&&(_anaPz.firma!==firmaId||Date.now()-(_anaPz.son||0)>5*60000||!veriVar()))setTimeout(()=>anaPzYukle(),0);
+  if(!_anaPz.yuk&&(_anaPz.firma!==firmaId||Date.now()-(_anaPz.son||0)>5*60000||!veriVar()))setTimeout(()=>anaPzYukle(false,true),0);
   if(!veriVar()){if(!_tpOnYuk)_tpOnYuk=pzToplamaOnYukle().finally(()=>{_tpOnYuk=null;if(view==="toplama")renderSonra()});return}
   kap.dataset.ok="1";if(_anaPz.yuk)kap.dataset.yukluyor="1";
   pzToplamaModal("bekleyen",kap);
   if(_anaPz.yuk){const n=document.createElement("div");n.className="muted";n.style.cssText="font-size:.8rem;margin:4px 0";n.textContent="⏳ Pazaryerlerinden güncel siparişler okunuyor; bitince liste kendiliğinden güncellenir.";kap.prepend(n)}}
 function pzSipHepsiHtml(){
-  if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(),0);
+  if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(false,true),0);
   const ara=_norm(ui.pzAra||""),l0=[];
   for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(!v)continue;for(const s of v.liste||[])if(pzDonemde(s))l0.push({s,k})}
   l0.sort((a,b)=>Number(b.s.siparisTarihi)-Number(a.s.siparisTarihi));
