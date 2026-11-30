@@ -6205,6 +6205,9 @@ async function pzUrunGovde(u,p){
       if(!e||!pzKimlik(e.ad).includes("ARVENATO"))return {ek:[`${PZ_ADLAR[p]||p}'da “${PZ_YENI_MARKA}” markası eşleştirilmemiş${e?` (şu an “${e.ad}” markasına bağlı)`:""}${p==="n11"?"":" — marka başvurusu gerekebilir"}`],govde:null,yol:"yeni"}}
     // Amazon'da marka değiştirilmez: SEYFİKİRTASİYE zaten markasız ("Generic") ve barkodsuz (GTIN muafiyeti) açılır (pzAmzMarka / pzAmzMuaf)
     const r=await pzUrunGovde({...u,_oto:false,_katalog:kv&&(p==="idefix"||p==="hepsiburada"),_amzYeni:!kv,marka:kv||p==="amazon"?u.marka:pzYeniMarka(u.marka)},p);
+    // v226: Amazon'da Seyfi'nin ilanı "kısıtlanmış jenerik ASIN" ise teklif reddedilir: markasız (Generic) üründe aynı gönderimde
+    // yedek olarak markasız + barkodsuz yeni ilan gövdesi de gider; sunucu teklif o hatayla reddedilirse yedeği açar
+    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)==="Generic"){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length)r.govde={...r.govde,yedek:y.govde}}catch(e){}}
     return {...r,yol:kv?"ilan":"yeni"}}
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
@@ -6267,7 +6270,10 @@ async function pzUrunGovde(u,p){
     const birimle=x=>{const m=/^\s*(\d+(?:[.,]\d+)?)\s*([a-zA-ZğüşıöçĞÜŞİÖÇ]+)?\s*$/.exec(String(x));return m?{value:Number(m[1].replace(",",".")),unit:BIRIM[(m[2]||"").toLowerCase()]||m[2]||"centimeters"}:{value:x}};
     const ust={};
     for(const [id,v] of ozl){const x=_amzDeger(id,v.degerId||v.deger),o=meta[id]||{},yazi=typeof x==="string"&&!v.degerId;
-      const icerik=o.birim?birimle(x):(yazi?{value:x,language_tag:"tr_TR"}:{value:x});
+      // v226: "25 cm" gibi birimli değerler ve ölçü alanları (….length / .width / .height) özellik listesi birim demese de sayı + birim gider
+      // (yazı olarak giderse Amazon "değer geçersiz · width.unit yetersiz" der)
+      const birimli=o.birim||(typeof x==="string"&&/^\s*\d+(?:[.,]\d+)?\s*(cm|mm|m|g|gr|kg|ml|l|lt)\s*$/i.test(x))||(/\.(length|width|height)$/.test(id)&&/^\s*\d+(?:[.,]\d+)?\s*$/.test(String(x)));
+      const icerik=birimli?birimle(x):(yazi?{value:x,language_tag:"tr_TR"}:{value:x});
       if(id.includes(".")){const [a,k]=id.split(".");const g=(ust[a]=ust[a]||{marketplace_id:M});g[k]=o.dizi?[icerik]:icerik}
       else at[id]=[{...icerik,marketplace_id:M}]}
     for(const [a,g] of Object.entries(ust))at[a]=[g];
