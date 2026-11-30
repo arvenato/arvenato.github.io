@@ -7950,8 +7950,64 @@ function pzToplamaSayfa(){const kap=document.getElementById("tpSayfa");if(!kap||
 const pzGecikmis=s=>{const t=Number(s&&s.sonGonderim);return t>0&&t<Date.now()&&PZ_PAKET_ACIK.test(String(s.durum||""))};
 function pzGecikenListe(){const l=[];for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(v)for(const s of v.liste||[])if(pzGecikmis(s))l.push({s,k})}
   return l.sort((a,b)=>Number(a.s.sonGonderim)-Number(b.s.sonGonderim))}
-function pzOzelSekmeler(){const n=pzGecikenListe().length,ac=pz.sekme==="geciken";
-  return `<button class="small" data-act="pzGeciken" type="button" role="tab" aria-selected="${ac}" style="margin-left:100px;border:2px solid #d32f2f;color:${ac?"#fff":"#d32f2f"};background:${ac?"#d32f2f":"transparent"};font-weight:800;letter-spacing:.02em">⏰ GECİKEN SİPARİŞLER${n?` <span style="display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:${ac?"#fff":"#d32f2f"};color:${ac?"#d32f2f":"#fff"}">${n}</span>`:""}</button>`}
+// Kırmızı çerçeveli özel sekme düğmesi (İadeler, Geciken siparişler — aynı boyut)
+const pzKirmiziSekme=(act,ad,n,ac,ek)=>`<button class="small" data-act="${act}" type="button" role="tab" aria-selected="${ac}" style="${ek||""}border:2px solid #d32f2f;color:${ac?"#fff":"#d32f2f"};background:${ac?"#d32f2f":"transparent"};font-weight:800;letter-spacing:.02em;min-width:190px;justify-content:center">${ad}${n?` <span style="display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:${ac?"#fff":"#d32f2f"};color:${ac?"#d32f2f":"#fff"}">${n}</span>`:""}</button>`;
+function pzOzelSekmeler(){if(!pzIade.zaman&&!pzIade.yuk&&sb&&firmaId)setTimeout(()=>pzIadeYukle(),0);
+  return pzKirmiziSekme("pzIadeler","↩️ İADELER",pzIade.liste.filter(x=>x.aksiyon).length,pz.sekme==="iadeler","margin-left:100px;")
+    +pzKirmiziSekme("pzGeciken","⏰ GECİKEN SİPARİŞLER",pzGecikenListe().length,pz.sekme==="geciken")}
+/* v234: İADELER — Trendyol ve Hepsiburada iade talepleri tek listede; onay / ret buradan pazaryerine iletilir (firma sahibi).
+   Trendyol reddinde çoğu sebep için kanıt fotoğrafı zorunlu (sebep listesi Trendyol'dan okunur); Hepsiburada reddi sebep + açıklama ile. */
+const PZ_IADE_PZ=["trendyol","hepsiburada"];
+const pzIade={liste:[],zaman:0,yuk:false,hata:"",firma:null,filtre:"aksiyon",tyNeden:null};
+const PZ_HB_RET={CustomerReturnedWrongItem:"İade edilen ürün siparişteki ürün değil",ProductIsDamaged:"İade edilen ürün kusurlu / hasarlı",MissingQuantity:"İade edilen ürünün adedi eksik",NoSuchAccessory:"İade ürün kullanılmış, tekrar satılamaz",BoxIsEmptyWithReport:"Paket boş geldi (tutanak var)",BoxIsEmptyWithoutReport:"Paket boş geldi (tutanak yok)",SomePartsOrSomeAccessoriesOrSomePapersAreMissing:"Parça / aksesuar / fatura eksik",ReturnedProductIsNotDelivered:"İade edilen ürün bana teslim edilmedi",ExtraProductHasBeenReturned:"Müşteri fazla gönderdiğim ürünü iade etti",ProductNotWrong:"Gönderdiğim ürün yanlış değil",ProductNotDefective:"Gönderdiğim ürün kusurlu değil",StockProblem:"Stok sorunu nedeniyle değişim yapamıyorum",Other:"Diğer"};
+const PZ_IADE_DURUM={WaitingInAction:"Onay bekliyor",AwaitingAction:"Onay bekliyor",AwaitingPreApproval:"Ön onay bekliyor",NewRequest:"Yeni talep",InDispute:"İhtilaflı",Accepted:"Kabul edildi",Rejected:"Reddedildi",Refunded:"Para iadesi yapıldı",Cancelled:"Kapandı",Created:"İade yolda (depoya gelmedi)",InAnalysis:"Analizde",Unresolved:"Çözülemedi",WaitingFraudCheck:"Kontrol bekliyor"};
+async function pzIadeYukle(){if(pzIade.yuk||!sb||!firmaId)return;const f=firmaId;pzIade.yuk=true;pzIade.hata="";if(pzIade.firma!==f){pzIade.liste=[];pzIade.firma=f}
+  try{const bagli=(_anaPz.firma===f&&_anaPz.bagli)||await pzBagliAl();const ps=PZ_IADE_PZ.filter(k=>(bagli||[]).includes(k)),l=[],h=[];
+    await Promise.all(ps.map(async k=>{try{const r=await pzCagir({islem:"iadeListe",pazaryeri:k,baslangic:Date.now()-30*86400000,bitis:Date.now()});l.push(...(r.iadeler||[]));if(r.not)h.push(PZ_ADLAR[k]+": "+r.not)}catch(e){h.push(PZ_ADLAR[k]+": "+(e.message||e))}}));
+    if(firmaId!==f)return;pzIade.liste=l.sort((a,b)=>(b.aksiyon-a.aksiyon)||(Number(b.tarih)-Number(a.tarih)));pzIade.hata=h.join(" · ");pzIade.zaman=Date.now()}
+  finally{pzIade.yuk=false;if(view==="pazaryeri")renderSonra()}}
+function pzIadeHtml(){if(pzIade.firma!==firmaId||!pzIade.zaman&&!pzIade.yuk)setTimeout(()=>pzIadeYukle(),0);
+  const sahip=firmaRol==="sahip"&&!state.readonly,l=pzIade.liste.filter(x=>pzIade.filtre!=="aksiyon"||x.aksiyon);
+  return `<div class="section-head"><h2 style="color:#d32f2f">↩️ İadeler</h2><div class="filters"><select data-iadefiltre="1" aria-label="İade filtresi"><option value="aksiyon" ${pzIade.filtre==="aksiyon"?"selected":""}>Onay bekleyenler (${pzIade.liste.filter(x=>x.aksiyon).length})</option><option value="tum" ${pzIade.filtre==="tum"?"selected":""}>Son 30 günün bütün iadeleri (${pzIade.liste.length})</option></select><button class="small" type="button" data-act="pzIadeYenile" ${pzIade.yuk?"disabled":""}>${pzIade.yuk?"⏳ Okunuyor…":"↻ Yenile"}</button></div></div>
+    <div class="muted" style="font-size:.8rem">Trendyol ve Hepsiburada iade talepleri. <b>Onayla</b> iadeyi kabul eder (müşteriye para iadesi yapılır); <b>Reddet</b> pazaryerine ret talebi gönderir. İkisi de geri alınamaz.${sahip?"":" Onay / ret yalnız firma sahibi hesabıyla yapılabilir."}</div>
+    ${pzIade.hata?`<div class="err" style="font-size:.82rem">${esc(pzIade.hata)}</div>`:""}
+    ${l.length?`<div class="tscroll"><table><thead><tr><th style="width:170px">İade</th><th style="width:150px">Müşteri</th><th style="min-width:300px">Ürün ve sebep</th><th>Durum</th><th></th></tr></thead><tbody>
+      ${l.map(x=>`<tr class="${x.kalemler.length>1?"sip-coklu":""}"><td style="font-size:.8rem;white-space:normal">${pzRozet(x.pazaryeri)} <b>${esc(x.siparisNo)}</b><div class="muted">iade ${esc(x.iadeId)}${x.tarih?" · "+pzTarih(x.tarih):""}</div>${x.kargo||x.kargoTakip?`<div class="muted">🚚 ${esc([x.kargo,x.kargoTakip].filter(Boolean).join(" "))}</div>`:""}</td>
+        <td style="font-size:.82rem;white-space:normal">${esc(x.musteri||"")}</td>
+        <td style="font-size:.9rem">${x.kalemler.map(k=>{const u=pzKimlikUrun({barkod:k.barkod,stokKodu:k.stokKodu});return `<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${pzUrunResim(u,48)}<div><b style="color:#d32f2f">${esc(k.adet)}</b> × ${esc(k.ad||(u&&u.ad)||k.stokKodu)}${k.fiyat?` <span class="muted">(${money(k.fiyat)})</span>`:""}<div style="font-size:.78rem;color:#b26a00">${esc(k.neden||"")}${k.not?` · “${esc(k.not)}”`:""}</div></div></div>`}).join("")}</td>
+        <td><span class="chip ${x.aksiyon?"alis":""}">${esc(PZ_IADE_DURUM[x.durum]||x.durum||"")}</span>${x.sonTarih&&x.aksiyon?`<div style="font-size:.75rem;color:var(--neg,#c0392b)">${x.pazaryeri==="trendyol"?"otomatik onay":"son gün"} ${pzTarih(x.sonTarih)}</div>`:""}</td>
+        <td><div class="sip-islem">${sahip&&x.aksiyon?`<button class="small primary" type="button" data-act="pzIadeOnay" data-pz="${esc(x.pazaryeri)}" data-id="${esc(x.iadeId)}">✔ Onayla</button><button class="small danger" type="button" data-act="pzIadeRed" data-pz="${esc(x.pazaryeri)}" data-id="${esc(x.iadeId)}">✖ Reddet</button>`:""}</div></td></tr>`).join("")}
+    </tbody></table></div>`:`<div class="empty">${pzIade.yuk?"⏳ İadeler okunuyor…":pzIade.filtre==="aksiyon"?"Onay bekleyen iade yok.":"Son 30 günde iade yok."}</div>`}`}
+document.addEventListener("change",e=>{const s=e.target.closest&&e.target.closest("[data-iadefiltre]");if(!s)return;pzIade.filtre=s.value;render()});
+const pzIadeBul=(p,id)=>pzIade.liste.find(x=>x.pazaryeri===p&&x.iadeId===id);
+async function pzIadeOnay(p,id){const x=pzIadeBul(p,id);if(!x)return;const k=x.kalemler.filter(k=>/WaitingInAction|Awaiting|NewRequest/i.test(k.durum)).map(k=>k.kalemId);
+  if(!confirm(`İADE ONAYLANSIN MI? (geri alınamaz)\n\n${PZ_ADLAR[p]} · sipariş ${x.siparisNo}\n${x.kalemler.map(k=>"• "+k.adet+" × "+k.ad).join("\n")}\n\nOnaylanınca müşteriye para iadesi yapılır.`))return;
+  try{await pzCagir({islem:"iadeOnay",pazaryeri:p,iadeId:id,kalemler:k.length?k:x.kalemler.map(k=>k.kalemId)});toast(PZ_ADLAR[p]+": iade onaylandı ✓");x.aksiyon=false;x.durum="Accepted";render();setTimeout(()=>pzIadeYukle(),5000)}
+  catch(e){toast("Onaylanamadı: "+(e.message||e))}}
+async function pzIadeRedModal(p,id){const x=pzIadeBul(p,id);if(!x)return;
+  let nedenler=p==="hepsiburada"?Object.entries(PZ_HB_RET).map(([id,ad])=>({id,ad,dosya:false})):pzIade.tyNeden;
+  if(!nedenler){try{nedenler=pzIade.tyNeden=(await pzCagir({islem:"iadeNedenler",pazaryeri:p})).nedenler||[]}catch(e){toast("Ret sebepleri okunamadı: "+(e.message||e));return}}
+  openModal(`<div class="section-head"><h2 style="color:#d32f2f">✖ İadeyi reddet · ${esc(PZ_ADLAR[p])}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div style="font-size:.88rem">Sipariş <b>${esc(x.siparisNo)}</b> · ${esc(x.musteri||"")}<br>${x.kalemler.map(k=>`${esc(k.adet)} × ${esc(k.ad)} <span class="muted">— ${esc(k.neden||"")}</span>`).join("<br>")}</div>
+    <div class="field"><label for="irNeden">Ret sebebi</label><select id="irNeden">${nedenler.map(n=>`<option value="${esc(n.id)}" data-dosya="${n.dosya?1:0}">${esc(n.ad)}</option>`).join("")}</select></div>
+    <div class="field"><label for="irAciklama">Açıklama (en çok 500 karakter)</label><textarea id="irAciklama" rows="3" maxlength="500" placeholder="Ör. Ürün kullanılmış ve kutusu hasarlı geldi."></textarea></div>
+    ${p==="trendyol"?`<div class="field"><label for="irDosya">Kanıt fotoğrafı / dosyası <span class="muted" id="irDosyaNot"></span></label><input id="irDosya" type="file" multiple accept="image/*,application/pdf,video/mp4"></div>`:""}
+    <div class="muted" style="font-size:.8rem">${esc(PZ_ADLAR[p])}'a ret talebi gönderilir; karar pazaryerinindir (ihtilaflı sürece girebilir). <b>Geri alınamaz.</b></div>
+    <div class="err" id="irErr" role="alert"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="danger" data-m="gonder">Reddet ve gönder</button></div>`,
+  root=>{const $=s=>root.querySelector(s),nt=()=>{const o=$("#irNeden").selectedOptions[0],n=$("#irDosyaNot");if(n)n.textContent=o&&o.dataset.dosya==="1"?"(bu sebepte zorunlu, dosya başına en çok 5 MB)":"(isteğe bağlı)"};nt();$("#irNeden").addEventListener("change",nt);
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="gonder")return;
+      const er=$("#irErr");er.textContent="";const o=$("#irNeden").selectedOptions[0],neden=o?o.value:"",aciklama=$("#irAciklama").value.trim();
+      const fl=[...((($("#irDosya")||{}).files)||[])].slice(0,5);if(fl.some(f=>f.size>5*1024*1024)){er.textContent="Dosya başına en çok 5 MB";return}
+      if(o&&o.dataset.dosya==="1"&&!fl.length){er.textContent="Bu ret sebebi için kanıt fotoğrafı / dosyası zorunlu";return}
+      if(!aciklama){er.textContent="Açıklama yazın";return}
+      if(!confirm(`İADE REDDEDİLSİN Mİ? (geri alınamaz)\n\n${PZ_ADLAR[p]} · sipariş ${x.siparisNo}\nSebep: ${o?o.textContent:""}`))return;
+      b.disabled=true;b.textContent="Gönderiliyor…";
+      try{const dosyalar=await Promise.all(fl.map(f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok({ad:f.name,tip:f.type,b64:String(r.result).split(",")[1]||""});r.onerror=()=>no(new Error("Dosya okunamadı"));r.readAsDataURL(f)})));
+        const k=x.kalemler.filter(k=>/WaitingInAction|Awaiting|NewRequest/i.test(k.durum)).map(k=>k.kalemId);
+        await pzCagir({islem:"iadeRed",pazaryeri:p,iadeId:id,kalemler:k.length?k:x.kalemler.map(k=>k.kalemId),neden,aciklama,dosyalar});
+        closeModal();toast(PZ_ADLAR[p]+": ret talebi gönderildi ✓");x.aksiyon=false;x.durum="Rejected";render();setTimeout(()=>pzIadeYukle(),5000)}
+      catch(err){er.textContent=err.message||String(err);b.disabled=false;b.textContent="Reddet ve gönder"}})})}
 function pzGecikenHtml(){
   if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(false,true),0);
   const l=pzGecikenListe();
@@ -7996,7 +8052,7 @@ function vPazaryeri(){
       <select id="fPzGun" data-filter="pzGun" aria-label="Dönem"><option value="bugun" ${ui.pzGun==="bugun"?"selected":""}>Bugün</option><option value="dun" ${ui.pzGun==="dun"?"selected":""}>Dün</option>${[7,14,30,60,90].map(g=>`<option value="${g}" ${Number(ui.pzGun||14)===g?"selected":""}>Son ${g} gün</option>`).join("")}<option value="aralik" ${ui.pzGun==="aralik"?"selected":""}>Tarih aralığı…</option></select>
       ${ui.pzGun==="aralik"?(()=>{const [a,b]=pzAralik(),gs=t=>{const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};return `<input id="fPzBas" type="date" data-filter="pzBas" value="${gs(a)}" max="${gs(Date.now())}" aria-label="Başlangıç tarihi" style="width:auto"><span class="muted">–</span><input id="fPzBit" type="date" data-filter="pzBit" value="${gs(b-86400000)}" max="${gs(Date.now())}" aria-label="Bitiş tarihi" style="width:auto">`})():""}
       <button class="primary small" data-act="pzGetir" type="button" ${pz.yuk?"disabled":""}>📡 ${esc(PZ_ADLAR[pzAd]+PZ_EK[pzAd])} getir</button></div></section>
-    <div class="filters" role="tablist" aria-label="Pazaryeri">${Object.entries(PZ_ADLAR).map(([k,v])=>`<button class="small ${k===pzAd&&pz.sekme!=="geciken"?"primary":""}" data-act="pzSec" data-id="${k}" type="button" role="tab" aria-selected="${k===pzAd}">${esc(v)}</button>`).join("")}${pzOzelSekmeler()}</div>`;
+    <div class="filters" role="tablist" aria-label="Pazaryeri">${Object.entries(PZ_ADLAR).map(([k,v])=>`<button class="small ${k===pzAd&&pz.sekme!=="geciken"&&pz.sekme!=="iadeler"?"primary":""}" data-act="pzSec" data-id="${k}" type="button" role="tab" aria-selected="${k===pzAd}">${esc(v)}</button>`).join("")}${pzOzelSekmeler()}</div>`;
   const sekmeler=`<div class="filters" role="tablist" aria-label="Pazaryeri bölümleri"><button class="small ${pz.sekme==="rapor"?"primary":""}" data-act="pzSekme" data-id="rapor" type="button">📊 Tüm pazaryerleri raporu</button><button class="small ${pz.sekme==="urunRapor"?"primary":""}" data-act="pzSekme" data-id="urunRapor" type="button">📦 Ürün entegrasyon raporu</button><button class="small ${pz.sekme==="siparis"?"primary":""}" data-act="pzSekme" data-id="siparis" type="button">Siparişler</button>${ty?`<button class="small ${pz.sekme==="hakedis"?"primary":""}" data-act="pzSekme" data-id="hakedis" type="button">Hakediş / komisyon</button><button class="small ${pz.sekme==="deneme"?"primary":""}" data-act="pzSekme" data-id="deneme" type="button">🔄 Stok eşitleme</button>`:""}<button class="small ${pz.sekme==="fiyat"?"primary":""}" data-act="pzSekme" data-id="fiyat" type="button">💰 Fiyat eşitleme</button><button class="small ${pz.sekme==="eslesme"?"primary":""}" data-act="pzSekme" data-id="eslesme" type="button">🔗 Kategori eşleştirme</button><button class="small ${pz.sekme==="eslesmeMarka"?"primary":""}" data-act="pzSekme" data-id="eslesmeMarka" type="button">🏷️ Marka eşleştirme</button>
     ${pz.bag?`<span class="muted" style="font-size:.85rem">${ty?"Satıcı":"Hesap"} ${esc(pz.bag.pazaryerleri[0].saticiId)} · bağlantı tamam${pz.zaman?" · "+new Date(pz.zaman).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"}):""}</span>`:""}</div>`;
   let govde="";
@@ -8006,6 +8062,7 @@ function vPazaryeri(){
   if(pz.sekme==="eslesme")govde=pzEslesmeHtml("kategori");
   else if(pz.sekme==="eslesmeMarka")govde=pzEslesmeHtml("marka");
   else if(pz.sekme==="geciken")govde=pzGecikenHtml();
+  else if(pz.sekme==="iadeler")govde=pzIadeHtml();
   else if(pz.sekme==="rapor")govde=pzRaporHtml();
   else if(pz.sekme==="urunRapor")govde=pzUrunRaporHtml();
   else if(pz.sekme==="fiyat")govde=`<div class="filters" style="margin:4px 0"><span class="muted" style="font-size:.85rem">Pazaryeri fiyat ve stokları, Ürünler ekranındaki son “🛒 Pazaryeri durumlarını oku” okumasından gelir.</span><span style="flex:1"></span>
@@ -8505,6 +8562,10 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="esSayfa"){ui[b.dataset.k+"Sayfa"]=Number(id)||1;render();const m=document.getElementById("main");if(m)m.scrollIntoView({block:"start"})}
   else if(a==="pzSekme"&&(id==="eslesme"||id==="eslesmeMarka")){pz.sekme=id;pz.hata="";render()}
   else if(a==="pzGeciken"){pz.sekme="geciken";pz.hata="";render()}
+  else if(a==="pzIadeler"){pz.sekme="iadeler";pz.hata="";render()}
+  else if(a==="pzIadeYenile"){pzIadeYukle();render()}
+  else if(a==="pzIadeOnay"){pzIadeOnay(b.dataset.pz,b.dataset.id)}
+  else if(a==="pzIadeRed"){pzIadeRedModal(b.dataset.pz,b.dataset.id)}
   else if(a==="pzGecIptal"){pzPaketModal(b.dataset.id,b.dataset.pz)}
   else if(a==="pzSekme"&&id==="rapor"){pz.sekme="rapor";pz.hata="";render()}
   else if(a==="pzSekme"&&id==="fiyat"){pz.sekme="fiyat";pz.hata="";render()}
@@ -8540,8 +8601,8 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="pzSipHepsi"){ui.pzSipHepsi=true;pz.sekme="siparis";ui.pzDurum="";render()}
   else if(a==="pzSipAc"){ui.pzSipHepsi=false;ui.pzAra=b.dataset.no||"";ui.pzDurum="";
     if(PZ_ADLAR[id]&&pz.pazaryeri!==id)Object.assign(pz,{pazaryeri:id,sekme:"siparis",siparisler:null,hakedis:null,bag:null,okuma:null,hata:"",yuk:"",zaman:0});else pz.sekme="siparis";render()}
-  else if(a==="pzSec"&&ui.pzSipHepsi&&pz.pazaryeri===id){ui.pzSipHepsi=false;if(pz.sekme==="geciken")pz.sekme="siparis";render()}
-  else if(a==="pzSec"&&pz.sekme==="geciken"){ui.pzSipHepsi=false;pz.sekme="siparis";if(PZ_ADLAR[id]&&pz.pazaryeri!==id)Object.assign(pz,{pazaryeri:id,siparisler:null,hakedis:null,bag:null,okuma:null,hata:"",yuk:"",zaman:0});render()}
+  else if(a==="pzSec"&&ui.pzSipHepsi&&pz.pazaryeri===id){ui.pzSipHepsi=false;if(pz.sekme==="geciken"||pz.sekme==="iadeler")pz.sekme="siparis";render()}
+  else if(a==="pzSec"&&(pz.sekme==="geciken"||pz.sekme==="iadeler")){ui.pzSipHepsi=false;pz.sekme="siparis";if(PZ_ADLAR[id]&&pz.pazaryeri!==id)Object.assign(pz,{pazaryeri:id,siparisler:null,hakedis:null,bag:null,okuma:null,hata:"",yuk:"",zaman:0});render()}
   else if(a==="pzSec"){ui.pzSipHepsi=false;if(PZ_ADLAR[id]&&pz.pazaryeri!==id){Object.assign(pz,{pazaryeri:id,sekme:/^eslesme/.test(pz.sekme)?pz.sekme:"siparis",siparisler:null,hakedis:null,bag:null,okuma:null,hata:"",yuk:"",zaman:0});ui.pzDurum="";render()}}
   else if(a==="pzTamYenile"){if(!pz.yuk)pzGetir(true)}
   else if(a==="pzFatura")pzFaturaModal(id);
