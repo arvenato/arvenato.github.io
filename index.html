@@ -1406,7 +1406,7 @@ const KAR_PZ=[{k:"magaza",ad:"Mağaza",c:0,kg:0,h:0,st:0},{k:"trendyol",ad:"Tren
   {k:"n11",ad:"N11",c:18,kg:60,h:8,st:1},{k:"amazon",ad:"Amazon",c:15,kg:60,h:0,st:1},{k:"pazarama",ad:"Pazarama",c:18,kg:60,h:0,st:1},
   {k:"idefix",ad:"İdefix",c:18,kg:60,h:0,st:1},{k:"shopify",ad:"Shopify (web sitesi)",c:3,kg:60,h:0,st:0}];
 function karAyar(){const a=(state.ayarEk||{}).karHesap||{},s=a.satirlar||{},n=(v,d)=>v!=null&&v!==""&&isFinite(Number(v))?Number(v):d;
-  return {kayitli:!!(state.ayarEk||{}).karHesap,kdv:false/* kâr her yerde KDV dahil tutarlarla hesaplanır */,hedefTur:a.hedefTur==="tl"?"tl":"marj"/* kâr % her yerde satış fiyatına göre */,hedef:n(a.hedef,25),yuvarla:a.yuvarla||"90",
+  return {kayitli:!!(state.ayarEk||{}).karHesap,kdv:false/* kâr her yerde KDV dahil tutarlarla hesaplanır */,hedefTur:a.hedefTur==="tl"||a.hedefTur==="alis"?a.hedefTur:"marj"/* v214: kâr % satışa göre (marj) ya da alışa göre (alis) */,hedef:n(a.hedef,25),yuvarla:a.yuvarla||"90",
     satirlar:KAR_PZ.map(p=>{const x=s[p.k]||{},vc=(p.k==="idefix"||p.k==="pazarama")?n(pzKomisyonOrani(p.k),p.c):p.c;
       const b={};for(const i of [1,2,3])for(const z of ["u","k"]){const v=x["b"+i+z];b["b"+i+z]=v!=null&&v!==""&&isFinite(Number(v))?Number(v):""}
       // En az satış adedi baremleri (m{i}u: birim fiyat bu tutarın altındaysa, m{i}n: siparişte en az bu kadar adet). Kaydedilmemişse Trendyol için panel değerleri.
@@ -1438,7 +1438,7 @@ function karFiyatBul(a,k,r,kdv,tur,deger,yuv){const bz=kdv?1/(1+(Number(k)||0)/1
   if(en==null)return null;
   const yv=f=>yuv==="90"?Math.ceil(f+0.1-1e-9)-0.1:yuv==="tam"?Math.ceil(f-1e-9):Math.ceil(f*100-1e-6)/100;
   let f=yv(en),n=0;while(g(f,r)<-0.005&&n++<5000)f=yv(f+0.01);return r2(f)}
-const karHedefYazi=(tur,d)=>tur==="tl"?money(d)+" kâr":"%"+d+" kâr (satışa göre)";
+const karHedefYazi=(tur,d)=>tur==="tl"?money(d)+" kâr":tur==="alis"?"%"+d+" kâr (alışa göre)":"%"+d+" kâr (satışa göre)";
 const karYuzde=v=>v==null||!isFinite(v)?"—":"%"+v.toLocaleString("tr-TR",{maximumFractionDigits:1});
 // Ürünler listesindeki "TY kâr %" sütunu: Kâr hesabı sekmesindeki Trendyol giderleriyle (ayar değişmedikçe önbellekten)
 let _tyKarAy=null,_tyKarKaynak;
@@ -1487,7 +1487,7 @@ function vKar(){const ay=karAyar(),ro=state.readonly;
     <div class="muted" style="font-size:.84rem;margin-bottom:6px">Ürün seçmeden de kullanılır: alış fiyatını buraya yazın, hedefinizi seçin; her satış yeri için satış fiyatı barem kargosu dahil hesaplanır.</div>
     <div class="filters" style="margin-bottom:8px"><label style="display:flex;flex-direction:column;gap:2px;font-size:.8rem">Alış fiyatı, KDV dahil (₺)<input id="khHAlis" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(h.alis)}" placeholder="Örn. 100" style="max-width:150px"></label>
       <label style="display:flex;flex-direction:column;gap:2px;font-size:.8rem">KDV<select id="khHKdv">${KDV_ORAN.map(k=>`<option value="${k}" ${Number(h.kdvOran)===k?"selected":""}>%${k}</option>`).join("")}</select></label></div>
-    <div class="filters">${sel("khHTur",h.hedefTur,[["marj","Kâr % (satışa göre)"],["tl","Sabit kâr (₺)"]])}
+    <div class="filters">${sel("khHTur",h.hedefTur,[["marj","Kâr % (satışa göre)"],["alis","Kâr % (alışa göre)"],["tl","Sabit kâr (₺)"]])}
       <input id="khHDeger" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(h.hedef)}" style="max-width:120px" aria-label="Hedef değer">
       ${sel("khYuv",h.yuvarla,[["90","Fiyatı ,90 ile bitir"],["tam","Tam liraya yuvarla"],["yok","Yuvarlama"]])}</div>
     <div id="khHedef"></div></section>
@@ -1513,8 +1513,8 @@ function karBagla(){const kok=document.getElementById("khKok"),h=ui.kh;if(!kok||
   const td=v=>`<td class="num${v<0?" neg":""}">`;
   const hesapCiz=()=>{const a=num(h.alis),f=num(h.satis),k=num(h.kdvOran),ss=satirlar().filter(r=>r.aktif);
     $("#khTablo").innerHTML=!(f>0)?`<div class="empty">Satış fiyatını yazın; her satış yerinde hesabınıza ne geçeceği ve kârınız burada görünür.</div>`:
-      `<div class="tscroll"><table><thead><tr><th>Satış yeri</th><th class="num">Komisyon (KDV dahil)</th><th class="num">Kargo + hizmet (KDV dahil)</th><th class="num">Stopaj</th><th class="num">Hesabınıza geçen</th><th class="num">Kâr</th><th class="num">Kâr % (satışa göre)</th></tr></thead><tbody>
-      ${ss.map(r=>{const x=karHesapla(f,a,k,r,h.kdv);return `<tr><td>${esc(r.ad)}${r.c?` <span class="muted" style="font-size:.78rem">%${r.c}</span>`:""}${karAdetNot(x)}</td><td class="num">${money(x.kom*1.2)}</td><td class="num">${money((x.kargo+num(r.h))*1.2)}${karBaremler(r).length?` <span class="muted" style="font-size:.75rem">${x.kargo!==num(r.kg)?"barem":"normal"}</span>`:""}</td><td class="num">${money(x.stopaj)}</td><td class="num"><b>${money(x.gelen)}</b></td>${td(x.kar)}<b>${money(x.kar)}</b></td>${td(x.kar)}${karYuzde(x.marj)}</td></tr>`}).join("")}</tbody></table></div>
+      `<div class="tscroll"><table><thead><tr><th>Satış yeri</th><th class="num">Komisyon (KDV dahil)</th><th class="num">Kargo + hizmet (KDV dahil)</th><th class="num">Stopaj</th><th class="num">Hesabınıza geçen</th><th class="num">Kâr</th><th class="num">Kâr % (satışa göre)</th><th class="num">Kâr % (alışa göre)</th></tr></thead><tbody>
+      ${ss.map(r=>{const x=karHesapla(f,a,k,r,h.kdv);return `<tr><td>${esc(r.ad)}${r.c?` <span class="muted" style="font-size:.78rem">%${r.c}</span>`:""}${karAdetNot(x)}</td><td class="num">${money(x.kom*1.2)}</td><td class="num">${money((x.kargo+num(r.h))*1.2)}${karBaremler(r).length?` <span class="muted" style="font-size:.75rem">${x.kargo!==num(r.kg)?"barem":"normal"}</span>`:""}</td><td class="num">${money(x.stopaj)}</td><td class="num"><b>${money(x.gelen)}</b></td>${td(x.kar)}<b>${money(x.kar)}</b></td>${td(x.kar)}${karYuzde(x.marj)}</td>${td(x.kar)}${karYuzde(x.karYuzde)}</td></tr>`}).join("")}</tbody></table></div>
       <div class="muted" style="font-size:.8rem">Bütün tutarlar KDV dahil: kâr = satış − alış − komisyon − kargo − hizmet bedeli (giderler KDV'leriyle birlikte). ${a>0?"":"Alış fiyatı yazılmadığı için kâr alışı 0 sayarak hesaplandı. "}Stopaj hesabınıza eksik geçer ama vergiden mahsup edildiği için kârdan düşülmez. "N adetlik sipariş" yazan satırlarda tutarlar en az satış adedi baremine göre o kadar adetlik siparişin toplamıdır.</div>`;
     hedefCiz()};
   const hedefCiz=()=>{const a=num(h.alis),k=num(h.kdvOran),d=num(h.hedef),ss=satirlar().filter(r=>r.aktif),el=$("#khHedef");
@@ -1524,7 +1524,7 @@ function karBagla(){const kok=document.getElementById("khKok"),h=ui.kh;if(!kok||
     el.innerHTML=`<div class="tscroll"><table><thead><tr><th>Satış yeri</th><th class="num">Önerilen fiyat</th><th class="num">Bu fiyatta kâr</th><th class="num">Hesabınıza geçen</th>${enY?`<th class="num">${money(enY)} olursa kâr</th>`:""}<th></th></tr></thead><tbody>
       ${l.map(({r,f})=>{if(f==null)return `<tr><td>${esc(r.ad)}</td><td colspan="${enY?5:4}" class="neg">Bu hedef bu giderlerle tutturulamaz (komisyon ve marj toplamı çok yüksek).</td></tr>`;
         const x=karHesapla(f,a,k,r,h.kdv),y=enY?karHesapla(enY,a,k,r,h.kdv):null;
-        return `<tr><td>${esc(r.ad)}${karAdetNot(x)}</td><td class="num"><b>${money(f)}</b></td><td class="num">${money(x.kar)} <span class="muted" style="font-size:.8rem">${karYuzde(x.marj)}</span></td><td class="num">${money(x.gelen)}</td>${y?`${td(y.kar)}${money(y.kar)}</td>`:""}<td><button class="small ghost" type="button" data-kh="kullan" data-v="${f}">Hesapla</button></td></tr>`}).join("")}</tbody></table></div>
+        return `<tr><td>${esc(r.ad)}${karAdetNot(x)}</td><td class="num"><b>${money(f)}</b></td><td class="num">${money(x.kar)} <span class="muted" style="font-size:.8rem" title="${h.hedefTur==="alis"?"alışa göre":"satışa göre"}">${karYuzde(h.hedefTur==="alis"?x.karYuzde:x.marj)}</span></td><td class="num">${money(x.gelen)}</td>${y?`${td(y.kar)}${money(y.kar)}</td>`:""}<td><button class="small ghost" type="button" data-kh="kullan" data-v="${f}">Hesapla</button></td></tr>`}).join("")}</tbody></table></div>
       ${enY?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="flex:1;min-width:220px"><b>Bütün satış yerlerinde hedefi tutturan fiyat: ${money(enY)}</b><br><span style="font-size:.84rem">Pazaryerlerine aynı satış fiyatı gittiği için en yüksek giderli yere göre seçildi.</span></span>
         <button class="small" type="button" data-kh="kullan" data-v="${enY}">Bu fiyatla hesapla</button>${u&&!state.readonly?`<button class="small primary" type="button" data-kh="urunYaz" data-v="${enY}">Ürünün fiyatını ${money(enY)} yap</button>`:""}</div>`:""}`};
   const aramaCiz=()=>{const q=String(h.ara||"").trim(),el=$("#khSonuc");if(q.length<2){el.innerHTML="";return}
@@ -7633,12 +7633,75 @@ function pzHSecilen(){return _pzHListe.filter(({s,k})=>pzHSec.has(k+"|"+s.paketI
 function pzHSecBar(l){const sec=pzHSecilen(),yaz=sec.filter(({s})=>pzHYazilir(s)).length,bek=l.filter(({s})=>pzKargoBekler(s)).length;
   return `<div class="${sec.length?"notice":""}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5;${sec.length?"":"padding:2px 0"}">
     ${sec.length?`<b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b><button class="small primary" type="button" data-act="pzHKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>`:`<span class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip kargo fişlerini tek seferde yazdırabilirsiniz.</span>`}
+    <button class="small primary" type="button" data-act="pzToplama" title="Siparişlerdeki ürünleri tek listede toplar (en çok istenen üstte)">🧺 Toplama listesi</button>
     <button class="small" type="button" data-act="pzHBekleyen" ${bek?"":"disabled"}>📦 Kargo bekleyenleri seç (${bek})</button>
     <button class="small" type="button" data-act="pzHHepsi">Listedekilerin hepsini seç (${Math.min(l.length,500)})</button>
     ${sec.length?`<button class="small ghost" type="button" data-act="pzHTemizle">Seçimi temizle</button>`:""}</div>`}
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||t.dataset.pzhsec===undefined)return;
   if(t.dataset.pzhsec==="*"){for(const {s,k} of _pzHListe.slice(0,500)){const a=k+"|"+s.paketId;t.checked?pzHSec.add(a):pzHSec.delete(a)}}
   else t.checked?pzHSec.add(t.dataset.pzhsec):pzHSec.delete(t.dataset.pzhsec);render()});
+/* v214: TOPLAMA LİSTESİ — bütün pazaryerlerindeki siparişlerin ürünleri tek listede (ürün başına toplam adet, en çok istenen üstte).
+   Kaynak: Tümü ekranında seçili siparişler varsa onlar, yoksa kargo bekleyen siparişler (iptal / iade hariç).
+   Ürün programdaki karta barkod / stok koduyla bağlanır; paketli ilanda (1 paket = N adet) toplanacak adet × N.
+   "Toplandı" işaretleri bu cihazda saklanır (aynı ürün ve aynı adet için). */
+const pzTopA=()=>"arv-toplama-"+firmaId;
+function pzTopIsaret(){try{return JSON.parse(localStorage.getItem(pzTopA())||"{}")||{}}catch(e){return {}}}
+function pzTopIsaretYaz(o){try{localStorage.setItem(pzTopA(),JSON.stringify(o))}catch(e){}}
+function pzToplamaHesap(kaynak){
+  const sec=pzHSecilen(),IPT=/Cancelled|Returned|UnSupplied|cancel|iptal|iade|returned/i;
+  let sip=kaynak==="secili"&&sec.length?sec:[];
+  if(!sip.length){sip=[];for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(v)for(const s of v.liste||[])if(pzKargoBekler(s))sip.push({s,k})}}
+  sip=sip.filter(({s})=>!IPT.test(String(s.durum||"")));
+  const m=new Map();
+  for(const {s,k} of sip)for(const x of s.satirlar||[]){const adet=Number(x.adet)||0;if(!(adet>0))continue;
+    const u=pzKimlikUrun(x),key=u?"u:"+u.id:"b:"+(pzKimlik(x.barkod)||pzKimlik(x.stokKodu)||_norm(x.ad||""));
+    const g=m.get(key)||{key,u,ad:(u&&u.ad)||x.ad||"",barkod:(u&&u.barkod)||x.barkod||"",kod:(u&&u.kod)||x.stokKodu||"",adet:0,siparis:new Set(),pz:{},satirlar:[]};
+    const n=adet*(u?pzPk(u,k):1);g.adet+=n;g.siparis.add(k+"|"+s.paketId);g.pz[k]=(g.pz[k]||0)+n;g.satirlar.push({k,no:s.siparisNo,musteri:s.faturaAd||s.musteri||"",adet:n,tarih:s.siparisTarihi});m.set(key,g)}
+  return {sip,liste:[...m.values()],kaynak:kaynak==="secili"&&sec.length?"secili":"bekleyen"}}
+function pzToplamaModal(kaynak){
+  kaynak=kaynak||(pzHSecilen().length?"secili":"bekleyen");
+  let H=pzToplamaHesap(kaynak),sira="adet",ara="",gizle=false;const isr=pzTopIsaret();
+  const imza=g=>g.key+"#"+g.adet;
+  const liste=()=>{let l=H.liste.filter(g=>!ara||_norm([g.ad,g.barkod,g.kod].join(" ")).includes(ara));
+    if(gizle)l=l.filter(g=>!isr[imza(g)]);
+    return l.sort(sira==="ad"?(a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"):sira==="kod"?(a,b)=>String(a.kod||a.barkod).localeCompare(String(b.kod||b.barkod),"tr"):(a,b)=>b.adet-a.adet||String(a.ad).localeCompare(String(b.ad),"tr"))};
+  const govde=()=>{const l=liste(),top=H.liste.reduce((t,g)=>t+g.adet,0),tm=H.liste.filter(g=>isr[imza(g)]).length;
+    return `<div class="muted" style="font-size:.85rem"><b>${H.sip.length.toLocaleString("tr-TR")}</b> sipariş · <b>${H.liste.length.toLocaleString("tr-TR")}</b> farklı ürün · toplam <b>${top.toLocaleString("tr-TR")}</b> adet · toplanan ${tm}/${H.liste.length}
+      ${H.kaynak==="secili"?" · <b>seçili siparişler</b>":" · kargo bekleyen siparişler (son 30 gün)"}</div>
+    ${H.liste.length?`<div class="tscroll" style="max-height:58vh"><table><thead><tr><th style="width:34px">✓</th><th></th><th>Ürün</th><th class="num">Adet</th><th class="num">Sipariş</th><th>Pazaryeri</th><th class="num">Stok</th></tr></thead><tbody>
+      ${l.map(g=>{const ok=!!isr[imza(g)],st=g.u?Number(stokMiktar(g.u))||0:null;
+        return `<tr style="${ok?"opacity:.45;text-decoration:line-through":""}"><td><input type="checkbox" data-top="${esc(imza(g))}" ${ok?"checked":""} aria-label="Toplandı" style="width:20px;height:20px"></td>
+          <td>${g.u?pzUrunResim(g.u,44):""}</td>
+          <td><b style="font-size:.9rem">${esc(g.ad)}</b><div class="muted" style="font-size:.75rem">${esc([g.barkod,g.kod&&g.kod!==g.barkod?g.kod:""].filter(Boolean).join(" · "))}${g.u?"":` · <span style="color:var(--warn)">programda eşleşen ürün yok</span>`}</div>
+            <details style="font-size:.75rem"><summary class="muted" style="cursor:pointer">${g.satirlar.length} satır</summary>${g.satirlar.map(r=>`<div>${pzRozet(r.k)} ${esc(r.no)} · ${esc(r.musteri)} · <b>${r.adet}</b></div>`).join("")}</details></td>
+          <td class="num" style="font-size:1.35rem"><b>${g.adet}</b></td><td class="num">${g.siparis.size}</td>
+          <td style="font-size:.78rem">${Object.entries(g.pz).map(([k,n])=>pzRozet(k)+" "+n).join(" ")}</td>
+          <td class="num">${st==null?"—":st<g.adet?`<span class="neg" title="Stok istenenden az">${st}</span>`:st}</td></tr>`}).join("")||`<tr><td colspan="7" class="muted">Bu filtrede ürün yok.</td></tr>`}</tbody></table></div>`:`<div class="empty">Toplanacak ürün yok.</div>`}`};
+  openModal(`<div class="section-head"><h2>🧺 Toplama listesi</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div class="filters" style="align-items:center">
+      <select id="tpKaynak" aria-label="Siparişler"><option value="bekleyen" ${kaynak!=="secili"?"selected":""}>Kargo bekleyen siparişler</option><option value="secili" ${kaynak==="secili"?"selected":""} ${pzHSecilen().length?"":"disabled"}>Seçili siparişler (${pzHSecilen().length})</option></select>
+      <select id="tpSira" aria-label="Sıralama"><option value="adet">En çok istenen üstte</option><option value="ad">Ürün adına göre</option><option value="kod">Stok koduna göre</option></select>
+      <input id="tpAra" type="search" placeholder="Ürün adı, barkod, stok kodu…" style="flex:1;min-width:160px">
+      <label style="display:flex;gap:6px;align-items:center;font-size:.85rem"><input type="checkbox" id="tpGizle"> Toplananları gizle</label></div>
+    <div id="tpGovde">${govde()}</div>
+    <div class="modal-foot"><button type="button" class="ghost small" data-m="sifirla">İşaretleri temizle</button><button type="button" data-m="close">Kapat</button><button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button></div>`,
+  root=>{root.style.maxWidth="1000px";const ciz=()=>{root.querySelector("#tpGovde").innerHTML=govde()};
+    root.querySelector("#tpKaynak").addEventListener("change",e=>{H=pzToplamaHesap(e.target.value);ciz()});
+    root.querySelector("#tpSira").addEventListener("change",e=>{sira=e.target.value;ciz()});
+    root.querySelector("#tpAra").addEventListener("input",e=>{ara=_norm(e.target.value||"");ciz()});
+    root.querySelector("#tpGizle").addEventListener("change",e=>{gizle=e.target.checked;ciz()});
+    root.addEventListener("change",e=>{const c=e.target.closest("[data-top]");if(!c)return;if(c.checked)isr[c.dataset.top]=Date.now();else delete isr[c.dataset.top];
+      // 3 günden eski işaretler silinir
+      for(const [k,v] of Object.entries(isr))if(Date.now()-Number(v)>3*86400000)delete isr[k];pzTopIsaretYaz(isr);ciz()});
+    root.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
+      if(m==="sifirla"){if(!confirm("Toplandı işaretleri temizlensin mi?"))return;for(const k of Object.keys(isr))delete isr[k];pzTopIsaretYaz(isr);ciz();return}
+      if(m==="yazdir"){const l=liste(),top=l.reduce((t,g)=>t+g.adet,0);
+        ksEl("posSayfa").textContent=`@media print{@page{size:A4;margin:10mm}#printArea{font-weight:400;font-size:11pt}#printArea table{border-collapse:collapse}#printArea th,#printArea td{border:1px solid #000;padding:4px 6px;vertical-align:middle}#printArea th{background:#eee;font-weight:700;text-align:left}.tp-kutu{display:inline-block;width:14px;height:14px;border:1.5px solid #000}.tp-adet{font-size:16pt;font-weight:900;text-align:center}}`;
+        ksEl("printArea").innerHTML=`<div style="display:flex;justify-content:space-between;margin-bottom:6px"><b style="font-size:14pt">Toplama listesi · ${esc(state.firma||"")}</b><span>${new Date().toLocaleString("tr-TR")}</span></div>
+          <div style="margin-bottom:6px">${H.sip.length} sipariş · ${l.length} ürün · toplam ${top} adet</div>
+          <table><thead><tr><th style="width:22px"></th><th>Ürün</th><th>Barkod / stok kodu</th><th style="width:60px">Adet</th><th>Pazaryeri</th></tr></thead><tbody>
+          ${l.map(g=>`<tr><td class="c"><span class="tp-kutu"></span></td><td>${esc(g.ad)}</td><td>${esc([g.barkod,g.kod&&g.kod!==g.barkod?g.kod:""].filter(Boolean).join(" · "))}</td><td class="tp-adet">${g.adet}</td><td>${Object.entries(g.pz).map(([k,n])=>esc(ANA_KISA[k]||k)+" "+n).join(", ")}</td></tr>`).join("")}</tbody></table>`;
+        setTimeout(()=>window.print(),80)}})})}
 function pzSipHepsiHtml(){
   if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(),0);
   const ara=_norm(ui.pzAra||""),l0=[];
@@ -8202,6 +8265,7 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="pzHBekleyen"){for(const {s,k} of _pzHListe)if(pzKargoBekler(s))pzHSec.add(k+"|"+s.paketId);render()}
   else if(a==="pzHHepsi"){for(const {s,k} of _pzHListe.slice(0,500))pzHSec.add(k+"|"+s.paketId);render()}
   else if(a==="pzHTemizle"){pzHSec.clear();render()}
+  else if(a==="pzToplama")pzToplamaModal();
   else if(a==="kargoTek"){const s=(pz.siparisler||[]).find(x=>x.paketId===id);if(s)kargoFisYazdir(pz.pazaryeri,[s]).catch(err=>toast("Barkod hazırlanamadı: "+(err.message||err)))}
   else if(a==="pzSecKargo"){const k=pz.pazaryeri||"trendyol";const l=pzSipSecilen(k).filter(s=>String(s.kargoTakip||"").trim()&&!/Cancelled|Returned|UnSupplied/.test(s.durum));if(l.length)kargoFisYazdir(k,l).catch(err=>toast("Barkod hazırlanamadı: "+(err.message||err)))}
   else if(a==="pzSecHepsi"){const k=pz.pazaryeri||"trendyol";document.querySelectorAll("[data-pzsec]").forEach(x=>pzSipSec.add(k+"|"+x.dataset.pzsec));render()}
