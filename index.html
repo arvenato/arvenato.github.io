@@ -6132,6 +6132,19 @@ function pzHazirlik(u,p){const ek=[];
 /* Ürün açma gövdesi (yalnızca hazırlar, GÖNDERMEZ): pazaryerinin resmi ürün oluşturma isteğinin birebir gövdesi + eksikler.
    Fiyat kuralı: liste (üstü çizili) fiyat = satış fiyatı = Arvenato satış fiyatı. Ayarlar: ayar/pzUrunAyar {n11:{sablon,hazirlik}, idefix:{teslim}} */
 const pzUrunAyar=()=>(state.ayarEk||{}).pzUrunAyar||{};
+/* v211: kök firmanın (ortakFirma) Amazon ilanlarından kök kart id → [ASIN, aktif] haritası.
+   Kaynak: kök firmanın ilan listesi (ortak önbellek "ilan-amazon", yoksa / daha eskiyse bu cihazdaki kopya); kart kodu / barkoduyla eşlenir. 10 dk saklanır. */
+const _amzKok={};
+function pzAmzKokHarita(kf){const c=_amzKok[kf];if(c&&Date.now()-c.zaman<10*60000)return c.p;
+  const p=(async()=>{let il=null;const o=await pzOrtak.al(kf,"ilan-amazon");if(o&&o.veri&&o.veri.m)il=o.veri;
+    try{const y=await pzDepo.al("ilan-"+kf);if(y&&y.amazon&&y.amazon.m&&(!il||Number(y.amazon.zaman||0)>Number(il.zaman||0)))il=y.amazon}catch(e){}
+    if(!il)throw new Error("Seyfi'nin Amazon ilan listesi okunmamış (Seyfi firmasında Ürünler › Pazaryeri durumlarını okuyun)");
+    const im=new Map();for(const [k,d] of Object.entries(il.m)){const a=String(d&&d[2]||"").match(/\b(B0[A-Z0-9]{8})\b/);if(a)im.set(pzKimlik(k),[a[1],d[0]?1:0])}
+    const km=new Map();for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,kod:veri->>kod,barkod:veri->>barkod").eq("firma_id",kf).eq("koleksiyon","urunler"))){
+      const v=im.get(pzKimlik(x.kod))||im.get(pzKimlik(x.barkod));if(v)km.set(String(x.id),v)}
+    return {km,zaman:Number(il.zaman)||0}})();
+  _amzKok[kf]={zaman:Date.now(),p};p.catch(()=>{delete _amzKok[kf]});return p}
+async function pzAmzKokAsin(u){if(!sb)return null;const h=await pzAmzKokHarita(String(u.ortakFirma));return h.km.get(String(u.ortakUrun))||null}
 async function pzUrunGovde(u,p){
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
@@ -6139,6 +6152,16 @@ async function pzUrunGovde(u,p){
   const acik=String(u.aciklama||"").trim(),acikHtml=esc(acik).replace(/\r?\n/g,"<br>"),gor=(u.gorseller||[]).filter(x=>/^https:\/\//i.test(x)).slice(0,8);
   if((u.gorseller||[]).length&&!gor.length)ek.push("görsel adresi https olmalı");
   const ana=(kod||bk).slice(0,40);
+  /* v211: Ortak stoklu kart (ör. Arvenato) Amazon'da YENİ ÜRÜN OLARAK AÇILMAZ: kök firmanın (Seyfi) Amazon ilanındaki ASIN'e
+     yalnız satıcı teklifi olarak eklenir (fiyat + durum, stok 0). Kök firmada ilanı / ASIN'i bulunamayan ürün gönderilmez. */
+  if(p==="amazon"&&u.ortakFirma&&u.ortakUrun){let k=null,h="";try{k=await pzAmzKokAsin(u)}catch(err){h=err.message||String(err)}
+    if(!k)return {ek:[h||"Seyfi'nin Amazon ilanında bu ürün bulunamadı (ortak stoklu ürün Amazon'da yeni ürün olarak açılmaz)"],govde:null};
+    if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
+    const M="A33AVAJ2PDY3EV",V=v=>[{value:v,marketplace_id:M}];
+    return {ek:[],govde:{mod:"gonder",sku:ana,barkod:bk,ad,productType:"PRODUCT",asin:k[0],kokAktif:k[1],
+      // Liste fiyatı gönderilmez (teklifte Amazon "geçerli değil" uyarısı verip yok sayıyor)
+      attributes:{condition_type:V("new_new"),purchasable_offer:[{currency:"TRY",marketplace_id:M,our_price:[{schedule:[{value_with_tax:fiyat}]}]}],
+        fulfillment_availability:[{fulfillment_channel_code:"DEFAULT",quantity:0}]}}}}
   if(p==="shopify"){
     const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:String(u.marka||"").trim()||undefined,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
       files:gor.map(url=>({originalSource:url,contentType:"IMAGE"})),productOptions:[{name:"Title",values:[{name:"Default Title"}]}],
@@ -6300,6 +6323,7 @@ function pzGonderimHtml(){
   </section>`}
 // Hata metnine göre kısa öneri (ne yapılmalı)
 function gdOneri(x){const m=String(x.mesaj||"");
+  if(/kısıtlanmış jenerik ASIN|5886/i.test(m))return "Amazon bu jenerik (markasız) ASIN'e başka satıcı eklenmesine izin vermiyor; bu ürün Arvenato'dan bu ilana eklenemez.";
   if(/onaylanmamıştır|Onay İsteyin|marka adı Amazon/i.test(m))return pzAmzMarka(x.u.marka)==="Generic"?"Marka artık “Generic” gönderiliyor: yeniden sıraya ekleyin.":"Bu marka Amazon'da onaylı değil: Ürün açma ayarlarında “Generic” markalara ekleyin ya da Amazon'dan marka onayı isteyin.";
   if(/Tekrarlayan işlem/i.test(m))return "Pazarama bu ürünü zaten işliyor olabilir: önce Pazarama panelinde ürünü kontrol edin; yoksa yeniden sıraya ekleyin.";
   if(/\(429\)|çok fazla istek/i.test(m))return "Pazaryeri o an yoğundu: yeniden sıraya ekleyin.";
