@@ -6186,9 +6186,11 @@ async function pzUrunGovde(u,p){
      olarak eklenir (barkod, ad, stok kodu, fiyat, stok). Katalogda yoksa pazaryeri reddeder; yeni ürün AÇILMAZ. Şimdilik yalnız İdefix (fast-listing). */
   if(u._katalog){
     if(p==="amazon")return {ek:["Amazon'da katalogtan ekleme yalnız Seyfi'ye bağlı (ortak stoklu) ürünlerde"],govde:null};
-    if(p!=="idefix")return {ek:[(PZ_ADLAR[p]||p)+"'da katalogtan ekleme henüz yok"],govde:null};
+    if(p!=="idefix"&&p!=="hepsiburada")return {ek:[(PZ_ADLAR[p]||p)+"'da katalogtan ekleme henüz yok"],govde:null};
     const eb=pzAmzEan(u.barkod);if(!eb)return {ek:["geçerli barkod (EAN) yok; katalogtan eklenemez"],govde:null};
     if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
+    // v221: Hepsiburada fastlisting (HB kataloğunda bu barkod yoksa eklenmez; "Eşleşen"e düşerse sunucu onaylar)
+    if(p==="hepsiburada")return {ek:[],govde:{hizli:true,items:[{merchantSku:kod||bk,productName:ad,barcode:eb,price:fiyat,stock:Math.max(0,Math.floor(Number(stok)||0))}]}};
     return {ek:[],govde:{hizli:true,items:[{barcode:eb,title:ad,vendorStockCode:kod||bk,price:fiyat,comparePrice:fiyat,inventoryQuantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}
   if(p==="shopify"){
     const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:String(u.marka||"").trim()||undefined,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
