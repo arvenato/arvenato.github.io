@@ -6165,6 +6165,18 @@ function pzAmzKokHarita(kf){const c=_amzKok[kf];if(c&&Date.now()-c.zaman<10*6000
     return {km,zaman:Number(il.zaman)||0}})();
   _amzKok[kf]={zaman:Date.now(),p};p.catch(()=>{delete _amzKok[kf]});return p}
 async function pzAmzKokAsin(u){if(!sb)return null;const h=await pzAmzKokHarita(String(u.ortakFirma));return h.km.get(String(u.ortakUrun))||null}
+/* v222: Hepsiburada katalogtan eklemede barkodla arama çoğu üründe "HB product not found by barcode" veriyor. Kök firmanın (ortakFirma)
+   HB mağazasındaki ürünlerden barkod → HB SKU (HBV…) haritası kurulur, fastlisting'e hbSku da gider. Hafızada 30 dk, bu cihazda 12 saat. */
+const _hbKok={};
+function pzHbKokHarita(kf){const c=_hbKok[kf];if(c&&Date.now()-c.zaman<30*60000)return c.p;
+  const p=(async()=>{try{const y=await pzDepo.al("hbsku-"+kf);if(y&&y.m&&Date.now()-Number(y.zaman||0)<12*3600000)return new Map(Object.entries(y.m))}catch(e){}
+    // HB sayfa başına en çok 100 ürün verir (~12 bin üründe ~125 sayfa): ilk sayfadan toplam sayfa alınır, kalanlar 3'er paralel okunur
+    const m={},al=async s=>{const r=await pzCagir({firmaId:kf,pazaryeri:"hepsiburada",islem:"magazaUrunleri",sayfa:s,boy:100});
+      for(const x of r.urunler||[])if(x.barkod&&/^HB[A-Z0-9]{6,20}$/i.test(String(x.hbSku||"")))m[pzKimlik(x.barkod)]=String(x.hbSku).toUpperCase();return r};
+    const r0=await al(0),T=Math.min(400,Number(r0.toplamSayfa)||1);let i=1;
+    await Promise.all([0,1,2].map(async()=>{while(i<T){const s=i++;try{await al(s)}catch(e){try{await al(s)}catch(e2){}}}}));
+    if(Object.keys(m).length)await pzDepo.koy("hbsku-"+kf,{zaman:Date.now(),m});return new Map(Object.entries(m))})();
+  _hbKok[kf]={zaman:Date.now(),p};p.catch(()=>{delete _hbKok[kf]});return p}
 async function pzUrunGovde(u,p){
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
@@ -6190,7 +6202,8 @@ async function pzUrunGovde(u,p){
     const eb=pzAmzEan(u.barkod);if(!eb)return {ek:["geçerli barkod (EAN) yok; katalogtan eklenemez"],govde:null};
     if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
     // v221: Hepsiburada fastlisting (HB kataloğunda bu barkod yoksa eklenmez; "Eşleşen"e düşerse sunucu onaylar)
-    if(p==="hepsiburada")return {ek:[],govde:{hizli:true,items:[{merchantSku:kod||bk,productName:ad,barcode:eb,price:fiyat,stock:Math.max(0,Math.floor(Number(stok)||0))}]}};
+    if(p==="hepsiburada"){let hs="";if(u.ortakFirma&&sb){try{const hm=await pzHbKokHarita(String(u.ortakFirma));hs=hm.get(pzKimlik(eb))||hm.get(pzKimlik(bk))||""}catch(e){}}
+      return {ek:[],govde:{hizli:true,items:[{merchantSku:kod||bk,productName:ad,barcode:eb,hbSku:hs||undefined,price:fiyat,stock:Math.max(0,Math.floor(Number(stok)||0))}]}}}
     return {ek:[],govde:{hizli:true,items:[{barcode:eb,title:ad,vendorStockCode:kod||bk,price:fiyat,comparePrice:fiyat,inventoryQuantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}
   if(p==="shopify"){
     const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:String(u.marka||"").trim()||undefined,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
