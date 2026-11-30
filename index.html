@@ -6223,8 +6223,9 @@ async function pzUrunGovde(u,p){
     const M="A33AVAJ2PDY3EV",V=v=>[{value:v,marketplace_id:M}];
     return {ek:[],govde:{mod:"gonder",sku:ana,barkod:bk,ad,productType:"PRODUCT",asin:k[0],kokAktif:k[1],
       // Liste fiyatı gönderilmez (teklifte Amazon "geçerli değil" uyarısı verip yok sayıyor)
+      // v228: teklif programdaki stokla açılır (stok 0 giden teklifleri Amazon pasif yapıyordu); sonraki değişiklikleri sunucu stok turu gönderir
       attributes:{condition_type:V("new_new"),purchasable_offer:[{currency:"TRY",marketplace_id:M,our_price:[{schedule:[{value_with_tax:fiyat}]}]}],
-        fulfillment_availability:[{fulfillment_channel_code:"DEFAULT",quantity:0}]}}}}
+        fulfillment_availability:[{fulfillment_channel_code:"DEFAULT",quantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}}
   /* v212: "Katalogtan ekle" (toplu açmada seçilir, u._katalog): ürün pazaryerinin kataloğunda zaten varsa ürün sayfası açılmadan yalnız satıcı
      olarak eklenir (barkod, ad, stok kodu, fiyat, stok). Katalogda yoksa pazaryeri reddeder; yeni ürün AÇILMAZ. Şimdilik yalnız İdefix (fast-listing). */
   if(u._katalog){
