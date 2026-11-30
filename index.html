@@ -6253,8 +6253,10 @@ async function pzUrunGovde(u,p){
   if(p==="amazon"){const M="A33AVAJ2PDY3EV",ay=pzUrunAyar().amazon||{},mkAd=pzAmzMarka(u.marka),adet=pzAdet(ad),muaf=pzAmzMuaf(u),bk=muaf?"":pzAmzEan(u.barkod);
     // Ürün Amazon kataloğunda barkodla bulunursa sunucu yalnızca teklif alanlarını (fiyat, stok, durum) gönderir
     const L=v=>[{value:v,language_tag:"tr_TR",marketplace_id:M}],V=v=>[{value:v,marketplace_id:M}];
-    const madde=acik.split(/(?<=[.!?;])\s+|\r?\n/).map(s=>s.trim()).filter(s=>s.length>3).slice(0,5).map(s=>s.slice(0,500));
-    const at={item_name:L(pzAmzAd(u)),brand:L(mkAd),manufacturer:L(mkAd),product_description:L(acik.slice(0,2000)),
+    // v227: Amazon açıklamada / madde işaretlerinde HTML kabul etmiyor (Trendyol'dan gelen açıklamalarda div, img, br var): düz yazıya çevrilir
+    const acikA=acik.replace(/<br\s*\/?>|<\/(div|p|li|h\d|tr)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"‹").replace(/&gt;/gi,"›").replace(/&[a-z#0-9]+;/gi," ").replace(/[<>]/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim()||ad;
+    const madde=acikA.split(/(?<=[.!?;])\s+|\r?\n/).map(s=>s.trim()).filter(s=>s.length>3).slice(0,5).map(s=>s.slice(0,500));
+    const at={item_name:L(pzAmzAd(u)),brand:L(mkAd),manufacturer:L(mkAd),product_description:L(acikA.slice(0,2000)),
       bullet_point:(madde.length?madde:[ad]).map(s=>({value:s,language_tag:"tr_TR",marketplace_id:M})),
       ...(muaf?{supplier_declared_has_product_identifier_exemption:V(true)}:{externally_assigned_product_identifier:[{type:"ean",value:bk,marketplace_id:M}]}),condition_type:V("new_new"),part_number:V(kod||bk),model_number:V(kod||bk),
       number_of_items:V(adet),unit_count:[{value:adet,type:{value:"count",language_tag:"tr_TR"},marketplace_id:M}],
