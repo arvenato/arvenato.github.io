@@ -5612,7 +5612,20 @@ const PZ_PAKET_ACIK=/^(Created|Picking|Invoiced)$/;
 const PZ_IPTAL_NEDEN={500:"Stok tükendi / ürün yok",501:"Ürün kusurlu",502:"Fiyat hatalı",504:"Entegrasyon (stok/fiyat aktarım) hatası",505:"Toplu alım",506:"Mücbir sebep"};
 // Siparişteki ürünün küçük görseli (programdaki ürün kartından); tıklayınca büyür (gorselBuyut, data-buyut = ürün id)
 /* v244: sipariş görselinin sağ üst köşesinde kırmızı kalın adet rozeti (X4) */
-function pzAdetResim(u,adet){return `<span style="position:relative;display:inline-flex;flex:none">${pzUrunResim(u,130,175)}<b style="position:absolute;top:-6px;right:-8px;background:#d32f2f;color:#fff;font-weight:900;font-size:1.15rem;line-height:1;padding:5px 8px;border-radius:8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:none">X${esc(adet)}</b></span>`}
+/* v250: programda görseli olmayan Amazon satırına Amazon kataloğundaki resim (ASIN ile; bu cihazda 30 gün saklanır, yoksa 1 gün sonra yeniden sorulur) */
+const pzAmzResimA="arv-amz-resim";let _pzAmzR=null;const _pzAmzBek=new Set();let _pzAmzZam=0;
+function pzAmzResimler(){if(!_pzAmzR){try{_pzAmzR=JSON.parse(localStorage.getItem(pzAmzResimA)||"{}")||{}}catch(e){_pzAmzR={}}}return _pzAmzR}
+function pzAmzResim(asin){asin=String(asin||"").trim().toUpperCase();if(!/^[A-Z0-9]{10}$/.test(asin))return "";const m=pzAmzResimler(),k=m[asin],z=Date.now();
+  if(k&&(k.u?z-k.z<30*86400000:z-k.z<86400000))return k.u||"";
+  if(!_pzAmzBek.has(asin)){_pzAmzBek.add(asin);clearTimeout(_pzAmzZam);_pzAmzZam=setTimeout(pzAmzResimGetir,400)}return k&&k.u||""}
+async function pzAmzResimGetir(){const l=[..._pzAmzBek];if(!l.length)return;let yeni=0;
+  for(let i=0;i<l.length;i+=20){const p=l.slice(i,i+20);try{const r=await pzCagir({islem:"resimler",pazaryeri:"amazon",asinler:p});if(!r||!r.ok)continue;const m=pzAmzResimler(),z=Date.now();
+    for(const a of p){const u=(r.resimler||{})[a]||"";if(u&&(!m[a]||m[a].u!==u))yeni++;m[a]={u,z}}}catch(e){}}
+  try{localStorage.setItem(pzAmzResimA,JSON.stringify(pzAmzResimler()))}catch(e){}
+  if(yeni)try{render()}catch(e){}}
+function pzAdetResim(u,adet,x){const amz=(!u||!(u.gorseller||[]).length)&&x&&x.asin?pzAmzResim(x.asin):"";
+  const res=amz?`<img src="${esc(amz)}" alt="" loading="lazy" referrerpolicy="no-referrer" title="Resim Amazon'dan (programda eşleşen ürün / görsel yok)" style="width:130px;height:175px;flex:none;object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line)">`:pzUrunResim(u,130,175);
+  return `<span style="position:relative;display:inline-flex;flex:none">${res}<b style="position:absolute;top:-6px;right:-8px;background:#d32f2f;color:#fff;font-weight:900;font-size:1.15rem;line-height:1;padding:5px 8px;border-radius:8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:none">X${esc(adet)}</b></span>`}
 function pzUrunResim(u,boy,yuk){const g=u&&(u.gorseller||[])[0];const b=boy||44,h=yuk||b;
   return g?`<img src="${esc(g)}" alt="" loading="lazy" data-buyut="${esc(u.id)}" title="Büyütmek için tıklayın" style="width:${b}px;height:${h}px;flex:none;object-fit:${yuk?"contain":"cover"};border-radius:6px;cursor:zoom-in;background:#fff;border:1px solid var(--line)">`
     :`<span style="width:${b}px;height:${h}px;flex:none;border-radius:6px;border:1px dashed var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:.7rem" class="muted" title="Programda görseli yok">—</span>`}
@@ -7936,8 +7949,28 @@ document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||t.dat
    Ürün programdaki karta barkod / stok koduyla bağlanır; paketli ilanda (1 paket = N adet) toplanacak adet × N.
    "Toplandı" işaretleri bu cihazda saklanır (aynı ürün ve aynı adet için). */
 const pzTopA=()=>"arv-toplama2-"+firmaId;// v219: satır bazlı işaretler (eski ürün bazlı işaretler kullanılmaz)
-function pzTopIsaret(){try{return JSON.parse(localStorage.getItem(pzTopA())||"{}")||{}}catch(e){return {}}}
-function pzTopIsaretYaz(o){try{localStorage.setItem(pzTopA(),JSON.stringify(o))}catch(e){}}
+/* v251: Toplama işaretleri firmada ORTAK: yerel kopya (localStorage) + Supabase ortak_onbellek "toplama-isaret".
+   Her işaretin zamanı (z) var; birleştirmede anahtar başına en yeni kazanır. Kaldırılan işaret silinmez, {d:"-"} olarak yazılır
+   (yoksa öbür cihazdaki eski işaret geri gelirdi). 3 günden eski işaretler atılır. Açık toplama penceresi 15 sn'de bir yenilenir. */
+const pzTopOrt={f:null,z:0,is:false,zam:0,gon:0};let _pzTopHam=null,_pzTopNes=null;
+function pzTopYerel(){let h="{}";try{h=localStorage.getItem(pzTopA())||"{}"}catch(e){}if(h!==_pzTopHam){_pzTopHam=h;try{_pzTopNes=JSON.parse(h)||{}}catch(e){_pzTopNes={}}}return Object.assign({},_pzTopNes)}
+function pzTopYerelYaz(o){try{localStorage.setItem(pzTopA(),JSON.stringify(o))}catch(e){}}
+function pzTopBirles(a,b){const o=Object.assign({},a||{});for(const [k,v] of Object.entries(b||{}))if(v&&typeof v==="object"&&(!o[k]||!(Number(o[k].z)>=Number(v.z))))o[k]=v;
+  const s=Date.now();for(const [k,v] of Object.entries(o))if(!v||typeof v!=="object"||s-Number(v.z)>3*86400000)delete o[k];return o}
+function pzTopDegisti(){document.querySelectorAll("[data-tpkok]").forEach(r=>r.dispatchEvent(new Event("tpisaret")));try{if(view==="pazaryeri")renderSonra()}catch(e){}}
+function pzTopIsaret(){if(sb&&firmaId&&!pzTopOrt.is&&(pzTopOrt.f!==firmaId||Date.now()-pzTopOrt.z>30000)){pzTopOrt.z=Date.now();setTimeout(pzTopOrtakCek,0)}return pzTopYerel()}
+function pzTopIsaretYaz(o){pzTopYerelYaz(o);clearTimeout(pzTopOrt.gon);pzTopOrt.gon=setTimeout(pzTopOrtakGonder,700)}
+async function pzTopOrtakCek(){if(pzTopOrt.is||!sb||!firmaId)return;const f=firmaId;pzTopOrt.is=true;
+  try{const r=await pzOrtak.al(f,"toplama-isaret");if(firmaId!==f)return;pzTopOrt.f=f;pzTopOrt.z=Date.now();
+    const uz=pzTopBirles({},(r&&r.veri&&r.veri.isr)||{}),yer=pzTopYerel(),m=pzTopBirles(yer,uz);
+    if(JSON.stringify(m)!==JSON.stringify(pzTopBirles({},yer))){pzTopYerelYaz(m);pzTopDegisti()}
+    if(JSON.stringify(m)!==JSON.stringify(uz)){clearTimeout(pzTopOrt.gon);pzTopOrt.gon=setTimeout(pzTopOrtakGonder,300)}}
+  catch(e){}finally{pzTopOrt.is=false;clearTimeout(pzTopOrt.zam);if(document.querySelector("[data-tpkok]"))pzTopOrt.zam=setTimeout(pzTopOrtakCek,15000)}}
+async function pzTopOrtakGonder(){if(!sb||!firmaId)return;const f=firmaId;
+  try{const r=await pzOrtak.al(f,"toplama-isaret");if(firmaId!==f)return;const yer=pzTopYerel(),m=pzTopBirles(yer,(r&&r.veri&&r.veri.isr)||{});
+    const ok=await pzOrtak.koy(f,"toplama-isaret",{isr:m},Date.now());
+    if(JSON.stringify(m)!==JSON.stringify(pzTopBirles({},yer))){pzTopYerelYaz(m);pzTopDegisti()}
+    if(!ok)toast("Toplama işaretleri öbür cihazlara gönderilemedi (internet ya da yetki); bu cihazda kayıtlı")}catch(e){}}
 // v250: toplama satır anahtarı (pzToplamaModal içindeki L ile aynı: pazaryeri|sipariş no|ürün#adet) — sipariş listesindeki "Eksiğe at" için
 const pzTopUrunKey=(x,u)=>u?"u:"+u.id:"b:"+(pzKimlik(x.barkod)||pzKimlik(x.stokKodu)||_norm(x.ad||""));
 function pzSipTopAnahtarlar(s,k){const l=[];for(const x of s.satirlar||[]){const adet=Number(x.adet)||0;if(!(adet>0))continue;const u=pzKimlikUrun(x);l.push(k+"|"+s.siparisNo+"|"+pzTopUrunKey(x,u)+"#"+adet*(u?pzPk(u,k):1))}return l}
@@ -7945,7 +7978,7 @@ function pzSipEksikte(s,k){const isr=pzTopIsaret(),l=pzSipTopAnahtarlar(s,k);ret
 function pzEksikDugme(s,k){if(state.readonly||!pzKargoBekler(s)||!pzSipTopAnahtarlar(s,k).length)return "";const e=pzSipEksikte(s,k);
   return `<button class="pz-eksik${e?" pz-eksik-var":""}" type="button" data-act="pzEksigeAt" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${e?"Toplama listesinde Eksik ürünler sekmesinden çıkarır (yeniden toplanacak olur)":"Siparişin ürünlerini toplama listesinde Eksik ürünler sekmesine atar"}">${e?"↩ Eksikten çıkar":"⚠️ Eksiğe at"}</button>`}
 function pzEksigeAt(s,k){const isr=pzTopIsaret(),l=pzSipTopAnahtarlar(s,k);if(!l.length)return;const cikar=pzSipEksikte(s,k),z=Date.now();
-  for(const a of l){if(cikar)delete isr[a];else isr[a]={d:"e",z}}pzTopIsaretYaz(isr);
+  for(const a of l)isr[a]=cikar?{d:"-",z}:{d:"e",z};pzTopIsaretYaz(isr);
   toast(cikar?"Sipariş eksik ürünlerden çıkarıldı":"Sipariş toplama listesinde Eksik ürünler sekmesine atıldı");render()}
 document.addEventListener("dblclick",e=>{const el=e.target.closest&&e.target.closest("[data-tpduz]");if(!el||el.querySelector("input"))return;e.preventDefault();
       if(state.readonly){toast("Bu firmada kayıt yetkiniz yok");return}
@@ -8080,12 +8113,14 @@ function pzToplamaModal(kaynak,kap){
     /* v231: fiyat / stoğa ÇİFT TIKLA → yerinde değiştir (ortak işlev: document dblclick [data-tpduz]). Programa kalıcı yazılır; ilanı olan pazaryerlerine gönderilir (sahip).
        Onay yalnız hata ihtimalinde istenir: fiyat yarıdan fazla düşüyor / iki katını aşıyor, stok 100'den fazla değişiyor. */
     root.dataset.tpkok="1";root.addEventListener("tpyenile",()=>{H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz()});
+    // v251: başka cihazdan (ör. çalışanın telefonu) gelen işaretler: yerel kopya güncellenince bu pencere de yenilenir
+    root.addEventListener("tpisaret",()=>{const y=pzTopIsaret();for(const k of Object.keys(isr))if(!(k in y))delete isr[k];Object.assign(isr,y);ciz()});pzTopOrtakCek();
     root.addEventListener("change",e=>{const f=e.target.closest("#tpPz,#tpKargo");if(!f)return;if(f.id==="tpPz")TP.pz=f.value;else TP.kargo=f.value;H=pzToplamaHesap(root.querySelector("#tpKaynak").value);ciz()});
     root.addEventListener("change",e=>{const c=e.target.closest("input[type=checkbox][data-l],input[type=checkbox][data-g]");if(!c)return;const z=Date.now();
       for(const k of hedefler(c)){
-        if(sekme==="topla"){if(c.checked)isr[k]={d:"t",z};else delete isr[k]}
+        if(sekme==="topla"){if(c.checked)isr[k]={d:"t",z};else isr[k]={d:"-",z}}
         else if(sekme==="eksik"){if(c.checked)isr[k]={d:"t",o:1,z}}
-        else if(sekme==="tamam"){if(!c.checked)delete isr[k]}}// işareti kaldırılan Toplanacak'a döner
+        else if(sekme==="tamam"){if(!c.checked)isr[k]={d:"-",z}}}// işareti kaldırılan Toplanacak'a döner
       kaydet();ciz()});
     root.addEventListener("click",e=>{const t=e.target.closest("[data-tps]");if(t){sekme=t.dataset.tps;ciz();return}
       const ek=e.target.closest("button[data-eksik]");if(ek){const z=Date.now();for(const k of hedefler(ek))isr[k]={d:"e",z};kaydet();ciz();toast("Eksik ürünler sekmesine atıldı");return}
@@ -8101,7 +8136,7 @@ function pzToplamaModal(kaynak,kap){
       // İşaretlileri eksiğe at: işaretli (onaysız) satırlar eksik olur, işaretsizler Toplanacak'ta kalır
       if(m==="eksigeAt"){let n=0;const z=Date.now();for(const g of H.liste)for(const r of sekSat(g,"topla"))if(sv(g,r).d==="t"){isr[L(g,r)]={d:"e",z};n++}
         if(!n)return;kaydet();ciz();toast(n+" satır Eksik ürünler sekmesine atıldı");return}
-      if(m==="sifirla"){if(!confirm("Bütün işaretler (toplanan ve eksik) temizlenip baştan başlansın mı?"))return;for(const k of Object.keys(isr))delete isr[k];kaydet();sekme="topla";ciz();return}
+      if(m==="sifirla"){if(!confirm("Bütün işaretler (toplanan ve eksik) temizlenip baştan başlansın mı?"))return;{const z=Date.now();for(const k of Object.keys(isr))isr[k]={d:"-",z}}kaydet();sekme="topla";ciz();return}
       if(m==="yazdir"){const l=liste(),top=l.reduce((t,g)=>t+adetT(g),0),bas=sekme==="eksik"?"Eksik ürünler":sekme==="tamam"?"Toplanan ürünler":"Toplama listesi";
         ksEl("posSayfa").textContent=`@media print{@page{size:A4;margin:10mm}#printArea{font-weight:400;font-size:11pt}#printArea table{border-collapse:collapse}#printArea th,#printArea td{border:1px solid #000;padding:4px 6px;vertical-align:middle}#printArea th{background:#eee;font-weight:700;text-align:left}.tp-kutu{display:inline-block;width:14px;height:14px;border:1.5px solid #000}.tp-adet{font-size:16pt;font-weight:900;text-align:center}}`;
         ksEl("printArea").innerHTML=`<div style="display:flex;justify-content:space-between;margin-bottom:6px"><b style="font-size:14pt">${bas} · ${esc(state.firma||"")}</b><span>${new Date().toLocaleString("tr-TR")}</span></div>
@@ -8249,7 +8284,7 @@ function pzGecikenHtml(){
     ${l.length?`<div class="tscroll"><table><thead><tr><th style="width:160px">Sipariş</th><th style="width:150px">Müşteri</th><th style="min-width:300px">Ürünler</th><th>Gecikme</th><th class="num">Tutar</th><th></th></tr></thead><tbody>
       ${l.map(({s,k})=>`<tr class="${(s.satirlar||[]).length>1?"sip-coklu":""}"><td style="font-size:.8rem;white-space:normal">${pzRozet(k)} <b>${esc(s.siparisNo)}</b><div class="muted">${pzTarih(s.siparisTarihi)}</div></td>
         <td style="font-size:.82rem;white-space:normal">${esc(s.faturaAd||s.musteri||"")}<div class="muted">${esc([s.ilce,s.il].filter(Boolean).join(" / "))}</div></td>
-        <td style="font-size:.9rem">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${pzAdetResim(pzKimlikUrun(x),x.adet)}<div><b style="color:#d32f2f">${esc(x.adet)}</b> × ${esc(x.ad)}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
+        <td style="font-size:.9rem">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f">${esc(x.adet)}</b> × ${esc(x.ad)}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
         <td>${pzSonGonderimHtml(s)}<span class="chip sip-durum">${esc(PZ_DURUM[s.durum]||s.durum||"")}</span></td>
         <td class="num"><b>${money(Number(s.toplam)||0)}</b></td>
         <td><div class="sip-islem"><button class="small" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${String(s.kargoTakip||"").trim()?"":"disabled"} title="${s.kargoTakip?esc("Kargo kodu "+s.kargoTakip):"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu">📦 Paket durumu</button>`}${state.readonly?"":`<button class="small danger" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${esc(PZ_ADLAR[k]||k)}'da iptal et (onay penceresi açılır)">✖ İptal et</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}</div></td></tr>`).join("")}
@@ -8289,7 +8324,7 @@ function pzBugunKargoKpi(liste){const gs=new Date();gs.setHours(23,59,59,999);co
       ${hs.map(({s,k})=>{const kod=String(s.kargoTakip||"").trim(),iptal=IPT.test(String(s.durum||""));return `<tr class="${(s.satirlar||[]).length>1?"sip-coklu":""}"${pzHSec.has(k+"|"+s.paketId)?' style="background:color-mix(in srgb,var(--accent,#17624d) 8%,transparent)"':""}><td><input type="checkbox" data-pzhsec="${esc(k+"|"+s.paketId)}" ${pzHSec.has(k+"|"+s.paketId)?"checked":""} aria-label="Seç"></td>
         <td class="date" style="color:var(--fg);font-size:.78rem;white-space:normal;max-width:160px">${pzRozet(k)} <b>${esc(s.siparisNo)}</b><div class="muted">${pzTarih(s.siparisTarihi)}</div>${(s.satirlar||[]).length>1?`<div style="color:#d32f2f;font-weight:800;font-size:.95rem">${s.satirlar.length} ürün</div>`:""}${pzSonGonderimHtml(s)}</td>
         <td style="font-size:.82rem;max-width:150px;white-space:normal">${esc(s.faturaAd||s.musteri||"")}<div class="muted" style="font-size:.78rem">${esc([s.ilce,s.il].filter(Boolean).join(" / "))}</div>${pzIslemeDugme(s,k)}${pzEksikDugme(s,k)}</td>
-        <td style="font-size:.95rem;min-width:340px">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)}${x.birimFiyat?` <span class="muted">(${money(x.birimFiyat)})</span>`:""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
+        <td style="font-size:.95rem;min-width:340px">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)}${x.birimFiyat?` <span class="muted">(${money(x.birimFiyat)})</span>`:""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
         <td style="white-space:normal;max-width:130px">${pzKargoEtiket(pzKargoAdi(s))}</td><td><span class="chip sip-durum ${s.durum==="Delivered"?"satis":iptal?"alis":""}">${esc(PZ_DURUM[s.durum]||s.durum||"")}</span></td>
         <td class="num"><b>${money(Number(s.toplam)||0)}</b>${s.indirim?`<div class="muted" style="font-size:.75rem">indirim ${money(s.indirim)}</div>`:""}</td>
         <td><div class="sip-islem"><button class="small" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${kod&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu / iptal">📦 Paket durumu</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}${pzIptalDugme(s,k)}</div></td></tr>`}).join("")}
@@ -8343,7 +8378,7 @@ function vPazaryeri(){
       ${l.length?`<div class="tscroll"><table><thead><tr><th style="width:34px"><input type="checkbox" data-pzsechepsi="1" aria-label="Görünen siparişlerin hepsini seç" title="Görünen siparişlerin hepsini seç" ${l.slice(0,500).every(s=>pzSipSec.has(pzAd+"|"+s.paketId))?"checked":""}></th><th style="width:150px">Sipariş</th><th style="width:150px">Müşteri</th><th style="min-width:340px">Ürünler</th><th>Kargo</th><th>Durum</th><th class="num">Tutar</th><th>Kargo / fatura</th></tr></thead><tbody>
         ${l.slice(0,500).map(s=>{const fat=pzSipFatura(s),iptal=/Cancelled|Returned|UnSupplied/.test(s.durum),kod=String(s.kargoTakip||"").trim();return `<tr class="${(s.satirlar||[]).length>1?"sip-coklu":""}"${pzSipSec.has(pzAd+"|"+s.paketId)?' style="background:rgba(23,98,77,.07)"':""}><td><input type="checkbox" data-pzsec="${esc(s.paketId)}" ${pzSipSec.has(pzAd+"|"+s.paketId)?"checked":""} aria-label="Siparişi seç"></td><td class="date" style="color:var(--fg);font-size:.78rem;white-space:normal;max-width:150px">${pzRozet(pzAd)} <b>${esc(s.siparisNo)}</b><div class="muted">${pzTarih(s.siparisTarihi)}</div>${(s.satirlar||[]).length>1?`<div style="color:#d32f2f;font-weight:800;font-size:.95rem">${s.satirlar.length} ürün</div>`:""}${pzCanli.yeniler.has(s.paketId)?` <span class="chip satis">Yeni</span>`:""}${pzSonGonderimHtml(s)}</td>
           <td style="font-size:.82rem;max-width:150px;white-space:normal">${esc(s.faturaAd||s.musteri)}${s.vergiNo?`<div class="muted" style="font-size:.78rem">VKN ${esc(s.vergiNo)}${s.firma?" · "+esc(s.firma):""}</div>`:""}<div class="muted" style="font-size:.78rem">${esc([s.ilce,s.il].filter(Boolean).join(" / "))}</div>${pzIslemeDugme(s,pzAd)}${pzEksikDugme(s,pzAd)}</td>
-          <td style="font-size:.95rem;min-width:340px">${s.satirlar.map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)} <span class="muted">(${money(x.birimFiyat)}${x.kdvOran?" · %"+x.kdvOran:""})</span>${x.barkod?tdKucuk(x.barkod):""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(pzAd)}${pzSatirIptalDugme(s,pzAd,i)}</div></div>`).join("")}</td>
+          <td style="font-size:.95rem;min-width:340px">${s.satirlar.map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)} <span class="muted">(${money(x.birimFiyat)}${x.kdvOran?" · %"+x.kdvOran:""})</span>${x.barkod?tdKucuk(x.barkod):""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(pzAd)}${pzSatirIptalDugme(s,pzAd,i)}</div></div>`).join("")}</td>
           <td style="white-space:normal;max-width:130px">${pzKargoEtiket(pzKargoAdi(s))}</td><td><span class="chip sip-durum ${s.durum==="Delivered"?"satis":/Cancelled|Returned|UnSupplied|UnDelivered/.test(s.durum)?"alis":""}">${esc(PZ_DURUM[s.durum]||s.durum)}</span>${s.teslimTarihi?`<div class="muted" style="font-size:.75rem">${pzTarih(s.teslimTarihi)}</div>`:""}${s.durum==="Delivered"&&ty?`<div><button class="small ghost" data-act="pzFatura" data-id="${esc(s.paketId)}" type="button" title="e-Fatura taslağı (gönderim yalnızca TEST hesabıyla)" style="padding:2px 6px;font-size:.75rem">🧾 ${pzFatKayit(s.paketId)?"Test ✓":"Fatura"}</button></div>`:""}</td>
           <td class="num"><b>${money(s.toplam)}</b>${s.indirim?`<div class="muted" style="font-size:.75rem">indirim ${money(s.indirim)}</div>`:""}</td>
           <td><div class="sip-islem"><button class="small" type="button" data-act="kargoTek" data-id="${esc(s.paketId)}" ${kod&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>
