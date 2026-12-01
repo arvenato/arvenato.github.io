@@ -5660,7 +5660,11 @@ function pzSonGonderimHtml(s){const t=Number(s&&s.sonGonderim);if(!(t>0)||!PZ_PA
   const sure=sa>=24?Math.floor(sa/24)+" gün "+(sa%24)+" sa":sa+" sa "+dk+" dk";
   const z=new Date(t).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
   const renk=kal<0||kal<6*3600000?"var(--neg,#c0392b)":kal<24*3600000?"#b26a00":"var(--muted)";
-  return `<div style="font-size:.8rem;font-weight:800;color:#d32f2f" title="Kargoya son teslim zamanı">🚚 Son gönderim ${z} · ${kal<0?"<b>"+sure+" geçti</b>":sure+" kaldı"}</div>`}
+  // v259: üç satır (başlık / tarih / kalan süre) — dar ekranda kırılıp karışmasın
+  return `<div title="Kargoya son teslim zamanı" style="margin-top:4px;padding:4px 7px;border-left:3px solid #d32f2f;background:color-mix(in srgb,#d32f2f 7%,transparent);border-radius:4px;line-height:1.3;font-family:var(--font,inherit);max-width:150px">
+    <div style="font-size:.72rem;font-weight:800;color:#d32f2f;letter-spacing:.02em;white-space:nowrap">🚚 SON GÖNDERİM</div>
+    <div style="font-size:.82rem;font-weight:700;color:var(--fg);white-space:nowrap">${esc(z)}</div>
+    <div style="font-size:.8rem;font-weight:800;color:${kal<0?"#c62828":kal<6*3600000?"#d32f2f":kal<24*3600000?"#b26a00":"#2e7d32"};white-space:nowrap">${kal<0?"⚠ "+sure+" geçti":sure+" kaldı"}</div></div>`}
 // Bu siparişte programdan paket işlemi yapılabilir mi (pazaryerine göre)
 /* Pazaryerine göre programdan yapılabilen paket işlemleri (Hepsiburada ayrı pencerede: yalnız paketleme).
    kismi: bir ürünün adedinin bir kısmı iptal edilebilir mi; neden: pazaryerinin iptal nedeni kodları (null = kod yok). Amazon / Shopify: henüz yok. */
@@ -7993,7 +7997,7 @@ async function pzTopOrtakGonder(){if(!sb||!firmaId)return;const f=firmaId;
 const pzTopUrunKey=(x,u)=>u?"u:"+u.id:"b:"+(pzKimlik(x.barkod)||pzKimlik(x.stokKodu)||_norm(x.ad||""));
 function pzSipTopAnahtarlar(s,k){const l=[];for(const x of s.satirlar||[]){const adet=Number(x.adet)||0;if(!(adet>0))continue;const u=pzKimlikUrun(x);l.push(k+"|"+s.siparisNo+"|"+pzTopUrunKey(x,u)+"#"+adet*(u?pzPk(u,k):1))}return l}
 function pzSipEksikte(s,k){const isr=pzTopIsaret(),l=pzSipTopAnahtarlar(s,k);return l.length>0&&l.every(a=>isr[a]&&isr[a].d==="e")}
-function pzEksikDugme(s,k){if(state.readonly||!pzKargoBekler(s)||(s.satirlar||[]).length>1||!pzSipTopAnahtarlar(s,k).length)return "";// v258: çok ürünlüde ürün başına düğme varconst e=pzSipEksikte(s,k);
+function pzEksikDugme(s,k){if(state.readonly||!pzKargoBekler(s)||(s.satirlar||[]).length>1||!pzSipTopAnahtarlar(s,k).length)return "";/* v258: çok ürünlüde ürün başına düğme var */const e=pzSipEksikte(s,k);
   return `<button class="pz-eksik${e?" pz-eksik-var":""}" type="button" data-act="pzEksigeAt" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${e?"Toplama listesinde Eksik ürünler sekmesinden çıkarır (yeniden toplanacak olur)":"Siparişin ürünlerini toplama listesinde Eksik ürünler sekmesine atar"}">${e?"↩ Eksikten çıkar":"⚠️ Eksiğe at"}</button>`}
 function pzEksigeAt(s,k){const isr=pzTopIsaret(),l=pzSipTopAnahtarlar(s,k);if(!l.length)return;const cikar=pzSipEksikte(s,k),z=Date.now();
   for(const a of l)isr[a]=cikar?{d:"-",z}:{d:"e",z};pzTopIsaretYaz(isr);
