@@ -844,7 +844,17 @@ async function _anaPzYukle(zorla,kisa){
     // okunuyordu; Amazon'un "çok fazla istek" (429) yanıtı bütün okumayı dakikalarca bekletiyordu.
     // Amazon'un sipariş servisi dakikada ~1 isteğe izin verir: özet için en fazla 15 dakikada bir sorulur.
     const ARALIK={amazon:15*60000};_anaPz.deneme=_anaPz.deneme||{};
-    const oku=async(k)=>{const v=_anaPz.veri[k],en=ARALIK[k]||(zorla?0:5*60000);
+    /* v267: Amazon sipariş listesi cihazlar arasında ortak önbellekle paylaşılır (ortak_onbellek "pzsip-amazon"). Amazon dakikada ~1 isteğe
+       izin verdiği için telefonların ilk 31 günlük okuması zaman aşımına düşüyor, telefonda Amazon siparişleri hiç görünmüyordu
+       (toplama listesinde telefonda 99, bilgisayarda 155). Okuyabilen cihaz listeyi koyar, diğerleri daha yeniyse alır. */
+    const ORTAK_SIP=["amazon"];
+    const oku=async(k)=>{let v=_anaPz.veri[k];const en=ARALIK[k]||(zorla?0:5*60000);
+      if(ORTAK_SIP.includes(k)){try{const o=await pzOrtak.al(f,"pzsip-"+k);if(bitti())return;
+        if(o&&o.veri&&Array.isArray(o.veri.liste)&&Number(o.zaman)>((v&&v.zaman)||0)){const an=pzDepoAnahtari(k),dep=await pzDepo.al(an);if(bitti())return;
+          const m=new Map(((dep&&dep.liste)||[]).map(x=>[x.paketId,x]));for(const x of o.veri.liste)if(x&&x.paketId)m.set(x.paketId,pzSipBirles(m.get(x.paketId),x));
+          const liste=[...m.values()],ilkO=Number(o.veri.ilk)||0,ilkD=Number(dep&&dep.ilk)||0,ilk2=ilkO&&ilkD?Math.min(ilkO,ilkD):(ilkO||ilkD);
+          await pzDepo.koy(an,dep?Object.assign({},dep,{zaman:Number(o.zaman),liste,ilk:ilk2}):{ilk:ilk2,tamZaman:0,zaman:Number(o.zaman),liste});
+          v=_anaPz.veri[k]={liste,zaman:Number(o.zaman),ilk:ilk2};if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&(ui.pzSipHepsi||pz.sekme==="geciken"))renderSonra()}}catch(e){}}
       // Ciro kartları (son 30 gün) için kayıtlı liste en az 30 gün geriye gitmeli: kısaysa bir kez 31 gün okunur, sonra yine son 3 gün
       const uzun=!kisa&&!(v&&Number(v.ilk)>0&&Number(v.ilk)<=simdi-30*GUN);
       if(!uzun&&v&&simdi-v.zaman<en)return;if(simdi-(_anaPz.deneme[k]||0)<(ARALIK[k]||60000))return;_anaPz.deneme[k]=simdi;
@@ -853,7 +863,9 @@ async function _anaPzYukle(zorla,kisa){
         if(bitti())return;
         const dep=await pzDepo.al(an);const m=new Map(((dep&&dep.liste)||[]).map(x=>[x.paketId,x]));for(const x of yeni)if(x.paketId)m.set(x.paketId,pzSipBirles(m.get(x.paketId),x));
         const liste=[...m.values()],ilk2=Math.min(Number(dep&&dep.ilk)||ilk,ilk);await pzDepo.koy(an,dep?Object.assign({},dep,{zaman:simdi,liste,ilk:ilk2}):{ilk,tamZaman:0,zaman:simdi,liste});
-        _anaPz.veri[k]={liste,zaman:simdi,ilk:ilk2};if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&(ui.pzSipHepsi||pz.sekme==="geciken"))renderSonra()}
+        _anaPz.veri[k]={liste,zaman:simdi,ilk:ilk2};if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&(ui.pzSipHepsi||pz.sekme==="geciken"))renderSonra();
+        // Ortak önbelleğe yalnız son 31 günü kapsayan liste konur (kısa okumada kayıtlı eski liste de birleşmiş olur)
+        if(ORTAK_SIP.includes(k)&&ilk2&&ilk2<=simdi-30*GUN)pzOrtak.koy(f,"pzsip-"+k,{liste,ilk:ilk2},simdi).catch(()=>{})}
       catch(e){/* okunamazsa saklanan liste gösterilir */}};
     await Promise.all(_anaPz.bagli.map(oku))}
   finally{if(_anaPz.nesil===n){_anaPz.yuk=false;if(view==="ozet"||view==="toplama"||view==="pazaryeri"&&(ui.pzSipHepsi||pz.sekme==="geciken"))renderSonra()}}}
