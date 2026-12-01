@@ -3759,7 +3759,17 @@ function personelOdenen(id,filter){return r2(state.hareketler.filter(h=>h.person
 function buAyMaasOdenen(id){const a=ym(today());return personelOdenen(id,h=>ym(h.tarih)===a&&(h.odemeTip==="Maaş"||h.odemeTip==="Avans"||h.odemeTip==="Prim"))}
 function buAyEk(id,tip){const a=ym(today());return r2(state.ekler.filter(e=>e.personelId===id&&ym(e.tarih)===a&&(tip?e.tip===tip:e.tip!=="Ürün")).reduce((s,e)=>s+(e.tutar||0),0))}
 function hakEdis(p){return r2((Number(p.maas)||0)+buAyEk(p.id)-buAyEk(p.id,"Ürün"))}
-function kalanMaas(p){return r2(Math.max(0,hakEdis(p)-buAyMaasOdenen(p.id)))}
+/* v262: ÖNCEKİ AYDAN DEVREDEN — geçen ayın hakedişi (maaş + mesai/prim − ürün) − geçen ay ödenen (maaş, avans, prim).
+   Eksi = fazla ödenmiş / avans (bu ayın kalan maaşından düşülür). Artı = geçen aydan ödenmemiş maaş (yalnız gösterilir).
+   Personel geçen ay sonundan sonra işe girdiyse 0. */
+const oncekiAy=()=>{const d=new Date(),y=d.getFullYear(),m=d.getMonth();return m===0?(y-1)+"-12":y+"-"+String(m).padStart(2,"0")};
+function devreden(p){const a=oncekiAy();if(p.baslangic&&ym(p.baslangic)>a)return 0;
+  const ek=r2(state.ekler.filter(e=>e.personelId===p.id&&ym(e.tarih)===a&&e.tip!=="Ürün").reduce((s,e)=>s+(e.tutar||0),0)),urun=r2(state.ekler.filter(e=>e.personelId===p.id&&ym(e.tarih)===a&&e.tip==="Ürün").reduce((s,e)=>s+(e.tutar||0),0));
+  const od=personelOdenen(p.id,h=>ym(h.tarih)===a&&(h.odemeTip==="Maaş"||h.odemeTip==="Avans"||h.odemeTip==="Prim"));
+  if(!od&&!ek&&!urun)return 0;// geçen ay programa hiç kayıt girilmemişse devreden yok sayılır (maaş dışarıda ödenmiş olabilir)
+  return r2((Number(p.maas)||0)+ek-urun-od)}
+const devredenAvans=p=>r2(Math.max(0,-devreden(p)));
+function kalanMaas(p){return r2(Math.max(0,hakEdis(p)-devredenAvans(p)-buAyMaasOdenen(p.id)))}
 function vPersoneller(){
   const buAy=ym(today());
   const tum=state.personeller.slice().sort((a,b)=>a.ad.localeCompare(b.ad,"tr"));
@@ -3781,11 +3791,11 @@ function vPersoneller(){
   </section>
   <section class="panel">
     <div class="filters"><select id="fPDurum" data-filter="pDurum" aria-label="Durum"><option value="aktif" ${ui.pDurum==="aktif"?"selected":""}>Çalışanlar</option><option value="ayrildi" ${ui.pDurum==="ayrildi"?"selected":""}>Ayrılanlar</option><option value="" ${!ui.pDurum?"selected":""}>Tümü</option></select></div>
-    ${list.length?`<div class="tscroll"><table><thead><tr><th>Ad soyad</th><th>Görev</th><th>İşe giriş</th><th>Telefon</th><th class="num">Net maaş</th><th class="num">Mesai, prim, yemek</th><th class="num">Ürün kesintisi</th><th class="num">Bu ay avans</th><th class="num">Bu ay ödenen</th><th class="num">Kalan izin</th><th></th></tr></thead><tbody>
-    ${list.map(p=>{const od=buAyMaasOdenen(p.id);const m=Number(p.maas)||0;const hk=hakEdis(p);const durum=p.durum==="ayrildi"?`<span class="chip">Ayrıldı</span>`:hk&&od>=hk?`<span class="chip satis">Maaş ödendi</span>`:od>0?`<span class="chip ornek">Kısmi</span>`:m?`<span class="chip alis">${maasGecikti(p)?"Maaş günü geçti":"Ödenmedi"}</span>`:"";const izinChip=p.durum!=="ayrildi"&&izinde(p.id)?` <span class="chip ornek">İzinde</span>`:"";
+    ${list.length?`<div class="tscroll"><table><thead><tr><th>Ad soyad</th><th>Görev</th><th>İşe giriş</th><th>Telefon</th><th class="num">Net maaş</th><th class="num">Mesai, prim, yemek</th><th class="num">Ürün kesintisi</th><th class="num" title="Geçen ayın hakedişi − geçen ay ödenen. Eksi: fazla ödenen / avans (bu aydan düşülür). Artı: geçen aydan ödenmemiş.">Önceki aydan</th><th class="num">Bu ay avans</th><th class="num">Bu ay ödenen</th><th class="num">Kalan izin</th><th></th></tr></thead><tbody>
+    ${list.map(p=>{const od=buAyMaasOdenen(p.id);const m=Number(p.maas)||0;const hk=hakEdis(p);const durum=p.durum==="ayrildi"?`<span class="chip">Ayrıldı</span>`:hk&&(od>0||devredenAvans(p)>0)&&kalanMaas(p)<=0?`<span class="chip satis">Maaş ödendi</span>`:od>0||devredenAvans(p)>0?`<span class="chip ornek">Kısmi</span>`:m?`<span class="chip alis">${maasGecikti(p)?"Maaş günü geçti":"Ödenmedi"}</span>`:"";const izinChip=p.durum!=="ayrildi"&&izinde(p.id)?` <span class="chip ornek">İzinde</span>`:"";
       return `<tr><td><b>${esc(p.ad)}</b>${p.ornek?` <span class="chip ornek">Örnek</span>`:""}<div style="margin-top:2px">${durum}${izinChip}</div></td>
       <td>${esc(p.gorev||"—")}</td><td class="date">${p.baslangic?trDate(p.baslangic):"—"}</td><td class="date">${esc(p.telefon||"—")}</td>
-      <td class="num">${money(m)}${p.maasGunu?`<div class="muted" style="font-size:.75rem;font-family:var(--font-body)">Her ayın ${p.maasGunu}. günü</div>`:""}</td><td class="num">${money(buAyEk(p.id))}</td><td class="num">${money(buAyEk(p.id,"Ürün"))}</td><td class="num">${money(buAyAvans(p.id))}</td><td class="num">${money(od)}</td><td class="num">${p.baslangic?String(izinOzet(p).kalan).replace(".",",")+" gün":"—"}</td>
+      <td class="num">${money(m)}${p.maasGunu?`<div class="muted" style="font-size:.75rem;font-family:var(--font-body)">Her ayın ${p.maasGunu}. günü</div>`:""}</td><td class="num">${money(buAyEk(p.id))}</td><td class="num">${money(buAyEk(p.id,"Ürün"))}</td><td class="num">${(dv=>!dv?money(0):dv<0?`<span style="color:#c62828;font-weight:800">−${money(-dv)}</span><div style="font-size:.72rem;color:#c62828;font-family:var(--font-body)">avans / fazla ödeme · bu aydan düşülür</div>`:`<span style="color:#2e7d32;font-weight:800">+${money(dv)}</span><div class="muted" style="font-size:.72rem;font-family:var(--font-body)">geçen aydan ödenmemiş</div>`)(devreden(p))}</td><td class="num">${money(buAyAvans(p.id))}</td><td class="num">${money(od)}</td><td class="num">${p.baslangic?String(izinOzet(p).kalan).replace(".",",")+" gün":"—"}</td>
       <td><div class="rowact">${state.readonly||p.durum==="ayrildi"?"":`<button class="small" data-act="mesai" data-id="${p.id}" type="button">Mesai / Prim</button><button class="small" data-act="izin" data-id="${p.id}" type="button">İzinler</button><button class="small" data-act="urun" data-id="${p.id}" type="button">Ürün alımı</button><button class="small" data-act="avans" data-id="${p.id}" type="button">Avans</button><button class="small primary" data-act="maasOde" data-id="${p.id}" type="button">Ödeme yap</button>`}<button class="small ghost" data-act="pGecmis" data-id="${p.id}" type="button">Geçmiş</button>${state.readonly?"":`<button class="small ghost" data-act="editPersonel" data-id="${p.id}" type="button">Düzenle</button>`}</div></td></tr>`}).join("")}
     </tbody></table></div>`:`<div class="empty">${tum.length?"Bu filtrede personel yok.":"Henüz personel yok. Personel ekleyip maaş, avans ve prim ödemelerini buradan girebilirsiniz; ödemeler otomatik olarak “Personel” gideri olarak kaydedilir."}</div>`}
   </section>`;
