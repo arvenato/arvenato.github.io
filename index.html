@@ -9204,22 +9204,27 @@ async function tumunuYukle(){const iz=new Map();_yukIzle.add(iz);try{await _tumu
    ("guncelleme" sütunu; cihaz saatleri farklı olabileceği için 3 saat geriden başlanır). Sunucudaki kayıt sayısı bizimkini
    tutmazsa (başka cihazda silinen kayıt vb.) ya da son tam okumanın üstünden 24 saat geçtiyse hepsi baştan okunur. */
 const KY_TAM_SURE=24*3600000,KY_PAY=3*3600000;
+/* v253: Personel yalnız hafif ekranları (ör. Toplama) görüyorsa yalnız o ekranların kullandığı koleksiyonlar indirilir
+   (Seyfi'de 35 bin kaydın 26 bini fatura + hareket; telefonda açılış bu yüzden yavaştı). Başka ekran izni varsa her şey indirilir. */
+const KY_HAFIF={toplama:["urunler","stokHareketleri","tedarikciler","tsiparisler"]};
+function kyKoleksiyonlar(){if(!firmaEkran||!firmaEkran.length||!firmaEkran.every(v=>KY_HAFIF[v]))return null;return [...new Set(["ayar",...firmaEkran.flatMap(v=>KY_HAFIF[v])])].sort()}
 async function _tumunuYukle(iz){const f=firmaId,N=300;// küçük sayfa: yoğun anda tek sorgu zaman aşımına düşmesin
+  const kol=kyKoleksiyonlar(),kolImza=kol?kol.join(","):"*",sec=q=>kol?q.in("koleksiyon",kol):q;
   const tekrar=async q=>{for(let d=0;;d++){const {data,error}=await q();if(!error)return data;if(d>=2)throw error;await new Promise(r=>setTimeout(r,800*(d+1)))}};
-  const parca=from=>tekrar(()=>sb.from("kayitlar").select("koleksiyon,id,veri").eq("firma_id",f).order("koleksiyon").order("id").range(from,from+N-1));
+  const parca=from=>tekrar(()=>sec(sb.from("kayitlar").select("koleksiyon,id,veri").eq("firma_id",f)).order("koleksiyon").order("id").range(from,from+N-1));
   // Sunucudaki en son değişiklik zamanı: okumadan ÖNCE alınır (okuma sırasında yazılanlar bir sonrakinde gelir)
-  let sonG=null;try{const d=await tekrar(()=>sb.from("kayitlar").select("guncelleme").eq("firma_id",f).order("guncelleme",{ascending:false}).limit(1));sonG=d&&d[0]?d[0].guncelleme:null}catch(e){}
+  let sonG=null;try{const d=await tekrar(()=>sec(sb.from("kayitlar").select("guncelleme").eq("firma_id",f)).order("guncelleme",{ascending:false}).limit(1));sonG=d&&d[0]?d[0].guncelleme:null}catch(e){}
   const dep=await pzDepo.al("kayitlar-"+f);let rows=null,tamZaman=dep&&dep.tamZaman||0;
-  if(sonG&&dep&&dep.sonG&&Array.isArray(dep.rows)&&Date.now()-tamZaman<KY_TAM_SURE){
+  if(sonG&&dep&&dep.sonG&&Array.isArray(dep.rows)&&(dep.kol||"*")===kolImza&&Date.now()-tamZaman<KY_TAM_SURE){
     try{const bas=new Date(new Date(dep.sonG).getTime()-KY_PAY).toISOString();const deg=[];
-      for(let from=0;;from+=N){const d=await tekrar(()=>sb.from("kayitlar").select("koleksiyon,id,veri").eq("firma_id",f).gte("guncelleme",bas).order("guncelleme").order("koleksiyon").order("id").range(from,from+N-1));deg.push(...d);if(d.length<N)break}
+      for(let from=0;;from+=N){const d=await tekrar(()=>sec(sb.from("kayitlar").select("koleksiyon,id,veri").eq("firma_id",f)).gte("guncelleme",bas).order("guncelleme").order("koleksiyon").order("id").range(from,from+N-1));deg.push(...d);if(d.length<N)break}
       const m=_kHaritaF===f&&_kHarita?new Map(_kHarita):new Map(dep.rows.map(r=>[r.koleksiyon+"\u0001"+r.id,r]));
       for(const r of deg)m.set(r.koleksiyon+"\u0001"+r.id,r);
-      const {count,error:ce}=await sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f);
+      const {count,error:ce}=await sec(sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f));
       if(!ce&&count===m.size)rows=[...m.values()]}
     catch(e){rows=null}}
   if(!rows){
-    const {count,error:ce}=await sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f);
+    const {count,error:ce}=await sec(sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f));
     rows=[];
     if(ce||!(count>=0)){for(let from=0;;from+=N){const d=await parca(from);rows.push(...d);if(d.length<N)break}}
     else{const bas=[];for(let from=0;from<count+N;from+=N)bas.push(from);const sonuc=new Array(bas.length);let i=0;
@@ -9229,7 +9234,7 @@ async function _tumunuYukle(iz){const f=firmaId,N=300;// küçük sayfa: yoğun 
   if(f!==firmaId)return;kayitUygula(rows);for(const x of iz.values())yerelUygula(x.col,x.id,x.veri);
   if(iz.size){const ek=new Map([...iz.values()].map(x=>[x.col+"\u0001"+x.id,x]));rows=rows.filter(r=>!ek.has(r.koleksiyon+"\u0001"+r.id));for(const x of ek.values())if(x.veri)rows.push({koleksiyon:x.col,id:x.id,veri:x.veri})}
   _kHarita=new Map(rows.map(r=>[r.koleksiyon+"\u0001"+r.id,r]));_kHaritaF=f;
-  pzDepo.koy("kayitlar-"+f,{zaman:Date.now(),rows,sonG:sonG||(dep&&dep.sonG)||null,tamZaman})}
+  pzDepo.koy("kayitlar-"+f,{zaman:Date.now(),rows,sonG:sonG||(dep&&dep.sonG)||null,tamZaman,kol:kolImza})}
 function kayitUygula(rows){for(const s of Object.values(KOLEKSIYONLAR))state[s]=[];state.firma="";state.ayarEk={};
   // Aynı koleksiyondaki kayıtlar tek seferde dizilir (her kayıtta diziyi yeniden kurmak 27 bin kayıtta yavaş)
   const gr={};for(const r of rows){if(r.koleksiyon==="ayar"){yerelUygula("ayar",r.id,r.veri);continue}const k=KOLEKSIYONLAR[r.koleksiyon];if(!k)continue;(gr[k]=gr[k]||new Map()).set(r.id,{id:r.id,...r.veri})}
