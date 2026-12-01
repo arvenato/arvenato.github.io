@@ -5690,6 +5690,7 @@ async function pzPaketGonder(s,tur,ek){
   const r=await pzCagir(Object.assign({islem:"paketGuncelle",pazaryeri:s.pazaryeri||pz.pazaryeri||"trendyol",paketId:s.paketId,siparisNo:s.siparisNo,ipucu:Number(s.siparisTarihi)||0,tur},ek||{}));
   if(tur==="iptal"&&!(ek&&ek.satirlar&&ek.satirlar.length<s.satirlar.length)){s.durum="UnSupplied";pzIptalHatirla(s.paketId)}else if(tur==="Picking"&&!r.zaten)s.durum="Picking";else if(tur==="Invoiced")s.durum="Invoiced";
   if(ek&&ek.faturaNo)s.faturaNo=ek.faturaNo;
+  if(r&&r.paketNo&&!s.hbPaketNo)s.hbPaketNo=String(r.paketNo);// HB paketlenince paket numarası (kargo değiştirmede gerekir)
   setTimeout(()=>{try{pzCanliYenile&&pzCanliYenile()}catch(e){}},4000);return r}
 /* İptal edilen (tedarik edilemeyen) ürünlerin stoğu 0'a çekilir: programda "Sayım" hareketi; deneme listesindeki ürünler
    otomatik gönderimle bütün bağlı pazaryerlerinde 0 olur. Siparişin stok çıkış kaydı sonra iptal işlenince silinip stoğu geri
@@ -8258,10 +8259,30 @@ function pzIadeKargoHtml(x){const kt=[x.kargo,x.kargoTakip].filter(Boolean).join
   return yazi?`<div style="margin-top:5px;display:inline-block;padding:3px 10px;border-radius:6px;font-size:.8rem;font-weight:700;color:${renk};background:color-mix(in srgb,${renk} 10%,transparent);border:1px solid color-mix(in srgb,${renk} 35%,transparent)">${ik} ${esc(yazi)}${kt?` <span style="font-weight:400">· ${esc(kt)}</span>`:""}</div>`:""}/* v235: KARGO FİRMASI DEĞİŞTİR (Trendyol; kargoya verilmemiş paket). Değişince paket birkaç saniye arayla yeniden okunur;
    yeni kargo firması ve barkodu gelince listede güncellenir ve istenirse kargo fişi hemen yazdırılır. Trendyol: paket başına 5 dakikada bir. */
 const PZ_TY_KARGO={YKMP:"Yurtiçi Kargo",ARASMP:"Aras Kargo",SURATMP:"Sürat Kargo",PTTMP:"PTT Kargo",DHLECOMMP:"DHL eCommerce (MNG)",TEXMP:"Trendyol Express",KOLAYGELSINMP:"Kolay Gelsin",HOROZMP:"Horoz Lojistik",CEVAMP:"CEVA Lojistik"};
-const pzKargoDegisDugme=(s,k)=>k==="trendyol"&&!state.readonly&&firmaRol==="sahip"&&PZ_PAKET_ACIK.test(String(s.durum||""))?`<button class="small ghost" type="button" data-act="pzKargoDegis" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin kargo firmasını değiştir (yeni barkod oluşur)">🔁 Kargo değiştir</button>`:"";
+const pzKargoDegisDugme=(s,k)=>(k==="trendyol"&&PZ_PAKET_ACIK.test(String(s.durum||""))||k==="hepsiburada"&&String(s.durum||"")==="Picking")&&!state.readonly&&firmaRol==="sahip"?`<button class="small ghost" type="button" data-act="pzKargoDegis" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin kargo firmasını değiştir (${k==="hepsiburada"?"barkod değişmez":"yeni barkod oluşur"})">🔁 Kargo değiştir</button>`:"";
 // Siparişin bu cihazdaki bütün kopyaları (pazaryeri listesi ve ortak liste) güncellenir
 function pzSipGuncelle(k,paketId,yeni){for(const l of [pz.pazaryeri===k?pz.siparisler:null,(_anaPz.veri[k]||{}).liste])for(const s of l||[])if(s.paketId===paketId)Object.assign(s,yeni)}
+/* v255: Hepsiburada kargo değiştirme — yalnız paketlenmiş siparişte; seçenekleri Hepsiburada o paket için listeler. Barkod ve paket numarası değişmez. */
+function pzHbKargoModal(s){const simdi=pzKargoAdi(s);
+  openModal(`<div class="section-head"><h2>🔁 Kargo firmasını değiştir · Hepsiburada</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div style="font-size:.9rem">Sipariş <b>${esc(s.siparisNo)}</b> · ${esc(s.faturaAd||s.musteri||"")}<br>Şu anki kargo: <b>${esc(simdi)}</b>${s.kargoTakip?` · barkod ${esc(s.kargoTakip)}`:""}</div>
+    <div class="field"><label for="hkKod">Yeni kargo firması</label><select id="hkKod" disabled><option>Hepsiburada'dan seçenekler alınıyor…</option></select></div>
+    <div class="muted" style="font-size:.8rem">Hepsiburada'da yalnız paketlenmiş siparişin kargosu değiştirilebilir ve yalnız Hepsiburada'nın bu paket için izin verdiği firmalar listelenir. Paket numarası ve barkod değişmez; aynı kargo fişi kullanılır.</div>
+    <div class="err" id="hkErr" role="alert"></div><div class="muted" id="hkDurum" role="status"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="degis" disabled>Kargoyu değiştir</button></div>`,
+  root=>{const sel=root.querySelector("#hkKod"),er=root.querySelector("#hkErr"),du=root.querySelector("#hkDurum"),bt=root.querySelector('[data-m="degis"]');let sec=[];
+    pzCagir({islem:"kargoSecenek",pazaryeri:"hepsiburada",paketNo:s.hbPaketNo||"",siparisNo:s.siparisNo}).then(r=>{sec=(r.secenekler||[]).filter(x=>pzKargoAdi({kargo:x.ad})!==simdi);
+      if(!sec.length){sel.innerHTML=`<option>Değiştirilebilecek kargo firması yok</option>`;er.textContent=(r.secenekler||[]).length?"Hepsiburada bu paket için başka kargo firması sunmuyor.":"Hepsiburada bu paket için kargo seçeneği vermedi."+(r.ham?" ("+r.ham+")":"");return}
+      sel.innerHTML=sec.map(x=>`<option value="${esc(x.kod)}">${esc(x.ad||x.kod)}</option>`).join("");sel.disabled=false;bt.disabled=false}).catch(e=>{sel.innerHTML=`<option>—</option>`;er.textContent=errMsg(e)});
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="degis")return;
+      const kod=sel.value,x=sec.find(y=>y.kod===kod);if(!x)return;er.textContent="";
+      if(!confirm(`Sipariş ${s.siparisNo} kargosu ${simdi} → ${x.ad||x.kod} olarak değiştirilsin mi?`))return;
+      b.disabled=true;du.textContent="Hepsiburada'ya gönderiliyor…";
+      try{const r=await pzCagir({islem:"kargoDegis",pazaryeri:"hepsiburada",paketNo:s.hbPaketNo||"",siparisNo:s.siparisNo,kargo:kod});
+        pzSipGuncelle("hepsiburada",s.paketId,{kargo:r.kargo||x.ad||kod});closeModal();render();toast(`Kargo ${r.kargo||x.ad||kod} olarak değiştirildi ✓ (barkod aynı kalır)`);setTimeout(()=>{try{pzCanliYenile()}catch(_){}},3000)}
+      catch(err){er.textContent=errMsg(err);du.textContent="";b.disabled=false}})})}
 function pzKargoDegisModal(paketId,k){const s=pzSipBul(paketId,k)||pzSipBul(paketId);if(!s){toast("Sipariş listede yok; siparişleri yenileyin");return}
+  if(k==="hepsiburada")return pzHbKargoModal(s);
   const simdi=pzKargoAdi(s);
   openModal(`<div class="section-head"><h2>🔁 Kargo firmasını değiştir · ${esc(PZ_ADLAR[k]||k)}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     <div style="font-size:.9rem">Sipariş <b>${esc(s.siparisNo)}</b> · ${esc(s.faturaAd||s.musteri||"")}<br>Şu anki kargo: <b>${esc(simdi)}</b>${s.kargoTakip?` · barkod ${esc(s.kargoTakip)}`:""}</div>
