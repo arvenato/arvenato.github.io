@@ -8661,7 +8661,8 @@ async function csvIndir(){
 /* ---------- Olaylar ---------- */
 document.getElementById("newBtn").addEventListener("click",()=>hareketForm(null));
 document.getElementById("yedekBtn").addEventListener("click",()=>yedekAl());
-document.getElementById("firmaBtn").addEventListener("click",()=>{if(!state.readonly)firmaForm()});
+// v245: firma adına tıklayınca firma değiştirme ekranı (ad düzenleme o ekrandaki düğmede)
+document.getElementById("firmaBtn").addEventListener("click",()=>{if(sb&&oturum)firmaSec(true);else if(!state.readonly)firmaForm()});
 document.getElementById("main").addEventListener("click",async e=>{
   const b=e.target.closest("[data-act]");if(!b)return;const a=b.dataset.act,id=b.dataset.id;
   if(a==="edit"){const h=state.hareketler.find(x=>x.id===id);if(h)hareketForm(h)}
@@ -9033,7 +9034,8 @@ async function firmaSec(liste){
   const bul=data.find(d=>d.firma_id===sec);
   if(!liste&&(data.length===1||bul))return firmaAc(bul||data[0]);
   kapiGoster(`<h2>Firma seçin</h2><div style="display:grid;gap:8px">${data.map((d,i)=>`<button type="button" data-i="${i}" style="text-align:left;padding:12px${d.firma_id===firmaId?";border-color:var(--accent,#17624d)":""}">${esc(d.firmalar?d.firmalar.ad:"Firma")}${d.firma_id===firmaId?' <span class="chip satis">açık</span>':""}<div class="muted" style="font-size:.8rem">${d.rol==="sahip"?"Sahip":"Kullanıcı"}</div></button>`).join("")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="small" id="fYeniFirma" type="button">+ Yeni firma ekle</button>${firmaId?`<button class="ghost small" id="fGeri" type="button">Vazgeç</button>`:""}</div>`);
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="small" id="fYeniFirma" type="button">+ Yeni firma ekle</button>${firmaId&&!state.readonly?`<button class="small" id="fAdDuz" type="button">✏️ Açık firmanın adını düzenle</button>`:""}${firmaId?`<button class="ghost small" id="fGeri" type="button">Vazgeç</button>`:""}</div>`);
+  const ad=kapi.querySelector("#fAdDuz");if(ad)ad.onclick=()=>{kapiKapat();firmaForm()};
   kapi.querySelectorAll("[data-i]").forEach(b=>b.addEventListener("click",()=>firmaAc(data[Number(b.dataset.i)])));
   kapi.querySelector("#fYeniFirma").onclick=()=>firmaOlusturEkrani(true);
   const gb=kapi.querySelector("#fGeri");if(gb)gb.onclick=()=>{const d=data.find(x=>x.firma_id===firmaId);if(d)firmaAc(d);else kapiKapat()}}
