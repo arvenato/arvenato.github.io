@@ -8157,14 +8157,14 @@ function pzToplamaModal(kaynak,kap){
       :sekme==="eksik"?`<div class="muted" style="font-size:.8rem">Bulduğunuz eksik ürünü işaretleyin; <b>Toplanan</b> sekmesine geçer.</div>`:""}
     ${l.length?`<div class="tscroll" style="max-height:52vh"><table class="tp-tablo"><thead><tr><th style="width:34px">✓</th><th>Ürün</th><th>Kargo</th><th class="num">Adet</th><th class="num">Sipariş</th><th>Pazaryeri</th><th class="num">Stok</th></tr></thead><tbody>
       ${sira==="eski"||sira==="yeni"?sipGovde(l,sira==="yeni"?-1:1):l.map(g=>satir(g)).join("")}</tbody></table></div>`:`<div class="empty">${H.liste.length?(ara?"Bu aramada ürün yok.":bos):"Toplanacak ürün yok."}</div>`}
-    ${sekme==="topla"&&l.length?`<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" data-m="eksigeAt" ${c.secSat?"":"disabled"} title="İşaretlediğiniz satırlar toplanmadan Eksik ürünler sekmesine geçer; işaretsizler burada kalır">⚠️ İşaretlileri eksiğe at (${c.secSat})</button><button type="button" class="primary" data-m="onayla">✔ Toplamayı onayla (${c.secSat} toplandı · ${c.kalanSat} eksik)</button></div>`:""}`};
+    ${(sekme==="topla"&&l.length)||kap?`<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">${kap?`<button type="button" class="ghost small" data-m="sifirla" style="margin-right:auto">Baştan başla</button>`:""}${sekme==="topla"&&l.length?`<button type="button" data-m="eksigeAt" ${c.secSat?"":"disabled"} title="İşaretlediğiniz satırlar toplanmadan Eksik ürünler sekmesine geçer; işaretsizler burada kalır">⚠️ İşaretlileri eksiğe at (${c.secSat})</button><button type="button" class="primary" data-m="onayla">✔ Toplamayı onayla (${c.secSat} toplandı · ${c.kalanSat} eksik)</button>`:""}${kap?`<button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button>`:""}</div>`:""}`};/* v266: sayfa görünümünde (kap) Baştan başla / Yazdır da aynı satırda; ayrı alt şerit yok */
   const UST=`<div class="section-head"><h2>🧺 Toplama listesi</h2>${kap?`<button class="small" data-m="yenile" type="button" title="Siparişleri yeniden topla">↻ Yenile</button>`:`<button class="ghost small" data-m="close" type="button">Kapat</button>`}</div>
     <div class="filters" style="align-items:center">
       <select id="tpKaynak" aria-label="Siparişler"><option value="bekleyen" ${kaynak!=="secili"?"selected":""}>Kargo bekleyen siparişler</option><option value="secili" ${kaynak==="secili"?"selected":""} ${pzHSecilen().length?"":"disabled"}>Seçili siparişler (${pzHSecilen().length})</option></select>
       <select id="tpSira" aria-label="Sıralama"><option value="adet">En çok istenen üstte</option><option value="eski">Siparişe göre: en eski üstte</option><option value="yeni">Siparişe göre: en yeni üstte</option><option value="ad">Ürün adına göre</option><option value="kod">Stok koduna göre</option></select>
       <input id="tpAra" type="search" placeholder="Ürün adı, barkod, stok kodu…" style="flex:1;min-width:160px"></div>
     <div id="tpGovde">${govde()}</div>
-    <div class="modal-foot"><button type="button" class="ghost small" data-m="sifirla">Baştan başla</button>${kap?"":`<button type="button" data-m="close">Kapat</button>`}<button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button></div>`;
+    ${kap?"":`<div class="modal-foot"><button type="button" class="ghost small" data-m="sifirla">Baştan başla</button><button type="button" data-m="close">Kapat</button><button type="button" class="primary" data-m="yazdir">🖨 Yazdır</button></div>`}`;
   // Hedef satır anahtarları: data-l (tek sipariş satırı) ya da data-g (ürünün bu sekmedeki bütün satırları)
   const hedefler=el=>{if(el.dataset.l)return [el.dataset.l];const g=H.liste.find(x=>x.key===el.dataset.g);return g?sekSat(g).map(r=>L(g,r)):[]};
   const BAGLA=root=>{if(!kap)root.style.maxWidth="1000px";
@@ -9283,7 +9283,9 @@ async function tumunuYukle(){const iz=new Map();_yukIzle.add(iz);try{await _tumu
 /* Veri trafiğini azaltmak için: her seferinde 27 bin kaydın hepsi değil, yalnızca son okumadan beri değişenler indirilir
    ("guncelleme" sütunu; cihaz saatleri farklı olabileceği için 3 saat geriden başlanır). Sunucudaki kayıt sayısı bizimkini
    tutmazsa (başka cihazda silinen kayıt vb.) ya da son tam okumanın üstünden 24 saat geçtiyse hepsi baştan okunur. */
-const KY_TAM_SURE=24*3600000,KY_PAY=3*3600000;
+/* v266: tam okuma 24 saatte bir yerine 7 günde bir; sayı tutmazsa (başka cihazda silinen kayıt) her şey değil yalnız kimlik listesi
+   indirilip silinenler çıkarılır. Tam okuma da 1000'lik parçalarla 4'er 4'er yapılır (önce 300'lük, 2'şer: Seyfi'de ~48 sn sürüyordu). */
+const KY_TAM_SURE=7*24*3600000,KY_PAY=3*3600000;
 /* v253: Personel yalnız hafif ekranları (ör. Toplama) görüyorsa yalnız o ekranların kullandığı koleksiyonlar indirilir
    (Seyfi'de 35 bin kaydın 26 bini fatura + hareket; telefonda açılış bu yüzden yavaştı). Başka ekran izni varsa her şey indirilir. */
 const KY_HAFIF={toplama:["urunler","stokHareketleri","tedarikciler","tsiparisler"]};
@@ -9301,14 +9303,21 @@ async function _tumunuYukle(iz){const f=firmaId,N=300;// küçük sayfa: yoğun 
       const m=_kHaritaF===f&&_kHarita?new Map(_kHarita):new Map(dep.rows.map(r=>[r.koleksiyon+"\u0001"+r.id,r]));
       for(const r of deg)m.set(r.koleksiyon+"\u0001"+r.id,r);
       const {count,error:ce}=await sec(sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f));
-      if(!ce&&count===m.size)rows=[...m.values()]}
+      if(!ce&&count===m.size)rows=[...m.values()];
+      else if(!ce&&count>=0){// silinen kayıtlar: yalnız kimlikler okunur, sunucuda olmayanlar çıkarılır
+        const NK=1000,bas=[];for(let from=0;from<count+NK;from+=NK)bas.push(from);const sv=new Set();let i=0;
+        await Promise.all(Array.from({length:Math.min(4,bas.length)},async()=>{while(i<bas.length){const k=i++;
+          const d=await tekrar(()=>sec(sb.from("kayitlar").select("koleksiyon,id").eq("firma_id",f)).order("koleksiyon").order("id").range(bas[k],bas[k]+NK-1));for(const r of d)sv.add(r.koleksiyon+"\u0001"+r.id)}}));
+        for(const k of [...m.keys()])if(!sv.has(k))m.delete(k);
+        if(sv.size===count&&m.size===count)rows=[...m.values()]}}
     catch(e){rows=null}}
   if(!rows){
     const {count,error:ce}=await sec(sb.from("kayitlar").select("id",{count:"exact",head:true}).eq("firma_id",f));
     rows=[];
     if(ce||!(count>=0)){for(let from=0;;from+=N){const d=await parca(from);rows.push(...d);if(d.length<N)break}}
-    else{const bas=[];for(let from=0;from<count+N;from+=N)bas.push(from);const sonuc=new Array(bas.length);let i=0;
-      await Promise.all(Array.from({length:Math.min(2,bas.length)},async()=>{while(i<bas.length){const k=i++;sonuc[k]=await parca(bas[k])}}));
+    else{const NT=1000,bas=[];for(let from=0;from<count+NT;from+=NT)bas.push(from);const sonuc=new Array(bas.length);let i=0;
+      const parcaT=from=>tekrar(()=>sec(sb.from("kayitlar").select("koleksiyon,id,veri").eq("firma_id",f)).order("koleksiyon").order("id").range(from,from+NT-1));
+      await Promise.all(Array.from({length:Math.min(4,bas.length)},async()=>{while(i<bas.length){const k=i++;sonuc[k]=await parcaT(bas[k])}}));
       rows=sonuc.flat()}
     tamZaman=Date.now()}
   if(f!==firmaId)return;kayitUygula(rows);for(const x of iz.values())yerelUygula(x.col,x.id,x.veri);
