@@ -141,6 +141,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .ghost{background:transparent;border-color:transparent}
 .small{padding:5px 10px;font-size:.82rem}
 main{padding-block:20px 60px;display:flex;flex-direction:column;gap:20px}
+@media (min-width:760px){main:has([data-tpkok]){padding-bottom:12px}}/* v265: Toplama listesi sayfasında altta boş alan kalmasın */
 .notice{background:var(--warn-soft);color:var(--fg);border-radius:8px;padding:10px 14px;font-size:.88rem}
 .notice b{color:var(--warn)}
 h2{font-family:var(--font-display);font-size:1.15rem;margin:0;text-wrap:balance}
@@ -6221,10 +6222,12 @@ const pzEanGecerli=s=>{s=String(s||"").trim();if(!/^\d{8,14}$/.test(s))return fa
 // Amazon'da onaylı olmayan (kendi) markalar "Generic" gönderilir; ayar yoksa varsayılan SEYFİKİRTASİYE
 const pzAmzGenericListe=()=>{const l=(pzUrunAyar().amazon||{}).generic;return Array.isArray(l)?l:["SEYFİKİRTASİYE"]};
 const _mkNorm=s=>String(s||"").toLocaleLowerCase("tr").replace(/ı/g,"i").replace(/[^a-z0-9çğöşü]/g,"");
-const pzAmzMarka=mk=>{mk=String(mk||"").trim();return pzAmzGenericListe().some(x=>_mkNorm(x)&&_mkNorm(x)===_mkNorm(mk))?"Generic":mk};
+// v265: Amazon Türkiye'nin markasız ürün adı "Genel" (takma adları Genel/genel/GENEL); önceden "Generic" gidiyordu
+const PZ_AMZ_GENEL="Genel";
+const pzAmzMarka=mk=>{mk=String(mk||"").trim();return pzAmzGenericListe().some(x=>_mkNorm(x)&&_mkNorm(x)===_mkNorm(mk))?PZ_AMZ_GENEL:mk};
 const pzAmzEan=s=>{s=String(s||"").replace(/\s+/g,"");if(pzEanGecerli(s))return s;const m=s.match(/\d{8,14}/g)||[];return m.find(x=>[8,12,13,14].includes(x.length)&&pzEanGecerli(x))||""};
 // Barkodsuz açma (GTIN muafiyeti): "Generic" giden kendi markalarımız (dükkan kodundaki EAN başka markanındır, Amazon o markaya bağlayıp reddeder) ve geçerli EAN'i olmayan ürünler
-const pzAmzMuaf=u=>pzAmzMarka(u.marka)==="Generic"||!pzAmzEan(u.barkod);
+const pzAmzMuaf=u=>pzAmzMarka(u.marka)===PZ_AMZ_GENEL||!pzAmzEan(u.barkod);
 // Amazon'da ürün adı: aynı adlı ürünler karışmasın diye sonuna barkodun son 4 hanesi eklenir
 const pzAmzAd=u=>{const ad=String(u.ad||"").trim(),s=String(u.barkod||u.kod||"").replace(/[^0-9A-Za-z]/g,"").slice(-4).toUpperCase();return (!s||ad.toUpperCase().endsWith(s)?ad:ad.slice(0,194)+" "+s).slice(0,200)};
 /* Amazon: ürüne özel zorunlu alanları ürünün kendi bilgisinden doldurur (yalnızca boş ve zorunlu olanları; kategori varsayılanı / ürüne özel değer önceliklidir).
@@ -6316,7 +6319,7 @@ async function pzUrunGovde(u,p){
     const r=await pzUrunGovde({...u,_oto:false,_katalog:kv&&(p==="idefix"||p==="hepsiburada"),_amzYeni:!kv,marka:kv||p==="amazon"?u.marka:pzYeniMarka(u.marka)},p);
     // v226: Amazon'da Seyfi'nin ilanı "kısıtlanmış jenerik ASIN" ise teklif reddedilir: markasız (Generic) üründe aynı gönderimde
     // yedek olarak markasız + barkodsuz yeni ilan gövdesi de gider; sunucu teklif o hatayla reddedilirse yedeği açar
-    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)==="Generic"){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length)r.govde={...r.govde,yedek:y.govde}}catch(e){}}
+    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)===PZ_AMZ_GENEL){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length)r.govde={...r.govde,yedek:y.govde}}catch(e){}}
     return {...r,yol:kv?"ilan":"yeni"}}
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
@@ -6427,7 +6430,7 @@ function pzUrunAyarModal(){const ay=pzUrunAyar(),n=ay.n11||{},i=ay.idefix||{};
       <div class="field"><label for="uaIdx">İdefix kargoya teslim süresi (gün)</label><input id="uaIdx" type="number" min="0" max="30" step="1" value="${esc(String(i.teslim??1))}"></div></div>
     <div class="grid2"><div class="field"><label for="uaAmzG">Amazon garanti açıklaması</label><input id="uaAmzG" maxlength="200" value="${esc((ay.amazon||{}).garanti||"Garanti bulunmamaktadır")}"></div>
       <div class="field"><label for="uaHbG">Hepsiburada garanti süresi (ay)</label><input id="uaHbG" type="number" min="0" max="120" step="1" value="${esc(String((ay.hepsiburada||{}).garanti??0))}"></div></div>
-    <div class="field"><label for="uaAmzGen">Amazon'da “Generic” (markasız) olarak gönderilecek markalar (virgülle ayırın)</label><input id="uaAmzGen" value="${esc(pzAmzGenericListe().join(", "))}"><div class="muted" style="font-size:.78rem">Amazon'da tescilli olmayan kendi markanız gibi: bu markalardaki ürünler Amazon'a marka ve üretici “Generic” yazılarak gönderilir.</div></div>
+    <div class="field"><label for="uaAmzGen">Amazon'da “Genel” (markasız) olarak gönderilecek markalar (virgülle ayırın)</label><input id="uaAmzGen" value="${esc(pzAmzGenericListe().join(", "))}"><div class="muted" style="font-size:.78rem">Amazon'da tescilli olmayan kendi markanız gibi: bu markalardaki ürünler Amazon'a marka ve üretici “Genel” yazılarak gönderilir.</div></div>
     <div class="err" id="uaErr"></div><div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="kaydet">Kaydet</button></div>`,
   root=>root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="kaydet")return;
     const v=id=>root.querySelector("#"+id).value.trim(),h=Number(v("uaN11H")),t=Number(v("uaIdx"));
@@ -6537,7 +6540,7 @@ function pzGonderimHtml(){
 // Hata metnine göre kısa öneri (ne yapılmalı)
 function gdOneri(x){const m=String(x.mesaj||"");
   if(/kısıtlanmış jenerik ASIN|5886/i.test(m))return "Amazon bu jenerik (markasız) ASIN'e başka satıcı eklenmesine izin vermiyor; bu ürün Arvenato'dan bu ilana eklenemez.";
-  if(/onaylanmamıştır|Onay İsteyin|marka adı Amazon/i.test(m))return pzAmzMarka(x.u.marka)==="Generic"?"Marka artık “Generic” gönderiliyor: yeniden sıraya ekleyin.":"Bu marka Amazon'da onaylı değil: Ürün açma ayarlarında “Generic” markalara ekleyin ya da Amazon'dan marka onayı isteyin.";
+  if(/onaylanmamıştır|Onay İsteyin|marka adı Amazon/i.test(m))return pzAmzMarka(x.u.marka)===PZ_AMZ_GENEL?"Marka artık “Genel” gönderiliyor: yeniden sıraya ekleyin.":"Bu marka Amazon'da onaylı değil: Ürün açma ayarlarında “Genel” markalara ekleyin ya da Amazon'dan marka onayı isteyin.";
   if(/Tekrarlayan işlem/i.test(m))return "Pazarama bu ürünü zaten işliyor olabilir: önce Pazarama panelinde ürünü kontrol edin; yoksa yeniden sıraya ekleyin.";
   if(/\(429\)|çok fazla istek/i.test(m))return "Pazaryeri o an yoğundu: yeniden sıraya ekleyin.";
   if(/ASIN\s+B0[A-Z0-9]{8}/.test(m))return "Bu barkod Amazon'da zaten var: yeniden sıraya ekleyince mevcut ürüne teklif olarak bağlanır.";
@@ -6629,7 +6632,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       const dz=`<button class="small ghost" type="button" data-m="duzelt" data-k="${esc(k)}" style="margin-top:4px">✏️ Düzelt</button>`;
       if(s)return `<td${ek}><div style="font-size:.78rem">${s}</div>${sd[k]==="hata"?`<div><button class="small" type="button" data-m="tekrar" data-k="${esc(k)}" style="margin-top:4px">↻ Tekrar gönder</button></div>`:""}${sd[k]==="hata"||sd[k]==="red"?`<div>${dz}</div>`:""}</td>`;
       if(h.durum==="hazir"&&gonderildi)return `<td${ek}><div style="font-size:.78rem;color:var(--accent,#17624d);font-weight:600">hazır</div><button class="small primary" type="button" data-m="tekrar" data-k="${esc(k)}" style="margin-top:4px">🚀 Gönder</button></td>`;
-      if(h.durum==="hazir")return `<td${ek}><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-tac="${esc(k)}" checked> hazır</label>${h.yol?`<div class="muted" style="font-size:.72rem">${h.yol==="ilan"?"Seyfi ilanına 2. satıcı":"yeni ürün"+(p==="amazon"?(pzAmzMarka(u.marka)==="Generic"?" · markasız, barkodsuz":""):pzKimlik(u.marka)==="SEYFIKIRTASIYE"?" · marka "+PZ_YENI_MARKA:"")}</div>`:""}</td>`;
+      if(h.durum==="hazir")return `<td${ek}><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-tac="${esc(k)}" checked> hazır</label>${h.yol?`<div class="muted" style="font-size:.72rem">${h.yol==="ilan"?"Seyfi ilanına 2. satıcı":"yeni ürün"+(p==="amazon"?(pzAmzMarka(u.marka)===PZ_AMZ_GENEL?" · markasız, barkodsuz":""):pzKimlik(u.marka)==="SEYFIKIRTASIYE"?" · marka "+PZ_YENI_MARKA:"")}</div>`:""}</td>`;
       if(h.durum==="var")return `<td class="muted" style="font-size:.78rem">● zaten var</td>`;
       if(h.durum==="once")return `<td class="muted" style="font-size:.78rem">daha önce gönderildi</td>`;
       if(h.durum==="sirada")return `<td class="muted" style="font-size:.78rem">⏳ sırada (sunucuda)</td>`;
@@ -8173,7 +8176,16 @@ function pzToplamaModal(kaynak,kap){
       const icY=ic?ic.scrollTop:0,winY=window.scrollY,se=document.scrollingElement,seY=se?se.scrollTop:0;
       gv.style.minHeight=gv.offsetHeight+"px";gv.innerHTML=govde();
       const geri=()=>{const ic2=gv.querySelector(".tscroll");if(ic2&&icY)ic2.scrollTop=icY;for(const [el,y] of kutular)el.scrollTop=y;if(se&&seY)se.scrollTop=seY;if(winY&&window.scrollY!==winY)window.scrollTo(0,winY)};
-      geri();gv.style.minHeight="";geri();requestAnimationFrame(geri)};
+      geri();gv.style.minHeight="";boy();geri();requestAnimationFrame(geri)};
+    /* v265: Toplama listesi sayfasında (kap) liste kutusu ekranın kalan yüksekliğini doldurur; altta boş gri alan kalmaz (yalnız geniş ekran) */
+    const boy=()=>{if(!kap||!root.isConnected)return;const ic=root.querySelector("#tpGovde .tscroll");if(!ic)return;
+      if(window.innerWidth<760){ic.style.maxHeight="";return}
+      const m=root.closest("main"),pb=m?parseFloat(getComputedStyle(m).paddingBottom)||0:0;
+      const top=ic.getBoundingClientRect().top+window.scrollY,alt=root.getBoundingClientRect().bottom-ic.getBoundingClientRect().bottom;
+      ic.style.maxHeight=Math.max(260,Math.floor(window.innerHeight-top-alt-pb-8))+"px"};
+    if(kap){const rs=()=>{if(!root.isConnected){window.removeEventListener("resize",rs);return}boy()};window.addEventListener("resize",rs);setTimeout(boy,0);
+      // Üstteki bildirim şeridi (ör. "Kayıtlar güncelleniyor") kalkınca da yeniden ölçülür
+      if(window.ResizeObserver){let bek=0;const ro=new ResizeObserver(()=>{if(!root.isConnected){ro.disconnect();return}cancelAnimationFrame(bek);bek=requestAnimationFrame(boy)});const h=document.querySelector("header.top");if(h)ro.observe(h);ro.observe(root.closest("main")||root.parentElement||root)}}
     root.querySelector("#tpKaynak").addEventListener("change",e=>{H=pzToplamaHesap(e.target.value);ciz()});
     root.querySelector("#tpSira").addEventListener("change",e=>{sira=e.target.value;ciz()});
     root.querySelector("#tpAra").addEventListener("input",e=>{TP.araHam=e.target.value||"";ara=_norm(TP.araHam);ciz()});
