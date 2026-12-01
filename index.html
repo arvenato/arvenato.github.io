@@ -6477,6 +6477,8 @@ function pzTIHataModal(){const kap=pzTI.kapat||0;
   const bekl=v.filter(x=>x.durum==="bekliyor"||x.durum==="isleniyor").length,bit=v.filter(x=>x.durum==="bitti"&&Date.parse(x.guncelleme)>kap);
   const ht=bit.filter(x=>!x.sonuc||x.sonuc.durum==="hata").length,ok=bit.length-ht;
   if(!bekl&&!bit.length&&!eski){if(d)d.remove();return}
+  /* v263: kullanıcı isteğiyle roket balonu gösterilmiyor (yanlışlıkla Durdur'a basılmasın); gönderim sunucuda sürer */
+  if(d)d.remove();return;
   /* v231: bant artık sağ altta küçük bir balon (telefonda alt menünün, + düğmesi varsa onun üstünde); dokununca ayrıntı açılır */
   if(!document.getElementById("pzBantStil")){const st=document.createElement("style");st.id="pzBantStil";
     st.textContent=`#pzTopluBant{position:fixed;right:16px;bottom:16px;z-index:9998;background:var(--surface,#fff);color:var(--fg,#111);border:1px solid var(--accent,#17624d);box-shadow:0 4px 16px rgba(0,0,0,.2);font-size:.85rem}
