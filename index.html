@@ -6364,10 +6364,14 @@ async function pzUrunGovde(u,p){
     if(p==="amazon")return {ek:["Amazon'da katalogtan ekleme yalnız Seyfi'ye bağlı (ortak stoklu) ürünlerde"],govde:null};
     if(p!=="idefix"&&p!=="hepsiburada")return {ek:[(PZ_ADLAR[p]||p)+"'da katalogtan ekleme henüz yok"],govde:null};
     // Kontrol hanesi tutmayan barkodlar da pazaryeri kataloğunda kayıtlı olabilir (Seyfi'nin ilanı aynı barkodla): rakamsa olduğu gibi gönderilir
-    const eb=pzAmzEan(u.barkod)||(/^\d{8,14}$/.test(bk)?bk:"");if(!eb)return {ek:["geçerli barkod yok; katalogtan eklenemez"],govde:null};
+    let eb=pzAmzEan(u.barkod)||(/^\d{8,14}$/.test(bk)?bk:"");
+    if(!eb&&p!=="hepsiburada")return {ek:["geçerli barkod yok; katalogtan eklenemez"],govde:null};
     if(!(fiyat>0))return {ek:["satış fiyatı"],govde:null};
     // v221: Hepsiburada fastlisting (HB kataloğunda bu barkod yoksa eklenmez; "Eşleşen"e düşerse sunucu onaylar)
-    if(p==="hepsiburada"){let hs="";if(u.ortakFirma&&sb){try{const hm=await pzHbKokHarita(String(u.ortakFirma));hs=hm.get(pzKimlik(eb))||hm.get(pzKimlik(bk))||""}catch(e){}}
+    // v273: Seyfi'nin HB ilanındaki barkod stok kodu gibi (ör. SYF…) olabilir: HB ürün kodu (hbSku) bulunursa o barkod olduğu gibi gönderilir
+    if(p==="hepsiburada"){let hs="";if(u.ortakFirma&&sb){try{const hm=await pzHbKokHarita(String(u.ortakFirma));hs=(eb&&hm.get(pzKimlik(eb)))||hm.get(pzKimlik(bk))||""}catch(e){}}
+      if(!eb&&hs&&bk&&!bk.includes("|"))eb=bk;
+      if(!eb)return {ek:["geçerli barkod yok ve Seyfi'nin Hepsiburada ilanı bulunamadı; katalogtan eklenemez"],govde:null};
       return {ek:[],govde:{hizli:true,items:[{merchantSku:kod||bk,productName:ad,barcode:eb,hbSku:hs||undefined,price:fiyat,stock:Math.max(0,Math.floor(Number(stok)||0))}]}}}
     return {ek:[],govde:{hizli:true,items:[{barcode:eb,title:ad,vendorStockCode:kod||bk,price:fiyat,comparePrice:fiyat,inventoryQuantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}
   if(p==="shopify"){
