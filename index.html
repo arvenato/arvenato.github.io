@@ -6369,7 +6369,8 @@ async function pzUrunGovde(u,p){
       return {ek:[],govde:{hizli:true,items:[{merchantSku:kod||bk,productName:ad,barcode:eb,hbSku:hs||undefined,price:fiyat,stock:Math.max(0,Math.floor(Number(stok)||0))}]}}}
     return {ek:[],govde:{hizli:true,items:[{barcode:eb,title:ad,vendorStockCode:kod||bk,price:fiyat,comparePrice:fiyat,inventoryQuantity:Math.max(0,Math.floor(Number(stok)||0))}]}}}
   if(p==="shopify"){
-    const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:String(u.marka||"").trim()||undefined,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
+    // v270: Shopify'da satıcı (vendor) her üründe Arvenato; stok ve Online Store yayını sunucuda ürün açıldıktan sonra yazılır
+    const govde={productSet:{title:ad,descriptionHtml:acikHtml,vendor:PZ_YENI_MARKA,productType:String(u.kategori||"").trim()||undefined,status:"ACTIVE",
       files:gor.map(url=>({originalSource:url,contentType:"IMAGE"})),productOptions:[{name:"Title",values:[{name:"Default Title"}]}],
       variants:[{optionValues:[{optionName:"Title",name:"Default Title"}],price:fiyat,compareAtPrice:fiyat,barcode:bk,sku:kod,inventoryItem:{tracked:true}}]},stok};
     return {ek,govde}}
@@ -7753,10 +7754,10 @@ async function pazaryeriAyarModal(){
         <div class="filters"><button class="primary small" data-m="kaydet" type="button">${t?"Bilgileri değiştir":"Kaydet ve bağla"}</button>${t?`<button class="small" data-m="dene" type="button">Bağlantıyı dene</button><button class="small ghost danger" data-m="sil" type="button">Bağlantıyı kaldır</button>`:""}</div>
         ${t?"":`<details style="font-size:.85rem"><summary style="cursor:pointer">Bilgiler daha önce Supabase'e (Secrets) girildiyse</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px"><div class="muted">Supabase › Edge Functions › Secrets'taki <b>TRENDYOL_*</b> bilgileri tek bir mağazaya aittir. Yalnızca o mağazanın firması açıkken bağlayın.</div><button class="small" data-m="secret" type="button">Secrets'taki bilgileri “${esc(state.firma)}” firmasına bağla</button></div></details>`}
       </div>
-      ${PZ_FORMLAR.map(F=>(n=>`<details class="panel" style="padding:12px;gap:8px" ${n?"":""}><summary style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(PZ_ADLAR[F.k])} (yalnızca sipariş okuma)</b> ${n?`<span class="chip satis">Bağlı</span> <span style="font-size:.85rem">${esc(n.ozet)}</span>`:`<span class="chip alis">Bağlı değil</span>`}</summary>
+      ${PZ_FORMLAR.map(F=>(n=>`<details class="panel" style="padding:12px;gap:8px" ${n?"":""}><summary style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(PZ_ADLAR[F.k])}${F.k==="shopify"?"":" (yalnızca sipariş okuma)"}</b> ${n?`<span class="chip satis">Bağlı</span> <span style="font-size:.85rem">${esc(n.ozet)}</span>`:`<span class="chip alis">Bağlı değil</span>`}</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
         ${n?`<div class="muted" style="font-size:.8rem">Son güncelleme ${new Date(n.guncelleme).toLocaleString("tr-TR")}</div>`:""}
-        <div class="muted" style="font-size:.82rem">${F.yardim} Bu bilgilerle ${esc(PZ_ADLAR[F.k])}'e hiçbir şey gönderilmez; yalnızca siparişler okunur. Kaydedilen bilgiler bir daha ekranda gösterilmez.</div>
+        <div class="muted" style="font-size:.82rem">${F.yardim}${F.k==="shopify"?"":` Bu bilgilerle ${esc(PZ_ADLAR[F.k])}'e hiçbir şey gönderilmez; yalnızca siparişler okunur.`} Kaydedilen bilgiler bir daha ekranda gösterilmez.</div>
         <div class="grid2">${F.alanlar.map(A=>`<div class="field"><label for="pa_${F.k}_${A.a}">${esc(A.l)}</label>${A.sec?`<select id="pa_${F.k}_${A.a}">${A.sec.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join("")}</select>`:`<input id="pa_${F.k}_${A.a}" ${A.gizli?`type="password" autocomplete="new-password"`:`autocomplete="off"`} spellcheck="false">`}</div>`).join("")}</div>
         <div class="filters"><button class="primary small" data-m="pzk" data-pz="${F.k}" type="button">${n?"Bilgileri değiştir":"Kaydet ve bağla"}</button>${n?`<button class="small" data-m="pzd" data-pz="${F.k}" type="button">Bağlantıyı dene</button><button class="small ghost danger" data-m="pzs" data-pz="${F.k}" type="button">Bağlantıyı kaldır</button>`:""}</div>
         </div></details>`)((pzAyar||[]).find(x=>x.pazaryeri===F.k))).join("")}
