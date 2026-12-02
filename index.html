@@ -2712,7 +2712,9 @@ function vStok(){
   const markalar=[...new Set(state.urunler.map(u=>u.marka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
   const all=state.urunler.map(u=>({...u,miktar:stokMiktar(u),durum:stokDurum(u),gercek:gercekStok(u)}));
   const kf=ui.sKol||{};const kolUy=u=>URUN_KOL.every(c=>{const v=(kf[c.k]||"").trim();if(!v)return true;return c.sayi?sayiFiltre(v,c.deger(u)):_norm(c.deger(u)).includes(_norm(v))});
-  const list=all.filter(u=>(!q||[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ").toLocaleLowerCase("tr").includes(q))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||u.miktar<=0||pzTyTukendi(u))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
+  // v272: aramada - . / boşluk gibi semboller ve Türkçe harf farkı yok sayılır ("v-board" = "vboard" = "v board")
+  const qSiki=_norm(q).replace(/ /g,""),araUy=u=>{const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
+  const list=all.filter(u=>(!q||araUy(u))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||u.miktar<=0||pzTyTukendi(u))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
   const kolVar=URUN_KOL.some(c=>(kf[c.k]||"").trim());
   for(const id of [...urunSecim])if(!state.urunler.some(u=>u.id===id))urunSecim.delete(id);
   stokListeSon=list.map(u=>u.id);
