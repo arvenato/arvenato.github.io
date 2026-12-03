@@ -746,7 +746,8 @@ function render(){
   // v219: kayıtlı veriyle açılmışsa (yukluyor) pazaryeri okuması bitince bir kez yeniden kurulur
   {const tp=document.getElementById("tpSayfa");if(view==="toplama"&&tp&&tp.dataset.ok==="1"&&!(tp.dataset.yukluyor==="1"&&!_anaPz.yuk))return}
   let html=notices();
-  if(view==="ozet")html+=vOzet();
+  if(view!=="ozet")ui.tukenenTumu=false;
+  if(view==="ozet")html+=ui.tukenenTumu?vTukenenTumu():vOzet();
   else if(view==="hareketler")html+=vHareketler();
   else if(view==="cariler")html+=vCariler();
   else if(view==="giderler")html+=vGiderler();
@@ -1005,16 +1006,7 @@ function anaUrunPanelleri(){
     if(tr>=bas){adet.set(h.urunId,(adet.get(h.urunId)||0)+m);ciro.set(h.urunId,(ciro.get(h.urunId)||0)+m*(Number(h.birimFiyat)||0))}}
   const uBul=new Map(state.urunler.map(u=>[u.id,u]));
   const enCok=[...adet.entries()].map(([id,n])=>({u:uBul.get(id),n,c:r2(ciro.get(id)||0)})).filter(x=>x.u).sort((a,b)=>b.n-a.n||b.c-a.c).slice(0,15);
-  // Son 3 günde tükenen: 3 gün önceki stoğu 0'dan büyükken şu an 0 ya da eksi olan ürünler; tükendiği gün hareketlerden bulunur
-  const d3=gunEkle(t,-2),hrk=new Map();
-  for(const h of state.stokHareketleri){if(!h.urunId)continue;(hrk.get(h.urunId)||hrk.set(h.urunId,[]).get(h.urunId)).push(h)}
-  const tukenen=[];
-  for(const u of state.urunler){if(stokMiktar(u)>0)continue;const l=hrk.get(u.id)||[];
-    let s=Number(u.acilis)||0;const yeni=[];for(const h of l){if(String(h.tarih||"")<d3)s+=Number(h.miktar)||0;else yeni.push(h)}
-    if(!(s>0)||!yeni.length)continue;
-    yeni.sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))||(a.olusturma||0)-(b.olusturma||0));let tg="";for(const h of yeni){s+=Number(h.miktar)||0;if(s<=0&&!tg)tg=h.tarih;if(s>0)tg=""}
-    tukenen.push({u,n:a30.get(u.id)||0,son:son.get(u.id),tg})}
-  tukenen.sort((a,b)=>String(b.tg||"").localeCompare(String(a.tg||""))||b.n-a.n);
+  const tukenen=tukenenHesapla(a30);
   const ad=u=>`<b style="font-size:.88rem">${esc(u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(u.barkod||u.kod||"")}</div>`;
   // Fiyat / stok hücresi: çift tıklayınca Ürünler ekranındaki hızlı düzenleme açılır (kalıcı kaydeder, ilanı olan pazaryerlerine de gönderir)
   const ro=state.readonly,duz=(u,alan,metin,cls)=>`<td class="num ${cls}" ${ro?"":`data-dbl="${alan}" data-id="${u.id}" title="Çift tıklayın: ${alan==="stok"?"stoğu":"satış fiyatını"} değiştir (pazaryerlerine de gönderilir)" style="cursor:cell;text-decoration:underline dotted;text-underline-offset:3px"`}>${metin}</td>`;
@@ -1029,12 +1021,41 @@ function anaUrunPanelleri(){
       <div class="muted" style="font-size:.75rem">Mağaza, pazaryeri, fatura ve personel satışlarının stok çıkışlarından hesaplanır; ciro KDV dahildir.${ro?"":" Fiyata ya da stoğa çift tıklayarak değiştirebilirsiniz."}</div>
     </section>
     <section class="panel">
-      <div class="section-head"><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${tukenen.length?tukenen.length.toLocaleString("tr-TR")+" ürün · ":""}3 gün önce stokta vardı, şimdi yok</span></div>
+      <div class="section-head"><h2>⚠️ Son 3 günde tükenen ürünler</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted" style="font-size:.85rem">${tukenen.length?tukenen.length.toLocaleString("tr-TR")+" ürün · ":""}3 gün önce stokta vardı, şimdi yok</span>${tukenen.length?`<button class="small" data-act="tukenenTumu" type="button">Tümünü gör →</button>`:""}</div></div>
       ${tukenen.length?`<div class="tscroll" style="max-height:520px"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Fiyat</th><th class="num">Stok</th></tr></thead><tbody>
         ${tukenen.slice(0,100).map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div>${ad(x.u)}</div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}</tr>`}).join("")}
       </tbody></table></div>${tukenen.length>100?`<div class="muted" style="font-size:.78rem">İlk 100 ürün gösteriliyor (toplam ${tukenen.length}).</div>`:""}`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
     </section>
   </div>`}
+// Son 3 günde tükenen: 3 gün önceki stoğu 0'dan büyükken şu an 0 ya da eksi olan ürünler; tükendiği gün hareketlerden bulunur.
+// a30 verilmezse son 30 günün satış adetleri burada hesaplanır.
+function tukenenHesapla(a30){
+  const t=today();
+  if(!a30){a30=new Map();const d30=gunEkle(t,-29);for(const h of state.stokHareketleri){if(h.tip!=="Çıkış"||!h.urunId)continue;const m=-(Number(h.miktar)||0);if(!(m>0)||String(h.tarih||"")<d30)continue;a30.set(h.urunId,(a30.get(h.urunId)||0)+m)}}
+  const d3=gunEkle(t,-2),hrk=new Map();
+  for(const h of state.stokHareketleri){if(!h.urunId)continue;(hrk.get(h.urunId)||hrk.set(h.urunId,[]).get(h.urunId)).push(h)}
+  const tukenen=[];
+  for(const u of state.urunler){if(stokMiktar(u)>0)continue;const l=hrk.get(u.id)||[];
+    let s=Number(u.acilis)||0;const yeni=[];for(const h of l){if(String(h.tarih||"")<d3)s+=Number(h.miktar)||0;else yeni.push(h)}
+    if(!(s>0)||!yeni.length)continue;
+    yeni.sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))||(a.olusturma||0)-(b.olusturma||0));let tg="";for(const h of yeni){s+=Number(h.miktar)||0;if(s<=0&&!tg)tg=h.tarih;if(s>0)tg=""}
+    tukenen.push({u,n:a30.get(u.id)||0,tg})}
+  return tukenen.sort((a,b)=>String(b.tg||"").localeCompare(String(a.tg||""))||b.n-a.n)}
+// "Tümünü gör" sayfası (2026-12-03): tüm tükenen ürünler, her satırda "Sipariş verilecekler listesine ekle" düğmesi
+function vTukenenTumu(){
+  const l=tukenenHesapla(),ro=state.readonly,eksik=l.filter(x=>!x.u.siparisVerilecek).length;
+  const resim=u=>typeof pzUrunResim==="function"?pzUrunResim(u,40):"";
+  const sipBtn=u=>ro?"":u.siparisVerilecek
+    ?`<button class="small" data-act="sipVerilecek" data-id="${u.id}" type="button" title="Listeden çıkarmak için tıklayın">✓ Listede</button>`
+    :`<button class="small primary" data-act="sipVerilecek" data-id="${u.id}" type="button">🛒 Sipariş listesine ekle</button>`;
+  return `<section class="panel">
+    <div class="section-head"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="small" data-act="tukenenGeri" type="button">← Özet</button><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${l.length.toLocaleString("tr-TR")} ürün · listede ${(l.length-eksik).toLocaleString("tr-TR")}</span></div>
+      ${!ro&&eksik?`<button class="small primary" data-act="tukenenHepsiSip" type="button">🛒 Listede olmayan ${eksik} ürünün hepsini ekle</button>`:""}</div>
+    ${l.length?`<div class="tscroll"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Fiyat</th><th class="num">Stok</th>${ro?"":"<th>Sipariş</th>"}</tr></thead><tbody>
+      ${l.map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div><b style="font-size:.88rem">${esc(x.u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(x.u.barkod||x.u.kod||"")}</div></div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num">${money(x.u.satisFiyat)}</td><td class="num ${s<=0?"neg":""}">${fmtMiktar(s)}</td>${ro?"":`<td style="white-space:nowrap">${sipBtn(x.u)}</td>`}</tr>`}).join("")}
+    </tbody></table></div>`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
+    <div class="muted" style="font-size:.75rem">Listeye eklenen ürünler Tedarikçiler ekranındaki "Sipariş verilecekler" listesinde ve Ürünler → Sipariş verilecekler sekmesinde görünür.</div>
+  </section>`}
 function kpi(l,v,s,neg,pos){return `<div class="kpi"><span class="lbl">${l}</span><span class="val ${neg?"neg":pos?"pos":""}">${v}</span><span class="sub">${s||""}</span></div>`}
 function emptyH(){return `<div class="empty">Henüz kayıt yok. ${state.readonly?"":"Sağ üstteki <b>+ Yeni kayıt</b> ile ilk satışınızı veya giderinizi girin."}</div>`}
 function sortH(a,b){return (b.tarih||"").localeCompare(a.tarih||"")||(b.olusturma||0)-(a.olusturma||0)}
@@ -8972,6 +8993,11 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="esKat"){e.preventDefault();if(firmaRol!=="sahip"&&state.readonly){toast("Yetkiniz yok");return}pzKatEslesModal(b.dataset.k,b.dataset.p)}
   else if(a==="esMarka"){e.preventDefault();pzMarkaEslesModal(b.dataset.k,b.dataset.p)}
   else if(a==="encokDonem"){ui.encokDonem=id;render()}
+  else if(a==="tukenenTumu"){ui.tukenenTumu=true;render();window.scrollTo(0,0)}
+  else if(a==="tukenenGeri"){ui.tukenenTumu=false;render();window.scrollTo(0,0)}
+  else if(a==="tukenenHepsiSip"){const l=tukenenHesapla().filter(x=>!x.u.siparisVerilecek).map(x=>x.u);if(!l.length)return;b.disabled=true;
+    (async()=>{let n=0;for(const u of l){const {id:_,...rest}=u;try{await api.setDoc("urunler",u.id,{...rest,siparisVerilecek:true,siparisVerilecekZaman:Date.now()});n++}catch(err){toast("Kaydedilemedi: "+errMsg(err));break}}
+      toast("🛒 "+n+" ürün sipariş verilecekler listesine eklendi")})()}
   else if(a==="tdSipListe"){e.preventDefault();tdSipModal(id)}
   else if(a==="tdSipSecsiz"){e.preventDefault();ui.uSekme="siparis";location.hash="#stok";render()}
   // Telefon: ürün satırına dokununca işlem sayfası (seçim modundaysa seçer / bırakır)
