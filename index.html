@@ -1045,6 +1045,9 @@ function tukenenHesapla(a30){
 function vTukenenTumu(){
   const l=tukenenHesapla(),ro=state.readonly,eksik=l.filter(x=>!x.u.siparisVerilecek).length;
   const resim=u=>typeof pzUrunResim==="function"?pzUrunResim(u,40):"";
+  // Fiyat / stok: çift tıklayınca hızlı düzenleme (Özet'teki kutuyla aynı; ilanı olan pazaryerlerine de gönderilir)
+  try{pzIlanHazirla()}catch(e){}
+  const duz=(u,alan,metin,cls)=>`<td class="num ${cls}" ${ro?"":`data-dbl="${alan}" data-id="${u.id}" title="Çift tıklayın: ${alan==="stok"?"stoğu":"satış fiyatını"} değiştir (pazaryerlerine de gönderilir)" style="cursor:cell;text-decoration:underline dotted;text-underline-offset:3px"`}>${metin}</td>`;
   const sipBtn=u=>ro?"":u.siparisVerilecek
     ?`<button class="small" data-act="sipVerilecek" data-id="${u.id}" type="button" title="Listeden çıkarmak için tıklayın">✓ Listede</button>`
     :`<button class="small primary" data-act="sipVerilecek" data-id="${u.id}" type="button">🛒 Sipariş listesine ekle</button>`;
@@ -1052,9 +1055,9 @@ function vTukenenTumu(){
     <div class="section-head"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="small" data-act="tukenenGeri" type="button">← Özet</button><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${l.length.toLocaleString("tr-TR")} ürün · listede ${(l.length-eksik).toLocaleString("tr-TR")}</span></div>
       ${!ro&&eksik?`<button class="small primary" data-act="tukenenHepsiSip" type="button">🛒 Listede olmayan ${eksik} ürünün hepsini ekle</button>`:""}</div>
     ${l.length?`<div class="tscroll"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Fiyat</th><th class="num">Stok</th>${ro?"":"<th>Sipariş</th>"}</tr></thead><tbody>
-      ${l.map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div><b style="font-size:.88rem">${esc(x.u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(x.u.barkod||x.u.kod||"")}</div></div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td><td class="num">${money(x.u.satisFiyat)}</td><td class="num ${s<=0?"neg":""}">${fmtMiktar(s)}</td>${ro?"":`<td style="white-space:nowrap">${sipBtn(x.u)}</td>`}</tr>`}).join("")}
+      ${l.map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div><b style="font-size:.88rem">${esc(x.u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(x.u.barkod||x.u.kod||"")}</div></div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}${ro?"":`<td style="white-space:nowrap">${sipBtn(x.u)}</td>`}</tr>`}).join("")}
     </tbody></table></div>`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
-    <div class="muted" style="font-size:.75rem">Listeye eklenen ürünler Tedarikçiler ekranındaki "Sipariş verilecekler" listesinde ve Ürünler → Sipariş verilecekler sekmesinde görünür.</div>
+    <div class="muted" style="font-size:.75rem">${ro?"":"Fiyata ya da stoğa çift tıklayarak değiştirebilirsiniz. "}Listeye eklenen ürünler Tedarikçiler ekranındaki "Sipariş verilecekler" listesinde ve Ürünler → Sipariş verilecekler sekmesinde görünür.</div>
   </section>`}
 function kpi(l,v,s,neg,pos){return `<div class="kpi"><span class="lbl">${l}</span><span class="val ${neg?"neg":pos?"pos":""}">${v}</span><span class="sub">${s||""}</span></div>`}
 function emptyH(){return `<div class="empty">Henüz kayıt yok. ${state.readonly?"":"Sağ üstteki <b>+ Yeni kayıt</b> ile ilk satışınızı veya giderinizi girin."}</div>`}
