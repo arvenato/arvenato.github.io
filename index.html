@@ -6647,6 +6647,8 @@ function urunListeSecModal(){
    Fiyat ve stok: mevcut gönderim sırasıyla (pzFsSiraya; stok kapalı ürün kuralları sunucuda da uygulanır).
    Hepsiburada / Amazon / Pazarama / İdefix'te 75 TL altı ürünlerin fiyatı GÖNDERİLMEZ (orada çarpanlı fiyat kullanılıyor; program çarpanı bilmiyor). */
 const PZ_GUN_CARPANLI=["hepsiburada","amazon","pazarama","idefix"];
+// v278: bu pazaryerlerinin sistemi açılmış ilanın içeriğini (ad, açıklama, görsel) değiştirmeye izin vermiyor; N11'de yalnız açıklama, KDV ve ürün güvenliği bilgileri değişir
+const PZ_ICERIK_YOK=["hepsiburada","idefix","pazarama"],PZ_ICERIK_NOT={n11:"N11'de yalnız açıklama ve KDV değişir (ad, görsel, marka N11'de)",amazon:"Amazon'da ad, açıklama, madde işaretleri ve görseller",shopify:"Shopify'da ad, açıklama, ürün türü ve görseller (fiyat değişmez)"};
 async function pzTopluGuncelleModal(op){op=op||{};
   if(firmaRol!=="sahip"||state.readonly){toast("Pazaryerindeki ilanları güncellemek için firma sahibi olmalısınız");return}
   const urunler=(op.ids||[...urunSecim]).map(id=>state.urunler.find(u=>u.id===id)).filter(Boolean);
@@ -6688,12 +6690,13 @@ async function pzTopluGuncelleModal(op){op=op||{};
         if(h.durum==="yok")return `<td class="muted" style="font-size:.78rem">ilan yok</td>`;
         if(sonuc[k])return `<td><div style="font-size:.78rem">${sonuc[k]}</div></td>`;
         const not=[ne.has("icerik")?(h.govde?"içerik":""):"",ne.has("fiyat")?(h.fiyatAtla?"":"fiyat"):"",ne.has("stok")?"stok":""].filter(Boolean).join(" + ");
-        return `<td><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-gac="${esc(k)}" ${gonderildi?"disabled":"checked"}> ${esc(not||"—")}</label>${h.fiyatAtla?`<div class="muted" style="font-size:.7rem">fiyat gönderilmez (75 TL altı, çarpanlı)</div>`:""}${h.ek.length?`<div class="neg" style="font-size:.72rem;max-width:180px">içerik: ${esc(h.ek.join(", "))}</div>`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
+        return `<td><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-gac="${esc(k)}" ${gonderildi?"disabled":"checked"}> ${esc(not||"—")}</label>${h.fiyatAtla?`<div class="muted" style="font-size:.7rem">fiyat gönderilmez (75 TL altı, çarpanlı)</div>`:""}${ne.has("icerik")&&h.govde&&PZ_ICERIK_NOT[p]?`<div class="muted" style="font-size:.7rem;max-width:180px">${esc(PZ_ICERIK_NOT[p])}</div>`:""}${h.ek.length?`<div class="neg" style="font-size:.72rem;max-width:180px">içerik: ${esc(h.ek.join(", "))}</div>`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
     const ciz=()=>{const t=ic.querySelector("#guTablo");if(t)t.innerHTML=tablo();const o=ic.querySelector("#guOzet");if(o)o.textContent=ozet()};
     for(const u of urunler)for(const p of pzl){const h={u,p,durum:"yok",govde:null,ek:[],fiyatAtla:false};
       if(pzIlanDurum(u,p)){h.durum="hazir";
         h.fiyatAtla=PZ_GUN_CARPANLI.includes(p)&&(Number(u.satisFiyat)||0)<75;
-        if(ne.has("icerik")){try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u)},p);h.ek=(r.ek||[]).filter(x=>!/^(satış fiyatı|stok)/.test(x));h.govde=h.ek.length?null:r.govde}catch(err){h.ek=[err.message||String(err)]}}
+        if(ne.has("icerik")&&PZ_ICERIK_YOK.includes(p))h.ek=["bu pazaryeri ilan içeriğini dışarıdan değiştirmeye izin vermiyor (yalnız fiyat / stok)"];
+        else if(ne.has("icerik")){try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u)},p);h.ek=(r.ek||[]).filter(x=>!/^(satış fiyatı|stok)/.test(x));h.govde=h.ek.length?null:r.govde}catch(err){h.ek=[err.message||String(err)]}}
         if(ne.has("icerik")&&!h.govde&&!(ne.has("fiyat")&&!h.fiyatAtla)&&!ne.has("stok"))h.durum="eksik"}
       hucre.push(h);if(hucre.length%10===0&&root.isConnected)ic.innerHTML=`<div class="muted">Hazırlanıyor… ${hucre.length}/${urunler.length*pzl.length}</div>`}
     if(!root.isConnected)return;
