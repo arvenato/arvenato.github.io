@@ -744,7 +744,9 @@ function render(){
   if(view==="satis"&&document.getElementById("posKok")){posYenile();return}
   // Toplama listesi sayfası bir kez kurulur (işaretler / kaydırma bozulmasın); yenileme sayfadaki düğmeyle
   // v219: kayıtlı veriyle açılmışsa (yukluyor) pazaryeri okuması bitince bir kez yeniden kurulur
-  {const tp=document.getElementById("tpSayfa");if(view==="toplama"&&tp&&tp.dataset.ok==="1"&&!(tp.dataset.yukluyor==="1"&&!_anaPz.yuk))return}
+  // v279: arka plan okuması bitince yapılan tek seferlik yeniden kurulumda kaydırma yeri korunur (telefonda liste başa atlamasın)
+  let tpYer=null;{const tp=document.getElementById("tpSayfa");if(view==="toplama"&&tp&&tp.dataset.ok==="1"&&!(tp.dataset.yukluyor==="1"&&!_anaPz.yuk))return;
+    if(view==="toplama"&&tp&&tp.dataset.ok==="1"){const ic=tp.querySelector(".tscroll"),se=document.scrollingElement;tpYer={win:window.scrollY,se:se?se.scrollTop:0,ic:ic?ic.scrollTop:0}}}
   let html=notices();
   if(view!=="ozet")ui.tukenenTumu=false;
   if(view==="ozet")html+=ui.tukenenTumu?vTukenenTumu():vOzet();
@@ -772,6 +774,7 @@ function render(){
   try{bildGuncelle()}catch(e){}
   if(view==="kar")karBagla();
   if(view==="toplama")pzToplamaSayfa();
+  if(tpYer){const geri=()=>{const ic=document.querySelector("#tpSayfa .tscroll"),se=document.scrollingElement;if(ic&&tpYer.ic)ic.scrollTop=tpYer.ic;if(se&&tpYer.se)se.scrollTop=tpYer.se;if(tpYer.win&&window.scrollY!==tpYer.win)window.scrollTo(0,tpYer.win)};geri();requestAnimationFrame(geri);setTimeout(geri,120)}
   const f=m.querySelectorAll("[data-filter]");
   f.forEach(el=>{if(el._fb)return;el._fb=1;el.addEventListener("input",()=>{ui[el.dataset.filter]=el.value;
     // Yazı kutularında her harfte değil, yazma durunca (kısa bekleme) yeniden çizilir; kutu yerinde kalır (telefon klavyesi bozulmaz)
@@ -9701,7 +9704,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();kurulumOlay
 // kontrol edilir; yeni sürüm hazır olunca açık pencere / yazılan alan yoksa sayfa yenilenir, varsa altta "Yenile" bandı çıkar.
 if("serviceWorker" in navigator&&location.protocol==="https:"){
   const vardi=!!navigator.serviceWorker.controller;let bekleyen=false,yenilendi=false;
-  const mesgul=()=>{const m=document.getElementById("modalRoot"),a=document.activeElement;return !!((m&&m.children.length)||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))};
+  const mesgul=()=>{const m=document.getElementById("modalRoot"),a=document.activeElement;return !!((m&&m.children.length)||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||(typeof view!=="undefined"&&view==="toplama"))};/* v279: toplama sırasında sayfa kendiliğinden yenilenmez (liste başa atlamasın); altta "Yenile" bandı çıkar */
   const bant=()=>{if(document.getElementById("surumBandi"))return;const d=document.createElement("div");d.id="surumBandi";
     d.style.cssText="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#1f5f4a;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;font-size:.9rem;max-width:calc(100vw - 32px)";
     d.innerHTML='<span>Programın yeni sürümü hazır.</span><button type="button" style="background:#fff;color:#1f5f4a;border:0;border-radius:8px;padding:6px 12px;font-weight:600">Yenile</button>';
