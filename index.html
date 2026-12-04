@@ -9700,6 +9700,18 @@ async function uygulamaBaslat(){
   await guvenlikKapisi();
 }
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();kurulumOlayi=e});
+/* v280: telefonda tarayıcının "Masaüstü sitesi" ayarı açıksa sayfa ~980px genişliğinde sanılır ve telefon düzeni (alt çubuk, kartlar) çıkmaz.
+   Dokunmatik + küçük ekran + geniş sayfa ise üstte nasıl kapatılacağını anlatan bant gösterilir (gizlenebilir; 1 gün sonra yine sorar). */
+(function masaustuModuUyar(){try{
+  const kucuk=Math.min(screen.width||0,screen.height||0),dokun=(navigator.maxTouchPoints||0)>0&&window.matchMedia("(pointer:coarse)").matches;
+  if(!dokun||!kucuk||kucuk>=600||window.innerWidth<=760)return;
+  if(Date.now()-(Number(localStorage.getItem("masaustuUyariGizli"))||0)<864e5)return;
+  const ios=/iphone|ipad|ipod|macintosh/i.test(navigator.userAgent);
+  const d=document.createElement("div");d.id="masaustuUyari";
+  d.style.cssText="position:fixed;left:0;right:0;top:0;z-index:10000;background:#b26a00;color:#fff;padding:14px 16px;font:600 28px/1.35 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+  d.innerHTML=`<div style="max-width:900px;margin:auto">📱 Telefonunuzda <b>“Masaüstü sitesi”</b> ayarı açık; bu yüzden program bilgisayar görünümünde açılıyor.<br><span style="font-weight:400">${ios?"Safari'de adres çubuğundaki <b>aA</b> düğmesine basın › <b>Mobil web sitesi iste</b>.":"Chrome'da sağ üstteki <b>⋮</b> menüsünü açın › <b>Masaüstü sitesi</b> kutusundaki işareti kaldırın. Uygulama olarak yüklüyse: Chrome › ⋮ › Ayarlar › Site ayarları › Masaüstü sitesi › kapatın, sonra uygulamayı kapatıp açın."}</span><div style="margin-top:10px;display:flex;gap:10px"><button type="button" data-k="yenile" style="font:inherit;padding:8px 18px;border:0;border-radius:10px;background:#fff;color:#b26a00">Yeniden aç</button><button type="button" data-k="gizle" style="font:inherit;font-weight:400;padding:8px 18px;border:2px solid #fff;border-radius:10px;background:transparent;color:#fff">Daha sonra</button></div></div>`;
+  d.addEventListener("click",e=>{const k=e.target.closest("button");if(!k)return;if(k.dataset.k==="yenile")location.reload();else{localStorage.setItem("masaustuUyariGizli",String(Date.now()));d.remove()}});
+  document.body.appendChild(d)}catch(e){}})();
 // Yeni program sürümü: telefonda (yüklü uygulama) ve bilgisayarda kendiliğinden gelir. Uygulama öne geldiğinde ve 5 dakikada bir
 // kontrol edilir; yeni sürüm hazır olunca açık pencere / yazılan alan yoksa sayfa yenilenir, varsa altta "Yenile" bandı çıkar.
 if("serviceWorker" in navigator&&location.protocol==="https:"){
