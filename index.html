@@ -2702,7 +2702,7 @@ function sayiFiltre(ifade,deger){const s=String(ifade).toLocaleLowerCase("tr").t
 // Trendyol'da ilanı olup stoğu 0 olan ürün (son ilan okumasına göre)
 function pzTyTukendi(u){const d=pzIlanDurum(u,"trendyol");return !!d&&!(Math.floor(Number(d[1])||0)>0)}
 function urunSekmeHtml(){const s=ui.uSekme||"urunler";
-  const tuk=state.urunler.filter(u=>(stokMiktar(u)<=0||pzTyTukendi(u))&&!u.siparisVerilecek).length,sip=state.urunler.filter(u=>u.siparisVerilecek).length,ars=state.urunler.filter(u=>u.arsiv).length;
+  const tuk=state.urunler.filter(u=>(stokMiktar(u)<=0||pzTyTukendi(u))&&!u.siparisVerilecek&&!u.arsiv).length,sip=state.urunler.filter(u=>u.siparisVerilecek).length,ars=state.urunler.filter(u=>u.arsiv).length;
   return `${s==="tukenen"?`<div class="notice" style="font-size:.85rem">⛔ <b>Tükenen ürünler:</b> programdaki stoğu 0 ya da eksi olan ürünler ile <b>Trendyol'da stoğu 0 olan</b> ürünler kendiliğinden burada listelenir; stok girince listeden düşer. Normal ürün listesinde de görünmeye devam ederler.</div>`:s==="arsiv"?`<div class="notice" style="font-size:.85rem">🗄️ <b>Arşiv:</b> programda kayıtlı olup Trendyol'da ne aktif ne de tükenen ürünler arasında bulunan ürünler (inceleme için). Normal ürün listesinde de görünmeye devam ederler. İnceledikten sonra satırdaki <b>🗄️</b> düğmesiyle arşivden çıkarabilirsiniz.</div>`:s==="siparis"?`<div class="notice" style="font-size:.85rem">🛒 <b>Sipariş verilecekler:</b> ürün satırındaki <b>🛒</b> düğmesiyle eklediğiniz ürünler. Normal listede de kalırlar. Siparişi verince <b>✓ Verildi</b> ile listeden çıkarın.</div>`:""}<div class="filters" role="tablist" aria-label="Ürünler bölümü">${[["urunler","📦 Ürünler"],["tukenen","⛔ Tükenenler ("+tuk.toLocaleString("tr-TR")+")"],["siparis","🛒 Sipariş verilecekler ("+sip.toLocaleString("tr-TR")+")"],["arsiv","🗄️ Arşiv ("+ars.toLocaleString("tr-TR")+")"],["kategori","📂 Kategoriler"],["marka","🏷️ Markalar"],["gonderim","🚀 Pazaryeri gönderimleri"]].map(([k,ad])=>`<button class="small ${s===k?"primary":""}" data-act="uSekme" data-id="${k}" type="button" role="tab" aria-selected="${s===k}">${ad}</button>`).join("")}</div>`}
 function urunGrupHtml(tur){
   const alan=tur==="marka"?"marka":"kategori",AD=tur==="marka"?"Marka":"Kategori";
@@ -2742,13 +2742,13 @@ function vStok(){
   if(ui.uSekme==="gonderim")return `<section class="section-head"><h2>Ürünler</h2></section>${urunSekmeHtml()}${pzGonderimHtml()}`;
   const q=ui.sAra.trim().toLocaleLowerCase("tr");pzIlanHazirla();
   const ilanPz=PZ_ILAN.filter(p=>pzIlan.veri[p]);if(ui.sPz&&!ilanPz.includes(ui.sPz.split(":")[0]))ui.sPz="";
-  const sekmeUrun=state.urunler.filter(u=>(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!u.siparisVerilecek))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv));/* v290: sekmedeki ürünlerin kategori / markaları */const kats=[...new Set(sekmeUrun.map(u=>u.kategori).concat(ui.sKat||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
+  const sekmeUrun=state.urunler.filter(u=>(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!u.siparisVerilecek&&!u.arsiv))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv));/* v290: sekmedeki ürünlerin kategori / markaları */const kats=[...new Set(sekmeUrun.map(u=>u.kategori).concat(ui.sKat||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
   const markalar=[...new Set(sekmeUrun.map(u=>u.marka).concat(ui.sMarka||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
   const all=state.urunler.map(u=>({...u,miktar:stokMiktar(u),durum:stokDurum(u),gercek:gercekStok(u)}));
   const kf=ui.sKol||{};const kolUy=u=>URUN_KOL.every(c=>{const v=(kf[c.k]||"").trim();if(!v)return true;return c.sayi?sayiFiltre(v,c.deger(u)):_norm(c.deger(u)).includes(_norm(v))});
   // v272: aramada - . / boşluk gibi semboller ve Türkçe harf farkı yok sayılır ("v-board" = "vboard" = "v board")
   const qSiki=_norm(q).replace(/ /g,""),araUy=u=>{const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
-  const list=all.filter(u=>(!q||araUy(u))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!u.siparisVerilecek))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
+  const list=all.filter(u=>(!q||araUy(u))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!u.siparisVerilecek&&!u.arsiv))&&(ui.uSekme!=="siparis"||u.siparisVerilecek)&&(ui.uSekme!=="arsiv"||u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
   const kolVar=URUN_KOL.some(c=>(kf[c.k]||"").trim());
   for(const id of [...urunSecim])if(!state.urunler.some(u=>u.id===id))urunSecim.delete(id);
   stokListeSon=list.map(u=>u.id);
@@ -3133,7 +3133,7 @@ async function urunlerExcel(liste,dosyaAdi){
   catch(e){toast("Excel oluşturulamadı"+(e&&e.message==="load"?": internet gerekli":""))}}
 async function urunTopluArsiv(al){
   const sec=state.urunler.filter(u=>urunSecim.has(u.id)&&!!u.arsiv!==al);
-  if(!sec.length){toast(al?"Seçili ürünler zaten arşivde":"Seçili ürünlerden arşivde olan yok");return}
+  if(!sec.length){toast(al?"Seçili ürünler zaten arşivde (🗄️ Arşiv sekmesinde)":"Seçili ürünlerden arşivde olan yok");return}
   if(!confirm(sec.length.toLocaleString("tr-TR")+" ürün "+(al?"arşive alınsın mı?":"arşivden çıkarılsın mı?")))return;
   let n=0,h=0;toast("İşleniyor… 0 / "+sec.length);
   for(let i=0;i<sec.length;i+=20){await Promise.all(sec.slice(i,i+20).map(u=>{const {id:_,...rest}=u;
