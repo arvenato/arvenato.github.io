@@ -2714,7 +2714,8 @@ function urunSekmeHtml(){const s=ui.uSekme||"urunler";
 /* v296: Sipariş verilecekler listesindeki ürüne stok girilince (stok, işaretlendiği andaki stoktan — yoksa 0'dan — fazlaysa)
    işaret kendiliğinden kalkar; ürün normal Ürünler listesine döner. */
 const _sipKaldiriliyor=new Set(),_sipKalkan=[];let _sipKalkanZ=0;
-function sipStokKontrol(){if(state.readonly||!sb)return;
+function sipStokKontrol(){try{sipStokKontrol0()}catch(e){}}
+function sipStokKontrol0(){if(state.readonly||!sb||!api||state.mode!=="db"||state.guncelleniyor||state.error)return;
   for(const u of state.urunler){if(!u.siparisVerilecek||_sipKaldiriliyor.has(u.id))continue;
     const taban=Math.max(0,Number(u.siparisStok)||0);if(!(stokMiktar(u)>taban))continue;
     _sipKaldiriliyor.add(u.id);const {id:_,...rest}=u;
