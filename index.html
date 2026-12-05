@@ -2708,8 +2708,19 @@ function sayiFiltre(ifade,deger){const s=String(ifade).toLocaleLowerCase("tr").t
 // Trendyol'da ilanı olup stoğu 0 olan ürün (son ilan okumasına göre)
 function pzTyTukendi(u){const d=pzIlanDurum(u,"trendyol");return !!d&&!(Math.floor(Number(d[1])||0)>0)}
 function urunSekmeHtml(){const s=ui.uSekme||"urunler";
+  sipStokKontrol();
   const tuk=state.urunler.filter(u=>(stokMiktar(u)<=0||pzTyTukendi(u))&&!u.siparisVerilecek&&!u.arsiv).length,sip=state.urunler.filter(u=>u.siparisVerilecek).length,ars=state.urunler.filter(u=>u.arsiv).length;
   return `${s==="tukenen"?`<div class="notice" style="font-size:.85rem">⛔ <b>Tükenen ürünler:</b> programdaki stoğu 0 ya da eksi olan ürünler ile <b>Trendyol'da stoğu 0 olan</b> ürünler kendiliğinden burada listelenir; stok girince listeden düşer. Normal ürün listesinde de görünmeye devam ederler.</div>`:s==="arsiv"?`<div class="notice" style="font-size:.85rem">🗄️ <b>Arşiv:</b> elle arşive aldığınız ürünler ile programda kayıtlı olup Trendyol'da ne aktif ne de tükenen ürünler arasında bulunan ürünler. Arşivdeki ürünler Ürünler ve Tükenenler listelerinde görünmez. Satırdaki <b>🗄️ Arşivden çıkar</b> düğmesiyle (ya da seçip toplu) arşivden çıkarınca listelere geri döner.</div>`:s==="siparis"?`<div class="notice" style="font-size:.85rem">🛒 <b>Sipariş verilecekler:</b> ürün satırındaki <b>🛒</b> düğmesiyle eklediğiniz ürünler. Normal listede de kalırlar. Siparişi verince <b>✓ Verildi</b> ile listeden çıkarın.</div>`:""}<div class="filters" role="tablist" aria-label="Ürünler bölümü">${[["urunler","📦 Ürünler"],["tukenen","⛔ Tükenenler ("+tuk.toLocaleString("tr-TR")+")"],["siparis","🛒 Sipariş verilecekler ("+sip.toLocaleString("tr-TR")+")"],["arsiv","🗄️ Arşiv ("+ars.toLocaleString("tr-TR")+")"],["kategori","📂 Kategoriler"],["marka","🏷️ Markalar"],["gonderim","🚀 Pazaryeri gönderimleri"]].map(([k,ad])=>`<button class="small ${s===k?"primary":""}" data-act="uSekme" data-id="${k}" type="button" role="tab" aria-selected="${s===k}">${ad}</button>`).join("")}</div>`}
+/* v296: Sipariş verilecekler listesindeki ürüne stok girilince (stok, işaretlendiği andaki stoktan — yoksa 0'dan — fazlaysa)
+   işaret kendiliğinden kalkar; ürün normal Ürünler listesine döner. */
+const _sipKaldiriliyor=new Set(),_sipKalkan=[];let _sipKalkanZ=0;
+function sipStokKontrol(){if(state.readonly||!sb)return;
+  for(const u of state.urunler){if(!u.siparisVerilecek||_sipKaldiriliyor.has(u.id))continue;
+    const taban=Math.max(0,Number(u.siparisStok)||0);if(!(stokMiktar(u)>taban))continue;
+    _sipKaldiriliyor.add(u.id);const {id:_,...rest}=u;
+    api.setDoc("urunler",u.id,{...rest,siparisVerilecek:false,siparisVerilecekZaman:null,siparisStok:null,siparisStokGeldi:Date.now()})
+      .then(()=>{_sipKalkan.push(u.ad||"");clearTimeout(_sipKalkanZ);_sipKalkanZ=setTimeout(()=>{const l=_sipKalkan.splice(0);toast("📦 Stok girildi, sipariş verileceklerden çıkarıldı: "+(l.length===1?l[0].slice(0,50):l.length+" ürün"))},1200)})
+      .catch(()=>{}).finally(()=>setTimeout(()=>_sipKaldiriliyor.delete(u.id),5000))}}
 function urunGrupHtml(tur){
   const alan=tur==="marka"?"marka":"kategori",AD=tur==="marka"?"Marka":"Kategori";
   const m=new Map();
@@ -9204,7 +9215,7 @@ document.getElementById("main").addEventListener("click",async e=>{
     api.setDoc("urunler",u.id,{...rest,arsiv:true,arsivNeden:"elle arşive alındı",arsivZaman:Date.now()}).then(()=>toast("🗄️ Arşive alındı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
   else if(a==="uArsiv")urunTopluArsiv(id==="al");
   else if(a==="sipVerilecek"){const u=state.urunler.find(x=>x.id===id);if(!u)return;const {id:_,...rest}=u;const ac=!u.siparisVerilecek;
-    api.setDoc("urunler",u.id,{...rest,siparisVerilecek:ac,siparisVerilecekZaman:ac?Date.now():null}).then(()=>toast(ac?"🛒 Sipariş verilecekler listesine eklendi":"✓ Sipariş verildi, listeden çıkarıldı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
+    api.setDoc("urunler",u.id,{...rest,siparisVerilecek:ac,siparisVerilecekZaman:ac?Date.now():null,siparisStok:ac?Math.max(0,stokMiktar(u)):null}).then(()=>toast(ac?"🛒 Sipariş verilecekler listesine eklendi":"✓ Sipariş verildi, listeden çıkarıldı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
   else if(a==="uSekme"){ui.uSekme=id;render();if(id==="gonderim")pzTIYenile().then(()=>{if(view==="stok"&&ui.uSekme==="gonderim")render()})}
   else if(a==="gdDurum"){ui.gdDurum=id||"";render()}
   else if(a==="gdYenile"){pzTIYenile().then(()=>render())}
@@ -9233,7 +9244,7 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="tukenenTumu"){ui.tukenenTumu=true;render();window.scrollTo(0,0)}
   else if(a==="tukenenGeri"){ui.tukenenTumu=false;render();window.scrollTo(0,0)}
   else if(a==="tukenenHepsiSip"){const l=tukenenHesapla().filter(x=>!x.u.siparisVerilecek).map(x=>x.u);if(!l.length)return;b.disabled=true;
-    (async()=>{let n=0;for(const u of l){const {id:_,...rest}=u;try{await api.setDoc("urunler",u.id,{...rest,siparisVerilecek:true,siparisVerilecekZaman:Date.now()});n++}catch(err){toast("Kaydedilemedi: "+errMsg(err));break}}
+    (async()=>{let n=0;for(const u of l){const {id:_,...rest}=u;try{await api.setDoc("urunler",u.id,{...rest,siparisVerilecek:true,siparisVerilecekZaman:Date.now(),siparisStok:Math.max(0,stokMiktar(u))});n++}catch(err){toast("Kaydedilemedi: "+errMsg(err));break}}
       toast("🛒 "+n+" ürün sipariş verilecekler listesine eklendi")})()}
   else if(a==="tdSipListe"){e.preventDefault();tdSipModal(id)}
   else if(a==="tdSipSecsiz"){e.preventDefault();ui.uSekme="siparis";location.hash="#stok";render()}
