@@ -4927,7 +4927,9 @@ function vTedarik(){
     :ts.map(t=>{const site=siteAdresi(t);
       if(!metinler.length)return site?`<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">↗ ${esc(t.ad)}</a>`:"";
       const l=metinler.map((m,i)=>{const u=aramaAdresi(t,m);return u?`<a class="btn small ${i===0?"primary":""}" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(t.ad)} sitesinde “${esc(m)}” ara">🔎 ${esc(t.ad)}${i?" (adıyla)":""}</a>`:""}).join("");
-      return l||(site?`<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">↗ ${esc(t.ad)}</a>`:"")}).join("");
+      return l||(site?`<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">↗ ${esc(t.ad)}</a>`:"")}).join("")
+      /* v300: kayıtlı olmayan hazır tedarikçiler (ör. Teknik Atılım) tek tıkla eklenir */
+      +(()=>{const eksik=ro?[]:TD_HAZIR.filter(h=>!tdSiteTedarikci(h.anahtar));return eksik.length?`<button class="small" data-act="tdHazir" type="button" title="Hazır tedarikçiyi bu firmanın tedarikçilerine ekler">＋ ${esc(eksik.map(h=>h.ad).join(", "))} ekle</button>`:""})();
   // Kayıtlı fiyatlar (aynı ürün için en ucuz tedarikçi işaretlenir)
   const bMap=barkodHaritasi();
   const tum=state.tfiyatlar.filter(f=>tedarikciById(f.tedarikciId));
