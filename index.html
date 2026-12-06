@@ -8430,13 +8430,13 @@ function pzToplamaModal(kaynak,kap){
   const adetT=(g,T)=>sekSat(g,T).reduce((t,r)=>t+r.adet,0);
   const kaydet=()=>{for(const [k,v] of Object.entries(isr))if(Date.now()-Number(v&&v.z)>3*86400000)delete isr[k];pzTopIsaretYaz(isr)};
   // Sayılar: sekme rozetleri ürün sayısı; onay düğmeleri satır sayısı
-  const say=()=>{const c={topla:0,eksik:0,tamam:0,kargo:0,secSat:0,kalanSat:0};
-    for(const g of H.liste){for(const T of ["topla","eksik","tamam","kargo"])if(sekSat(g,T).length)c[T]++;
+  const say=()=>{const c={topla:0,eksik:0,tamam:0,kargo:0,secSat:0,kalanSat:0};c.sip={topla:new Set(),eksik:new Set(),tamam:new Set(),kargo:new Set()};
+    for(const g of H.liste){for(const T of ["topla","eksik","tamam","kargo"]){const sl=sekSat(g,T);if(sl.length)c[T]++;for(const r of sl)c.sip[T].add(r.k+"|"+r.no)}
       for(const r of sekSat(g,"topla"))if(sv(g,r).d==="t")c.secSat++;else c.kalanSat++}return c};
   const sipZaman=(g,s)=>{const l=sekSat(g).map(r=>Number(r.tarih)||0).filter(Boolean);return l.length?(s==="eski"?Math.min(...l):Math.max(...l)):0};
   const liste=()=>H.liste.filter(g=>sekSat(g).length&&(!ara||_norm([g.ad,g.barkod,g.kod].join(" ")).includes(ara)))
     .sort(sira==="eski"||sira==="yeni"?(a,b)=>{const ta=sipZaman(a,sira),tb=sipZaman(b,sira);return sira==="eski"?ta-tb:tb-ta}:sira==="ad"?(a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"):sira==="kod"?(a,b)=>String(a.kod||a.barkod).localeCompare(String(b.kod||b.barkod),"tr"):(a,b)=>adetT(b)-adetT(a)||String(a.ad).localeCompare(String(b.ad),"tr"));
-  const sekBtn=(k,ad,n)=>`<button type="button" class="small ${sekme===k?"primary":""}" data-tps="${k}" role="tab" aria-selected="${sekme===k}">${ad} <b>${n}</b></button>`;
+  const sekBtn=(k,ad,n,s)=>`<button type="button" class="small ${sekme===k?"primary":""}" data-tps="${k}" role="tab" aria-selected="${sekme===k}" title="${n} farklı ürün${s!=null?" · "+s+" sipariş":""}">${ad} <b>${n}</b>${n&&s!=null?` <span style="font-weight:400;font-size:.85em;opacity:.85">ürün · <b>${s}</b> sipariş</span>`:""}</button>`;
   // Satır çizimi: r verilirse (siparişe göre) tek sipariş satırı, yoksa ürünün bu sekmedeki bütün satırları
   const satir=(g,r,cls)=>{const rl=r?[r]:sekSat(g),ok=rl.length&&rl.every(x=>sv(g,x).d==="t"),kis=rl.some(x=>sv(g,x).d==="t")&&!ok,st=g.u?Number(stokMiktar(g.u))||0:null;
     const hedef=r?`data-l="${esc(L(g,r))}"`:`data-g="${esc(g.key)}"`,adet=rl.reduce((t,x)=>t+x.adet,0);
@@ -8460,7 +8460,7 @@ function pzToplamaModal(kaynak,kap){
     return `<div class="filters" style="margin:4px 0;align-items:center"><select id="tpPz" aria-label="Pazaryeri"><option value="*">🌐 Bütün pazaryerleri</option>${PZ_SIRA.filter(k=>pzL.includes(k)).map(k=>`<option value="${esc(k)}" ${TP.pz===k?"selected":""}>${esc(PZ_ADLAR[k]||k)}</option>`).join("")}</select>
       <select id="tpKargo" aria-label="Kargo firması"><option value="*">🚚 Bütün kargo firmaları</option>${kgL.map(k=>`<option value="${esc(k)}" ${TP.kargo===k?"selected":""}>${esc(k)}</option>`).join("")}</select>
       ${(TP.pz&&TP.pz!=="*")||(TP.kargo&&TP.kargo!=="*")?`<button type="button" class="small ghost" data-m="filtreSil">✕ Filtreyi kaldır</button>`:""}</div>
-    <div class="filters" role="tablist" style="margin:4px 0">${sekBtn("topla","🧺 Toplanacak",c.topla)}${sekBtn("eksik","⚠️ Eksik ürünler",c.eksik)}${sekBtn("tamam","✅ Toplanan",c.tamam)}${sekBtn("kargo","📦 Kargolandı",c.kargo)}</div>
+    <div class="filters" role="tablist" style="margin:4px 0">${sekBtn("topla","🧺 Toplanacak",c.topla,c.sip.topla.size)}${sekBtn("eksik","⚠️ Eksik ürünler",c.eksik,c.sip.eksik.size)}${sekBtn("tamam","✅ Toplanan",c.tamam,c.sip.tamam.size)}${sekBtn("kargo","📦 Kargolandı",c.kargo,c.sip.kargo.size)}</div>
     <div class="muted" style="font-size:.85rem"><b>${H.sip.length.toLocaleString("tr-TR")}</b> sipariş · <b>${H.liste.length.toLocaleString("tr-TR")}</b> farklı ürün · toplam <b>${top.toLocaleString("tr-TR")}</b> adet
       ${H.kaynak==="secili"?" · <b>seçili siparişler</b>":" · kargo bekleyen siparişler (son 30 gün)"}</div>
     ${sekme==="topla"?`<div class="muted" style="font-size:.8rem">Topladığınız ürünü işaretleyin; bitince <b>✔ Toplamayı onayla</b>'ya basın, işaretlenmeyenler <b>Eksik ürünler</b> sekmesine geçer. Aynı ürün birden çok siparişteyse ve yalnız bir kısmını bulduysanız <b>Siparişe göre</b> sıralamada (en eski / en yeni üstte) sipariş sipariş işaretleyin.</div>`
