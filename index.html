@@ -4987,6 +4987,7 @@ function tdCanliHtml(){
   const ayniUrun=(s,u)=>al&&((u.barkod&&p.barkod&&String(u.barkod)===String(p.barkod))||(s.urunler.length===1&&!u.barkod));
   const govde=d.sonuclar.map(s=>{
     const durum=s.durum==="ok"?`<span class="muted" style="font-size:.85rem">${s.urunler.length?s.urunler.length+" ürün":"bulunamadı"}</span>`
+      :s.durum==="bekliyor"?`<span class="muted" style="font-size:.85rem">⏳ aranıyor…</span>`
       :s.durum==="ayar-yok"?`<span style="color:var(--warn);font-size:.85rem">bayi bilgisi girilmemiş</span>`
       :`<span class="neg" style="font-size:.85rem" title="${esc(s.mesaj||"")}">hata: ${esc((s.mesaj||"").slice(0,80))}</span>`;
     const satirlar=s.urunler.map((u,i)=>{const net=u.net??u.liste,ucuz=enDusuk!=null&&s.urunler.length===1&&net===enDusuk;const fark=net&&ayniUrun(s,u)?r2(net-al):0;const yok=u.tukendi||/^0$|yok/i.test(String(u.stok||""));
@@ -8058,7 +8059,7 @@ function pzRaporHtml(){
   const eksikDonem=pzRapor.ilk>ilk+86400000;
   const satir=[],tum=[];for(const [p,d] of Object.entries(v)){const l=d.liste.filter(pzDonemde);tum.push(...l.map(s=>({...s,_p:p})));satir.push({p,o:pzRaporOzet(l),hata:d.hata})}
   const T=pzRaporOzet(tum),yuzde=(a,b)=>b?"%"+(a/b*100).toLocaleString("tr-TR",{maximumFractionDigits:1}):"—";
-  const tr=(ad,o,hata)=>`<tr><td><b>${esc(ad)}</b>${hata?`<div class="neg" style="font-size:.75rem">${esc(hata.slice(0,120))}</div>`:""}</td><td class="num">${o.siparis.toLocaleString("tr-TR")}</td><td class="num">${o.urun.toLocaleString("tr-TR")}</td><td class="num"><b>${money(r2(o.ciro))}</b></td><td class="num">${o.siparis-o.iptal-o.iade?money(r2(o.ciro/(o.siparis-o.iptal-o.iade))):"—"}</td><td class="num">${o.teslim}</td><td class="num">${o.yolda}${o.sorun?` <span class="neg" title="Teslim edilemedi">(+${o.sorun})</span>`:""}</td><td class="num">${o.iptal}${o.iptalTutar?`<div class="muted" style="font-size:.75rem">${money(r2(o.iptalTutar))}</div>`:""}</td><td class="num">${o.iade}${o.iadeTutar?`<div class="muted" style="font-size:.75rem">${money(r2(o.iadeTutar))}</div>`:""}</td><td class="num">${yuzde(o.iptal+o.iade,o.siparis)}</td></tr>`;
+  const tr=(ad,o,hata)=>`<tr><td><b>${esc(ad)}</b>${hata?`<div class="neg" style="font-size:.75rem">${esc(hata.slice(0,120))}</div>`:""}</td><td class="num">${o.siparis.toLocaleString("tr-TR")}</td><td class="num">${o.urun.toLocaleString("tr-TR")}</td><td class="num"><b>${money(r2(o.ciro))}</b></td><td class="num">${o.siparis-o.iptal-o.iade?money(r2(o.ciro/(o.siparis-o.iptal-o.iade))):"—"}</td><td class="num">${o.teslim}</td><td class="num">${o.yolda}${o.sorun?` <span class="neg" title="Teslim edilemedi">(+${o.sorun})</span>`:""}</td><td class="num">${o.iptal}${o.iptalTutar?`<div class="muted" style="font-size:.75rem">${money(r2(o.iptalTutar))}</div>`:""}</td><td class="num">${o.iade}${o.iadeTutar?`<div class="muted" style="font-size:.75rem">${money(r2(o.iadeTutar))}</div>`:""}</td><td class="num">${yuzde(o.iptal,o.siparis)}</td><td class="num"><b>${yuzde(o.iade,o.siparis-o.iptal)}</b></td></tr>`;
   // Günlük döküm ve en çok satanlar (iptal/iade hariç)
   const gun={};for(const s of tum){const d=new Date(Number(s.siparisTarihi));const k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");const g=gun[k]=gun[k]||{siparis:0,ciro:0,iptal:0,iade:0,p:{}};g.siparis++;
     if(PZR_IPTAL.test(s.durum))g.iptal++;else if(PZR_IADE.test(s.durum))g.iade++;else{g.ciro+=Number(s.toplam)||0;g.p[s._p]=(g.p[s._p]||0)+1}}
@@ -8066,8 +8067,8 @@ function pzRaporHtml(){
   const ur={};for(const s of tum){if(PZR_IPTAL.test(s.durum)||PZR_IADE.test(s.durum))continue;for(const x of s.satirlar||[]){const k=String(x.barkod||x.ad||"");if(!k)continue;const u=ur[k]=ur[k]||{ad:x.ad,barkod:x.barkod,adet:0,ciro:0,p:new Set()};u.adet+=Number(x.adet)||0;u.ciro+=(Number(x.adet)||0)*(Number(x.birimFiyat)||0);u.p.add(s._p)}}
   const enCok=Object.values(ur).sort((a,b)=>b.adet-a.adet||b.ciro-a.ciro).slice(0,20);
   return bas+(eksikDonem?`<div class="notice" style="font-size:.85rem">Seçtiğiniz dönem okunan dönemden uzun; tamamı için <b>↻ Raporu yenile</b>'ye basın.</div>`:"")+
-    `<section class="kpis">${kpi("Toplam sipariş",T.siparis.toLocaleString("tr-TR"),satir.length+" pazaryeri")}${kpi("Ciro (iptal/iade hariç)",money(r2(T.ciro)),T.urun.toLocaleString("tr-TR")+" ürün satıldı")}${kpi("İptal",String(T.iptal),T.iptalTutar?money(r2(T.iptalTutar)):"",T.iptal>0)}${kpi("İade",String(T.iade),T.iadeTutar?money(r2(T.iadeTutar)):"",T.iade>0)}</section>
-    <div class="tscroll"><table><thead><tr><th>Pazaryeri</th><th class="num">Sipariş</th><th class="num">Satılan ürün</th><th class="num">Ciro</th><th class="num">Ort. sepet</th><th class="num">Teslim edilen</th><th class="num">Hazırlanan / kargoda</th><th class="num">İptal</th><th class="num">İade</th><th class="num">İptal + iade oranı</th></tr></thead><tbody>
+    `<section class="kpis">${kpi("Toplam sipariş",T.siparis.toLocaleString("tr-TR"),satir.length+" pazaryeri")}${kpi("Ciro (iptal/iade hariç)",money(r2(T.ciro)),T.urun.toLocaleString("tr-TR")+" ürün satıldı")}${kpi("İptal",String(T.iptal),T.iptalTutar?money(r2(T.iptalTutar)):"",T.iptal>0)}${kpi("İade",String(T.iade),"iade oranı "+yuzde(T.iade,T.siparis-T.iptal)+(T.iadeTutar?" · "+money(r2(T.iadeTutar)):""),T.iade>0)}</section>
+    <div class="tscroll"><table><thead><tr><th>Pazaryeri</th><th class="num">Sipariş</th><th class="num">Satılan ürün</th><th class="num">Ciro</th><th class="num">Ort. sepet</th><th class="num">Teslim edilen</th><th class="num">Hazırlanan / kargoda</th><th class="num">İptal</th><th class="num">İade</th><th class="num">İptal oranı</th><th class="num">İade oranı</th></tr></thead><tbody>
       ${satir.sort((a,b)=>b.o.ciro-a.o.ciro).map(x=>tr(PZ_ADLAR[x.p],x.o,x.hata)).join("")}
       <tr style="border-top:2px solid var(--line)">${tr("Toplam",T,"").replace(/^<tr>/,"").replace(/<\/tr>$/,"")}</tr></tbody></table></div>
     <details open><summary style="cursor:pointer;margin-top:10px"><b>Günlük</b></summary><div class="tscroll"><table><thead><tr><th>Gün</th><th class="num">Sipariş</th><th style="min-width:160px">Ciro</th><th class="num">İptal</th><th class="num">İade</th><th>Pazaryerleri</th></tr></thead><tbody>
@@ -8193,6 +8194,10 @@ async function pzIslemeAl(liste){
   if(hata.length)alert("İşleme alınamayan siparişler:\n\n"+hata.slice(0,20).join("\n")+(hata.length>20?"\n…":""))}
 const pzAsamaUy=(s,a)=>a==="bekleyen"?pzKargoBekler(s)&&!pzIslemede(s):a==="isleme"?pzKargoBekler(s)&&pzIslemede(s):a==="kargoda"?/^(Shipped|AtCollectionPoint|UnDelivered|InTransit)$/.test(String(s.durum||"")):a==="teslim"?String(s.durum||"")==="Delivered":a==="iptal"?/Cancel|UnSupplied|Return|iptal|iade/i.test(String(s.durum||"")):true;
 // v254: özet kutuları (Sipariş / Teslim edilen / İptal-iade) tıklanınca o aşamaya geçilir
+/* v301: iptal ve iade ayrı kartlarda; iade oranı = iade ÷ iptal edilmeyen siparişler (seçilen dönem) */
+const pzIadeMi=s=>/Return|iade/i.test(String(s.durum||""));
+function pzIptalIadeKpi(a){const ipt=(a.iptal||0)-(a.iade||0),iad=a.iade||0,tum=a.tum||0,y=(x,b)=>b?"%"+(x/b*100).toLocaleString("tr-TR",{maximumFractionDigits:1}):"—";
+  return pzKpiAsama("İptal",ipt.toLocaleString("tr-TR"),"iptal oranı <b>"+y(ipt,tum)+"</b> · seçilen dönem","iptal")+pzKpiAsama("İade",iad.toLocaleString("tr-TR"),"iade oranı <b>"+y(iad,tum-ipt)+"</b> · seçilen dönem","iptal")}
 function pzKpiAsama(l,v,s,a){const ak=pzAsama()===a;return `<div class="kpi" data-act="pzAsama" data-id="${a}" role="button" tabindex="0" title="Bu siparişleri göster" style="cursor:pointer;${ak?"border:2px solid var(--accent,#1565c0);":""}"><span class="lbl">${l}</span><span class="val">${v}</span><span class="sub">${s||""}</span></div>`}
 /* v258: sipariş listelerinde sayfalama (sayfada 100 / 200 / 500 / 1000; seçim bu cihazda hatırlanır). Filtre, aşama ya da sıralama değişince 1. sayfaya dönülür. */
 ui.pzBoyut=(()=>{try{return Number(localStorage.getItem("pz-sayfa-boyut"))||100}catch(e){return 100}})();
@@ -8316,17 +8321,23 @@ function tdHizliAra(metin,ad,adet){
   const $=x=>kok.querySelector(x),son={d:null},kapat=()=>{kok.remove();document.removeEventListener("keydown",esc_)};
   const esc_=e=>{if(e.key==="Escape"&&document.getElementById("tdhKok")===kok){e.stopPropagation();kapat()}};document.addEventListener("keydown",esc_,true);
   kok.addEventListener("mousedown",e=>{if(e.target===kok)kapat()});
-  const ciz=d=>{const tbl=d.sonuclar.map(s=>{
-      const durum=s.durum==="ok"?`<span class="muted" style="font-size:.85rem">${s.urunler.length?s.urunler.length+" ürün":"bulunamadı"}</span>`:s.durum==="ayar-yok"?`<span style="color:var(--warn);font-size:.85rem">bayi bilgisi girilmemiş</span>`:`<span class="neg" style="font-size:.85rem">hata: ${esc((s.mesaj||"").slice(0,80))}</span>`;
+  const tsHtml=s=>{
+      const durum=s.durum==="ok"?`<span class="muted" style="font-size:.85rem">${s.urunler.length?s.urunler.length+" ürün":"bulunamadı"}</span>`:s.durum==="bekliyor"?`<span class="muted" style="font-size:.85rem">⏳ aranıyor…</span>`:s.durum==="ayar-yok"?`<span style="color:var(--warn);font-size:.85rem">bayi bilgisi girilmemiş</span>`:`<span class="neg" style="font-size:.85rem">hata: ${esc((s.mesaj||"").slice(0,80))}</span>`;
       const sat=s.urunler.map((u,i)=>{const net=u.net??u.liste,yok=u.tukendi||/^0$|yok/i.test(String(u.stok||""));
         return `<tr${u.tukendi?' style="opacity:.55"':""}><td>${esc(u.ad)}${tdKucuk([u.kod,u.barkod].filter(Boolean).join(" · "))}<div data-tdhform="${esc(s.anahtar)}|${i}"></div></td>
           <td class="num"><b>${net!=null?money(net):"—"}</b></td><td><span class="chip ${yok?"yok":"ok"}" style="white-space:normal">${esc(u.stok||"—")}</span></td>
           <td style="text-align:right">${!state.readonly&&u.id?`<button class="small primary" data-h="sepet" data-k="${esc(s.anahtar)}|${i}" type="button" ${u.tukendi?"disabled title=\"Stokta yok\"":""}>🛒 Sepete</button>`:""}</td></tr>`}).join("");
-      return `<tr class="td-bas"><td colspan="4"><div class="filters"><b class="td-ad">${esc(s.ad)}</b>${durum}<span style="flex:1"></span>${s.url?`<a class="btn small" href="${esc(s.url)}" target="_blank" rel="noopener">↗ Sitede aç</a>`:""}</div></td></tr>${sat}`}).join("");
-    $("#tdhSonuc").innerHTML=`<div class="tscroll" style="max-height:60vh"><table><thead><tr><th>Ürün</th><th class="num">Net fiyat</th><th>Stok</th><th></th></tr></thead><tbody>${tbl}</tbody></table></div>`};
+      return `<tr class="td-bas"><td colspan="4"><div class="filters"><b class="td-ad">${esc(s.ad)}</b>${durum}<span style="flex:1"></span>${s.url?`<a class="btn small" href="${esc(s.url)}" target="_blank" rel="noopener">↗ Sitede aç</a>`:""}</div></td></tr>${sat}`};
+  /* v301: her tedarikçi kendi bölümünde; gelen sonuç yalnız kendi bölümünü yeniler (açık sepet formları kapanmaz) */
+  const ciz=d=>{$("#tdhSonuc").innerHTML=`<div class="tscroll" style="max-height:60vh"><table><thead><tr><th>Ürün</th><th class="num">Net fiyat</th><th>Stok</th><th></th></tr></thead>${d.sonuclar.map(s=>`<tbody data-tds="${esc(s.anahtar)}">${tsHtml(s)}</tbody>`).join("")}</table></div>`};
+  const cizTek=s=>{const tb=kok.querySelector(`tbody[data-tds="${CSS.escape(s.anahtar)}"]`);if(tb)tb.innerHTML=tsHtml(s)};
   const ara=async q=>{q=String(q||"").trim();if(q.length<2){$("#tdhSonuc").innerHTML=`<div class="muted">Ürün adı veya barkod yazın.</div>`;return}
     $("#tdhAra").value=q;$("#tdhSonuc").innerHTML=`<div class="muted">⏳ “${esc(q)}” tedarikçilerde aranıyor… (birkaç saniye sürebilir)</div>`;
-    try{const d=await tdFonk({q});if(!kok.isConnected)return;son.d=d;ciz(d)}catch(e){if(kok.isConnected)$("#tdhSonuc").innerHTML=`<div class="err">Tedarikçi fiyatları alınamadı: ${esc(e.message||e)}</div>`}};
+    /* v301: her tedarikçi ayrı sorulur, sonuç geldikçe gösterilir (yavaş bir site diğerlerini bekletmez) */
+    const no=(son.no||0)+1;son.no=no;const d={q,sonuclar:TD_HAZIR.map(h=>({anahtar:h.anahtar,ad:h.ad,durum:"bekliyor",urunler:[]}))};son.d=d;ciz(d);
+    await Promise.all(TD_HAZIR.map(async(h,i)=>{let s;try{const r=await tdFonk({q,site:h.anahtar});s=(r.sonuclar||[])[0]||{anahtar:h.anahtar,ad:h.ad,durum:"hata",mesaj:"cevap yok",urunler:[]}}
+      catch(e){s={anahtar:h.anahtar,ad:h.ad,durum:"hata",mesaj:String(e.message||e),urunler:[]}}
+      if(!kok.isConnected||son.no!==no)return;d.sonuclar[i]=s;cizTek(s)}))};
   const formAc=async k=>{const [an,i]=k.split("|"),s=son.d&&son.d.sonuclar.find(x=>x.anahtar===an),u=s&&s.urunler[+i];if(!u)return;
     const yer=kok.querySelector(`[data-tdhform="${CSS.escape(k)}"]`);if(!yer)return;if(yer.innerHTML){yer.innerHTML="";return}
     const adim=Number(u.adim)||1,bas=Math.max(adim,Math.ceil((Number(adet)||1)/adim)*adim);
@@ -8717,9 +8728,9 @@ function pzBugunKargoKpi(liste){const gs=new Date();gs.setHours(23,59,59,999);co
   for(const s of liste){if(!pzKargoBekler(s))continue;const t=Number(s.sonGonderim)||0;if(!t){suresiz++;continue}if(t<=son){n++;if(t<simdi)gec++}}
   return `<div class="kpi" data-act="pzBugunKargo" role="button" tabindex="0" title="Kargo bekleyen siparişleri son gönderim sırasıyla göster" style="cursor:pointer;border:2px solid #d32f2f;background:color-mix(in srgb,#d32f2f ${n?10:4}%,var(--surface,#fff))"><span class="lbl" style="color:#d32f2f;font-weight:800">🚚 BUGÜN KARGOLANMASI GEREKEN</span><span class="val" style="color:#d32f2f;font-size:2rem">${n.toLocaleString("tr-TR")}</span><span class="sub">${gec?`<b style="color:#d32f2f">${gec} tanesinin süresi geçti</b> · `:""}${suresiz?`${suresiz} siparişte son gönderim bilgisi yok`:"kargolanınca buradan düşer"}</span></div>`}function pzSipHepsiHtml(){
   if(_anaPz.firma!==firmaId||!Object.keys(_anaPz.veri).length)setTimeout(()=>anaPzYukle(false,true),0);
-  const ara=_norm(ui.pzAra||""),l0=[],asm=pzAsama(),aSay={bekleyen:0,isleme:0,kargoda:0,teslim:0,iptal:0,tum:0};
+  const ara=_norm(ui.pzAra||""),l0=[],asm=pzAsama(),aSay={bekleyen:0,isleme:0,kargoda:0,teslim:0,iptal:0,iade:0,tum:0};
   // Kargo bekleyenler ve işleme alınanlar dönemden bağımsız (son 30 gün); diğer aşamalar seçilen dönemden
-  for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(!v)continue;for(const s of v.liste||[]){const dn=pzDonemde(s),bk=pzKargoBekler(s),isl=bk&&pzIslemede(s);if(bk){if(isl)aSay.isleme++;else aSay.bekleyen++}if(dn){aSay.tum++;if(pzAsamaUy(s,"kargoda"))aSay.kargoda++;if(pzAsamaUy(s,"teslim"))aSay.teslim++;if(pzAsamaUy(s,"iptal"))aSay.iptal++}
+  for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(!v)continue;for(const s of v.liste||[]){const dn=pzDonemde(s),bk=pzKargoBekler(s),isl=bk&&pzIslemede(s);if(bk){if(isl)aSay.isleme++;else aSay.bekleyen++}if(dn){aSay.tum++;if(pzAsamaUy(s,"kargoda"))aSay.kargoda++;if(pzAsamaUy(s,"teslim"))aSay.teslim++;if(pzAsamaUy(s,"iptal")){aSay.iptal++;if(pzIadeMi(s))aSay.iade++}}
     if(asm==="bekleyen"?bk&&!isl:asm==="isleme"?isl:dn&&pzAsamaUy(s,asm))l0.push({s,k})}}
   l0.sort((a,b)=>Number(b.s.siparisTarihi)-Number(a.s.siparisTarihi));
   let l=l0.filter(({s})=>(!ui.pzDurum||s.durum===ui.pzDurum)&&(!ui.pzKargo||pzKargoAdi(s)===ui.pzKargo)&&(!ara||_norm([s.siparisNo,s.musteri,s.faturaAd,...(s.satirlar||[]).map(x=>x.ad+" "+x.barkod)].join(" ")).includes(ara)));
@@ -8731,7 +8742,7 @@ function pzBugunKargoKpi(liste){const gs=new Date();gs.setHours(23,59,59,999);co
   const durumlar=[...new Set(l0.map(({s})=>s.durum))];
   const eski=Math.min(...PZ_SIRA.filter(k=>_anaPz.veri[k]).map(k=>Number(_anaPz.veri[k].ilk)||Date.now()));
   return `${_anaPz.yuk?`<div class="muted" style="font-size:.85rem">⏳ Siparişler yenileniyor…</div>`:""}
-    <section class="kpis">${(()=>{const sd={};for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(v)for(const s of v.liste||[])if(pzAsamaUy(s,"bekleyen"))sd[k]=(sd[k]||0)+1}return pzKpiAsama("Kargolanmamış sipariş",aSay.bekleyen.toLocaleString("tr-TR"),(Object.entries(sd).map(([k,n])=>(ANA_KISA[k]||k)+" "+n).join(" · ")||"kargo bekleyen")+(aSay.isleme?" · ayrıca "+aSay.isleme+" işleme alındı":""),"bekleyen")})()}${pzBugunKargoKpi(tumL)}${pzKpiAsama("Teslim edilen",aSay.teslim.toLocaleString("tr-TR"),"seçilen dönem","teslim")}${pzKpiAsama("İptal / iade",aSay.iptal.toLocaleString("tr-TR"),"seçilen dönem","iptal")}</section>
+    <section class="kpis">${(()=>{const sd={};for(const k of PZ_SIRA){const v=_anaPz.veri[k];if(v)for(const s of v.liste||[])if(pzAsamaUy(s,"bekleyen"))sd[k]=(sd[k]||0)+1}return pzKpiAsama("Kargolanmamış sipariş",aSay.bekleyen.toLocaleString("tr-TR"),(Object.entries(sd).map(([k,n])=>(ANA_KISA[k]||k)+" "+n).join(" · ")||"kargo bekleyen")+(aSay.isleme?" · ayrıca "+aSay.isleme+" işleme alındı":""),"bekleyen")})()}${pzBugunKargoKpi(tumL)}${pzKpiAsama("Teslim edilen",aSay.teslim.toLocaleString("tr-TR"),"seçilen dönem","teslim")}${pzIptalIadeKpi(aSay)}</section>
     ${isFinite(eski)&&pzIlk()<eski-86400000?`<div class="muted" style="font-size:.8rem">Bu cihazdaki kayıtlı siparişler ${new Date(eski).toLocaleDateString("tr-TR")} tarihinden itibaren; daha eskisi için pazaryerini tek tek seçip “getir”e basın.</div>`:""}
     <div class="filters"><select id="fPzDurumH" data-filter="pzDurum" aria-label="Durum"><option value="">Tüm durumlar</option>${durumlar.map(d=>`<option value="${esc(d)}" ${ui.pzDurum===d?"selected":""}>${esc(PZ_DURUM[d]||d)}</option>`).join("")}</select>${(()=>{const kl=[...new Set(l0.map(({s})=>pzKargoAdi(s)))].sort((a,b)=>a.localeCompare(b,"tr"));return `<select id="fPzKargoH" data-filter="pzKargo" aria-label="Kargo firması"><option value="">🚚 Tüm kargolar</option>${kl.map(k=>`<option value="${esc(k)}" ${ui.pzKargo===k?"selected":""}>${esc(k)}</option>`).join("")}</select><select id="fPzSiraH" data-filter="pzSira" aria-label="Sıralama"><option value="">↓ Yeniden eskiye</option><option value="eski" ${ui.pzSira==="eski"?"selected":""}>↑ Eskiden yeniye</option><option value="tutarC" ${ui.pzSira==="tutarC"?"selected":""}>Tutar: çoktan aza</option><option value="tutarA" ${ui.pzSira==="tutarA"?"selected":""}>Tutar: azdan çoğa</option><option value="son" ${ui.pzSira==="son"?"selected":""}>Son gönderim: en yakın üstte</option><option value="musteri" ${ui.pzSira==="musteri"?"selected":""}>Müşteri adına göre</option><option value="urun" ${ui.pzSira==="urun"?"selected":""}>Ürün sayısı: çoktan aza</option></select>`})()}
       <input id="fPzAraH" type="search" data-filter="pzAra" value="${esc(ui.pzAra||"")}" placeholder="Sipariş no, müşteri, ürün, barkod…" style="flex:1;min-width:180px"></div>
@@ -8776,7 +8787,7 @@ function vPazaryeri(){
     // v238: aşama sekmesi — kargo bekleyenlerde kayıtlı ortak listedeki (dönem dışı) kargolanmamış siparişler de eklenir
     const lD=pz.siparisler,asm=pzAsama(),ekB=lD?((_anaPz.veri[pzAd]||{}).liste||[]).filter(s=>pzKargoBekler(s)&&!lD.some(y=>y.paketId===s.paketId)):[];
     const bkL=lD?[...lD.filter(pzKargoBekler),...ekB]:[];
-    const aSay=lD?{bekleyen:bkL.filter(s=>!pzIslemede(s)).length,isleme:bkL.filter(pzIslemede).length,kargoda:lD.filter(s=>pzAsamaUy(s,"kargoda")).length,teslim:lD.filter(s=>pzAsamaUy(s,"teslim")).length,iptal:lD.filter(s=>pzAsamaUy(s,"iptal")).length,tum:lD.length}:{};
+    const aSay=lD?{bekleyen:bkL.filter(s=>!pzIslemede(s)).length,isleme:bkL.filter(pzIslemede).length,kargoda:lD.filter(s=>pzAsamaUy(s,"kargoda")).length,teslim:lD.filter(s=>pzAsamaUy(s,"teslim")).length,iptal:lD.filter(s=>pzAsamaUy(s,"iptal")).length,iade:lD.filter(s=>pzAsamaUy(s,"iptal")&&pzIadeMi(s)).length,tum:lD.length}:{};
     const l0=lD?(asm==="bekleyen"||asm==="isleme"?bkL.filter(s=>asm==="isleme"?pzIslemede(s):!pzIslemede(s)).sort((a,b)=>Number(b.siparisTarihi)-Number(a.siparisTarihi)):asm==="tum"?lD:lD.filter(s=>pzAsamaUy(s,asm))):null;govde=pzSipFiltre(pzAd);
     if(pz.yuk)govde+=`<div class="muted" style="font-size:.85rem">⏳ ${esc(pz.yuk)}</div>`;else if(pz.hata)govde+=`<div class="err">${esc(pz.hata)}</div>`;
     if(!l0){govde+=`<div class="empty">Siparişler yükleniyor…</div>`;setTimeout(pzOtoAc,0)}
@@ -8784,7 +8795,7 @@ function vPazaryeri(){
       l=pzSipSirala(l);
       const ciro=l.filter(s=>!/Cancelled|Returned|UnSupplied/.test(s.durum)).reduce((t,s)=>t+s.toplam,0);
       const durumlar=[...new Set(l0.map(s=>s.durum))];
-      govde+=`<section class="kpis">${pzKpiAsama("Kargolanmamış sipariş",(aSay.bekleyen||0).toLocaleString("tr-TR"),"kargo bekleyen"+(aSay.isleme?" · ayrıca "+aSay.isleme+" işleme alındı":""),"bekleyen")}${pzBugunKargoKpi([...(lD||[]),...ekB])}${pzKpiAsama("Teslim edilen",String(aSay.teslim||0),"fatura kesilecek","teslim")}${pzKpiAsama("İptal / iade",String(aSay.iptal||0),"seçilen dönem","iptal")}</section>
+      govde+=`<section class="kpis">${pzKpiAsama("Kargolanmamış sipariş",(aSay.bekleyen||0).toLocaleString("tr-TR"),"kargo bekleyen"+(aSay.isleme?" · ayrıca "+aSay.isleme+" işleme alındı":""),"bekleyen")}${pzBugunKargoKpi([...(lD||[]),...ekB])}${pzKpiAsama("Teslim edilen",String(aSay.teslim||0),"fatura kesilecek","teslim")}${pzIptalIadeKpi(aSay)}</section>
       <div style="font-size:.82rem">🔄 <b>Canlı:</b> sayfa açıkken her dakika yenileniyor${pzCanli.zaman?" · son kontrol "+new Date(pzCanli.zaman).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"}):""}${pzCanli.yeniler.size?` · bu oturumda <b>${pzCanli.yeniler.size}</b> yeni sipariş`:""}${pzCanli.hata?` <span class="neg">· ${esc(pzCanli.hata)}</span>`:""}</div>
       ${pz.okuma?`<div class="muted" style="font-size:.8rem">${pz.okuma.kismi?`Kayıtlı liste kullanıldı, son 21 gün ${esc(PZ_ADLAR[pz.pazaryeri]+PZ_EK[pz.pazaryeri])} yenilendi`:`Tamamı ${esc(PZ_ADLAR[pz.pazaryeri]+PZ_EK[pz.pazaryeri])} okundu`} (${(pz.okuma.sure/1000).toFixed(1)} sn) · son tam okuma ${new Date(pz.okuma.tamZaman).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})} <button class="small ghost" data-act="pzTamYenile" type="button">↻ Tamamını yeniden oku</button></div>`:""}
       <div class="filters"><select id="fPzDurum" data-filter="pzDurum" aria-label="Durum"><option value="">Tüm durumlar</option>${durumlar.map(d=>`<option value="${esc(d)}" ${ui.pzDurum===d?"selected":""}>${esc(PZ_DURUM[d]||d)}</option>`).join("")}</select>${(()=>{const kl=[...new Set(l0.map(s=>pzKargoAdi(s)))].sort((a,b)=>a.localeCompare(b,"tr"));return `<select id="fPzKargo" data-filter="pzKargo" aria-label="Kargo firması"><option value="">🚚 Tüm kargolar</option>${kl.map(k=>`<option value="${esc(k)}" ${ui.pzKargo===k?"selected":""}>${esc(k)}</option>`).join("")}</select><select id="fPzSira" data-filter="pzSira" aria-label="Sıralama"><option value="">↓ Yeniden eskiye</option><option value="eski" ${ui.pzSira==="eski"?"selected":""}>↑ Eskiden yeniye</option><option value="tutarC" ${ui.pzSira==="tutarC"?"selected":""}>Tutar: çoktan aza</option><option value="tutarA" ${ui.pzSira==="tutarA"?"selected":""}>Tutar: azdan çoğa</option><option value="son" ${ui.pzSira==="son"?"selected":""}>Son gönderim: en yakın üstte</option><option value="musteri" ${ui.pzSira==="musteri"?"selected":""}>Müşteri adına göre</option><option value="urun" ${ui.pzSira==="urun"?"selected":""}>Ürün sayısı: çoktan aza</option></select>`})()}
@@ -8827,10 +8838,16 @@ async function tdCanliGetir(zorla){
   const onb=tdCanli.onb.get(q);
   if(onb&&!zorla&&Date.now()-onb.z<120000){tdCanli.son=onb.v;tdCanli.hata="";tdCanli.yukleniyor="";return tdYenile()}
   const no=++tdCanli.no;tdCanli.yukleniyor=q;tdCanli.hata="";tdYenile();
-  try{const data=await tdFonk({q});if(no!==tdCanli.no)return;tdCanli.son=data;tdCanli.onb.set(q,{z:Date.now(),v:data})}
-  catch(e){if(no!==tdCanli.no)return;const yok=e.durum===404||/not found|Failed to send|FunctionsFetchError/i.test(e.message||"");
-    tdCanli.hata=yok?"Tedarikçi bağlantısı henüz kurulmamış (Supabase'de “"+TD_FONK+"” fonksiyonu bulunamadı).":"Tedarikçi fiyatları alınamadı: "+(e.message||e)}
-  finally{if(no===tdCanli.no){tdCanli.yukleniyor="";tdYenile()}}
+  /* v301: her tedarikçi ayrı sorulur, sonuç geldikçe gösterilir (yavaş bir site diğerlerini bekletmez) */
+  const data={q,sonuclar:TD_HAZIR.map(h=>({anahtar:h.anahtar,ad:h.ad,durum:"bekliyor",urunler:[]}))};
+  tdCanli.son=data;tdCanli.yukleniyor="";tdYenile();let hata=0,sonHata=null;
+  await Promise.all(TD_HAZIR.map(async(h,i)=>{let s;try{const r=await tdFonk({q,site:h.anahtar});s=(r.sonuclar||[])[0]||{anahtar:h.anahtar,ad:h.ad,durum:"hata",mesaj:"cevap yok",urunler:[]}}
+    catch(e){hata++;sonHata=e;s={anahtar:h.anahtar,ad:h.ad,durum:"hata",mesaj:String(e.message||e),urunler:[]}}
+    if(no!==tdCanli.no)return;data.sonuclar[i]=s;tdYenile()}));
+  if(no!==tdCanli.no)return;
+  if(hata===TD_HAZIR.length){const e=sonHata||{},yok=e.durum===404||/not found|Failed to send|FunctionsFetchError/i.test(e.message||"");
+    tdCanli.son=null;tdCanli.hata=yok?"Tedarikçi bağlantısı henüz kurulmamış (Supabase'de “"+TD_FONK+"” fonksiyonu bulunamadı).":"Tedarikçi fiyatları alınamadı: "+(e.message||e);tdYenile()}
+  else tdCanli.onb.set(q,{z:Date.now(),v:data})
 }
 // Tedarikçinin sitesindeki sepete ekleme (sipariş verilmez)
 function tdSepetPenceresi(s,u){
