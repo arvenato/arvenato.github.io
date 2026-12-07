@@ -7954,6 +7954,8 @@ function trendyolUrunCek(){
       <div class="muted" id="tyuSon" style="font-size:.82rem"></div>
       <label style="display:flex;gap:8px;align-items:center"><input id="tyuSatis" type="checkbox" checked> Yalnızca satışta olan ürünler (arşivdeki, kilitli ve satışa kapalı ürünler alınmaz)</label>
       <label style="display:flex;gap:8px;align-items:center"><input id="tyuStok" type="checkbox"> Yalnızca stoğu olan ürünler</label>
+      <label style="display:flex;gap:8px;align-items:center"><input id="tyuYok" type="checkbox"> Yalnızca programda olmayan ürünler (barkod / stok koduyla eşleşen ürün programda yoksa)</label>
+      <div><button type="button" class="small" data-m="eksik" title="Bütün ürünler · satışta olanlar · programda olmayanlar">🔎 Trendyol'da satışta olup programda olmayanları çek</button></div>
       <div class="muted" style="font-size:.82rem">Trendyol'daki onaylı ürünler okunur, seçtiğiniz şartlara uyanlar aktarım ekranına gelir. Programda zaten olan ürünler aktarım ekranında ayrıca gösterilir.</div></div>
     <div class="muted" id="tyuDurum" role="status" style="font-size:.85rem"></div><div class="err" id="tyuErr" role="alert"></div>
     <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="getir">Trendyol'dan getir</button></div>`,
@@ -7970,6 +7972,8 @@ function trendyolUrunCek(){
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const a=b.dataset.m;
       if(a==="close"){if(!tyUrunCekiliyor)closeModal();return}
       if(a==="mod"){modAyarla(b.dataset.v);return}
+      // v311: tek tıkla "satışta olup programda olmayanlar" (bütün ürünler okunur)
+      if(a==="eksik"&&!tyUrunCekiliyor){root.querySelector("[name=tyuKapsam][value=tum]").checked=true;root.querySelector("#tyuSatis").checked=true;root.querySelector("#tyuStok").checked=false;root.querySelector("#tyuYok").checked=true;root.querySelector("[data-m=getir]").click();return}
       if(a!=="getir"||tyUrunCekiliyor)return;
       const er=root.querySelector("#tyuErr"),du=root.querySelector("#tyuDurum");er.textContent="";
       const barkodlar=[...new Set(root.querySelector("#tyuBk").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
@@ -7988,7 +7992,9 @@ function trendyolUrunCek(){
           for(let s=0;s<500;s++){const r=await pzCagir(Object.assign({islem:"urunler",sayfa:s,sonrakiToken:tok},yeniMi?{baslangic:bas}:{}));tum.push(...(r.urunler||[]));du.textContent=`Trendyol ürünleri okunuyor… ${tum.length.toLocaleString("tr-TR")}${r.toplam?" / "+Number(r.toplam).toLocaleString("tr-TR")+" içerik":""}`;
             if(s+1>=(r.toplamSayfa||1)&&!(r.sonrakiToken&&s>=99))break;tok=s>=99?(r.sonrakiToken||""):"";if(s>=99&&!tok)break}}
         let liste=tum;
-        if(mod==="toplu"){if(root.querySelector("#tyuSatis").checked)liste=liste.filter(u=>u.satista!==false);if(root.querySelector("#tyuStok").checked)liste=liste.filter(u=>Number(u.stok)>0)}
+        if(mod==="toplu"){if(root.querySelector("#tyuSatis").checked)liste=liste.filter(u=>u.satista!==false);if(root.querySelector("#tyuStok").checked)liste=liste.filter(u=>Number(u.stok)>0)
+          /* v311: programda (barkod ya da stok koduyla) karşılığı olmayanlar */
+          if(root.querySelector("#tyuYok").checked)liste=liste.filter(u=>!pzKimlikUrun({barkod:u.barkod,stokKodu:u.stokKodu}))}
         tyUrunCekiliyor=false;
         if(kapsam)pzOrtak.koy(f0,"tyUrunCekZaman",{zaman:kapsam.t0,yeniMi:kapsam.yeniMi,okunan:tum.length},kapsam.t0);
         if(!liste.length){root.querySelectorAll("button,input,textarea").forEach(x=>x.disabled=false);du.textContent="";
