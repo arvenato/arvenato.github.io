@@ -6197,6 +6197,9 @@ async function pzFaturalandir(s){
     if(hb&&!linkBekle&&!engel){okunuyor=true;guncelle();du.textContent="Hepsiburada'dan alıcının fatura bilgileri okunuyor…";
       try{const r=await pzCagir({islem:"hbFaturaBilgi",pazaryeri:"hepsiburada",siparisNo:s.siparisNo});console.info("HB fatura bilgisi alanları",r&&r.alanlar);
         const ek={};for(const k of ["vergiNo","vergiDairesi","tckn","firma","adres","il","ilce"])if(r&&String(r[k]||"").trim())ek[k]=String(r[k]).trim();
+        // HB'de fatura ünvanı fatura adresindeki addır (alıcı adından farklı olabilir: ör. şirket adına fatura)
+        if(!ek.firma&&r&&String(r.ad||"").trim())ek.firma=String(r.ad).trim();
+        if(ek.tckn==="11111111111")delete ek.tckn;
         if(r&&r.paketNo&&!s.hbPaketNo)s.hbPaketNo=String(r.paketNo);
         if(Object.keys(ek).length){f=pzFaturaVeri(Object.assign({},s,ek));const ad=q("#pfAd"),vk=q("#pfVkn"),vd=q("#pfVd");
           if(ad){ad.value=f.alici.ad;vk.value=f.alici.vkn==="11111111111"?"":f.alici.vkn;vd.value=f.alici.vergiDairesi}}
