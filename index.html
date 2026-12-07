@@ -2767,7 +2767,7 @@ function vStok(){
   const all=state.urunler.map(u=>({...u,miktar:stokMiktar(u),durum:stokDurum(u),gercek:gercekStok(u)}));
   const kf=ui.sKol||{};const kolUy=u=>URUN_KOL.every(c=>{const v=(kf[c.k]||"").trim();if(!v)return true;return c.sayi?sayiFiltre(v,c.deger(u)):_norm(c.deger(u)).includes(_norm(v))});
   // v272: aramada - . / boşluk gibi semboller ve Türkçe harf farkı yok sayılır ("v-board" = "vboard" = "v board")
-  const qSiki=_norm(q).replace(/ /g,""),araUy=u=>{const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
+  const qSiki=_norm(q).replace(/ /g,""),altGeri=q?pzKodEsleme().geri:{},araUy=u=>{/* v303: pazaryerine özel barkod / stok kodları (ör. Trendyol BD barkodu) da aranır */const alt=Object.values(altGeri).map(m=>(m.get(u.id)||[]).join(" ")).join(" ");const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka,alt].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
   const list=all.filter(u=>(!q||araUy(u))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!sipBekliyor(u)&&!u.arsiv))&&(ui.uSekme!=="siparis"||sipBekliyor(u))&&(ui.uSekme==="arsiv"?u.arsiv:!u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
   const kolVar=URUN_KOL.some(c=>(kf[c.k]||"").trim());
   for(const id of [...urunSecim])if(!state.urunler.some(u=>u.id===id))urunSecim.delete(id);
