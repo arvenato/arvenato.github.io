@@ -2479,8 +2479,11 @@ function stokMiktar(u){const o=_ortak.get(u.id);if(!o)return stokKendi(u);
    Her firma satışını kendi kartına yazar (muhasebe ayrı kalır); stok, havuzdaki bütün kartların toplamıdır.
    Öteki firmalardaki kartların stoğu burada okunur (açılışta, yenilemede ve dakikada bir); pazaryerlerine gönderimi sunucu turu yapar. */
 let _ortak=new Map(),_ortakAd=new Map();
+/* v303: ortak stok bu oturumda başarıyla okunmadıysa (ör. veritabanı zaman aşımı) stok GÖNDERİLMEZ: aksi hâlde öteki firmadaki
+   kapatma / satış görülmeden yanlış (yüksek) stok pazaryerine gidebiliyordu (2026-12-07: 0 yerine 2.569 sıraya girdi). */
+let _ortakOk=false,_ortakOkF="";
 async function ortakHepsi(kur){const out=[];for(let b=0;;b+=1000){const {data,error}=await kur().order("id").range(b,b+999);if(error)throw error;out.push(...(data||[]));if(!data||data.length<1000)break}return out}
-async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
+async function ortakYukle(){const f=firmaId;if(!f||!sb)return;if(_ortakOkF!==f){_ortakOk=false;_ortakOkF=f}
   try{const ALAN="firma_id,id,ortakFirma:veri->>ortakFirma,ortakUrun:veri->>ortakUrun";
     const kokler=new Map(),uye=(k,m)=>{let s=kokler.get(k);if(!s)kokler.set(k,s=new Set([k]));s.add(m)};
     for(const u of state.urunler)if(u.ortakFirma&&u.ortakUrun)uye(u.ortakFirma+"|"+u.ortakUrun,f+"|"+u.id);
@@ -2503,9 +2506,9 @@ async function ortakYukle(){const f=firmaId;if(!f||!sb)return;
     if(f!==firmaId)return;
     const uyeKok=new Map();for(const [k,s] of kokler)for(const m of s)uyeKok.set(m,k);
     _oD={f,kokler,uyeKok,mik,ac,har};
-    await ortakHesapla();
+    await ortakHesapla();if(f===firmaId){_ortakOk=true;_ortakOkF=f}
     ortakKanal([...firmaUye.keys()])}
-  catch(e){console.warn("Ortak stok okunamadı",e)}}
+  catch(e){console.warn("Ortak stok okunamadı",e);if(f===firmaId)_ortakOk=false}}
 /* ANLIK ORTAK STOK (2026-11-29): öteki firmadaki satış / stok hareketi / açılış değişikliği canlı kanaldan gelir,
    havuz toplamı yeniden okumadan güncellenir (dakikalık tam okuma yine sürer, kayma olursa düzeltir). */
 let _oD=null,_oZ=null,_oYZ=null,_oKanal=null,_oKanalF="";
@@ -2767,7 +2770,7 @@ function vStok(){
   const all=state.urunler.map(u=>({...u,miktar:stokMiktar(u),durum:stokDurum(u),gercek:gercekStok(u)}));
   const kf=ui.sKol||{};const kolUy=u=>URUN_KOL.every(c=>{const v=(kf[c.k]||"").trim();if(!v)return true;return c.sayi?sayiFiltre(v,c.deger(u)):_norm(c.deger(u)).includes(_norm(v))});
   // v272: aramada - . / boşluk gibi semboller ve Türkçe harf farkı yok sayılır ("v-board" = "vboard" = "v board")
-  const qSiki=_norm(q).replace(/ /g,""),altGeri=q?pzKodEsleme().geri:{},araUy=u=>{/* v303: pazaryerine özel barkod / stok kodları (ör. Trendyol BD barkodu) da aranır */const alt=Object.values(altGeri).map(m=>(m.get(u.id)||[]).join(" ")).join(" ");const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka,alt].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
+  const qSiki=_norm(q).replace(/ /g,""),araUy=u=>{const t=[u.ad,u.kod,u.barkod,u.kategori,u.marka].join(" ");return t.toLocaleLowerCase("tr").includes(q)||(!!qSiki&&_norm(t).replace(/ /g,"").includes(qSiki))};
   const list=all.filter(u=>(!q||araUy(u))&&(!ui.sKat||u.kategori===ui.sKat)&&(!ui.sMarka||u.marka===ui.sMarka)&&(!ui.sDurum||u.durum===ui.sDurum)&&(ui.uSekme!=="tukenen"||((u.miktar<=0||pzTyTukendi(u))&&!sipBekliyor(u)&&!u.arsiv))&&(ui.uSekme!=="siparis"||sipBekliyor(u))&&(ui.uSekme==="arsiv"?u.arsiv:!u.arsiv)&&(!ui.sEksik||!URUN_EKSIK[ui.sEksik]||URUN_EKSIK[ui.sEksik][1](u))&&pzIlanFiltre(u,ui.sPz)&&kolUy(u)).sort(URUN_SIRA[ui.sSira]?URUN_SIRA[ui.sSira][1]:URUN_SIRA.adAZ[1]);
   const kolVar=URUN_KOL.some(c=>(kf[c.k]||"").trim());
   for(const id of [...urunSecim])if(!state.urunler.some(u=>u.id===id))urunSecim.delete(id);
@@ -3288,13 +3291,14 @@ function pzFsSeciliModal(secili){
         if(fiyat){const y0=r2(Number(u.satisFiyat)||0),ya=y0>0?ayarli(p,y0):null;if(ya!=null&&!(ya>0)){ayarSifir++;continue}
           const y=ya!=null?ya:y0,yp=pzPF(u,p,y),e=Number(d[3])||0;if(ya!=null)sat[p].a++;
           if(!(y>0))fiyatYok++;else if(!hepsi&&Math.abs(yp-e)<0.005)ayni++;else{const buyuk=_frBuyuk(e,yp);if(buyuk&&!buyukDe)buyukAtla++;else{is.push({u,p,islem:"fiyatGonder",satis:y,buyuk});sat[p].f++}}}
-        if(stok){const y=Math.min(20000,Math.max(0,Math.floor(stokMiktar(u)))),e=Math.floor(Number(d[1])||0);
+        if(stok&&_ortakOk&&_ortakOkF===firmaId){const y=Math.min(20000,Math.max(0,Math.floor(stokMiktar(u)))),e=Math.floor(Number(d[1])||0);
           if(!hepsi&&pzPS(u,p,y)===e)ayni++;else{is.push({u,p,islem:"stokGonder",stok:y});sat[p].s++}}}}
       return {is,ps,sat,ayni,buyukAtla,fiyatYok,fiyat,stok,ayarSifir}};
     const ciz=()=>{const h=hesapla(),oz=root.querySelector("#fsOzet");
       oz.innerHTML=h.ps.length&&(h.fiyat||h.stok)?`<b style="color:var(--fg)">${h.is.length.toLocaleString("tr-TR")}</b> gönderim yapılacak${h.ps.length?": "+h.ps.map(p=>`${esc(PZ_ADLAR[p])} ${[h.fiyat?h.sat[p].f+" fiyat":"",h.stok?h.sat[p].s+" stok":""].filter(Boolean).join(" + ")}`).join(" · "):""}.
         ${h.ayni?`<br>${h.ayni.toLocaleString("tr-TR")} değer pazaryerinde zaten aynı, gönderilmeyecek.`:""}${h.buyukAtla?`<br>${h.buyukAtla} ürünün fiyatı yarıdan fazla düştüğü / iki katını aştığı için atlandı.`:""}${h.fiyatYok?`<br>${h.fiyatYok} üründe satış fiyatı yok.`:""}${h.fiyat?h.ps.filter(p=>h.sat[p].a).map(p=>{const a=fsAyar[p];return `<br>💲 ${esc(PZ_ADLAR[p])}: ${h.sat[p].a.toLocaleString("tr-TR")} üründe fiyat ${a.t[0]==="+"?"+":"−"}${a.t.endsWith("tl")?money(a.v):"%"+a.v}${a.l?` (fiyatı ${money(a.l)} ve altı olanlar)`:""}`}).join(""):""}${h.ayarSifir?`<br><span style="color:var(--neg,#c0392b)">${h.ayarSifir} ürün, ayardan sonra fiyatı 0 ya da eksiye düştüğü için gönderilmeyecek.</span>`:""}`
         :"Bir pazaryeri ve gönderilecek bilgiyi (fiyat / stok) seçin.";
+      if(h.stok&&!(_ortakOk&&_ortakOkF===firmaId)){oz.innerHTML+=`<br><span style="color:var(--neg,#c0392b)">⚠️ Ortak stok (öteki firmadaki kartlar) henüz okunamadı; yanlış stok gitmesin diye <b>stok gönderilmeyecek</b>. Birkaç saniye sonra pencereyi kapatıp yeniden açın.</span>`;ortakYukleSonra()}
       const ak=root.querySelector("#fsAyarKutu");if(ak)ak.style.display=h.fiyat?"":"none";
       root.querySelector("[data-m=gonder]").disabled=!h.is.length;return h};
     root.addEventListener("change",ciz);root.addEventListener("input",e=>{if(e.target.closest("[data-fsrow]"))ciz()});ciz();
@@ -6243,6 +6247,7 @@ async function pzBagliAl(){if(pzOto.bagli&&pzOto.firma===firmaId)return pzOto.ba
 let _pzStokCalisiyor=false,_pzStokYazSon=0;
 async function pzStokEsitle(bagli){
   if(_pzStokCalisiyor||state.readonly||state.guncelleniyor||!pzStokOtoAcik())return 0;
+  if(!_ortakOk||_ortakOkF!==firmaId){ortakYukleSonra();return 0}/* v303: ortak stok okunmadan stok gönderilmez */
   _pzStokCalisiyor=true;const f=firmaId;let n=0;
   try{const hedef=pzDenemeHedefler().filter(h=>h.u);const simdi=Date.now();
     const kayit=JSON.parse(JSON.stringify(pzStokKayit()));let degisti=false;const bildir=[];
@@ -6594,7 +6599,7 @@ function pzTIEskiOku(){try{const l=JSON.parse(localStorage.getItem(pzTIEskiAnaht
 const pzTISirada=(id,p)=>(pzTI.veri||[]).some(x=>x.urun_id===id&&x.pazaryeri===p&&(x.durum==="bekliyor"||x.durum==="isleniyor"));
 // is: [{id,p,govde}] → sıraya ekler (200'lük parçalar)
 async function pzTIEkle(is){const f=firmaId,uid=oturum&&oturum.user&&oturum.user.id;if(!uid)throw new Error("Giriş gerekli");
-  const satir=is.filter(x=>x.govde).map(x=>{const u=state.urunler.find(y=>y.id===x.id)||{};/* v304: Trendyol'da ilan pazaryerine özel barkodla (ör. BD) açıldıysa stok/fiyat o barkoda gider; sunucu "kod" ile ilanı bulur */const tyAlt=x.p==="trendyol"&&x.govde&&x.govde.alt&&pzAltKodlar("trendyol",x.id).includes(pzKimlik(x.govde.alt))?String(x.govde.alt):"";return {firma_id:f,urun_id:x.id,pazaryeri:x.p,kod:tyAlt||String(u.kod||u.barkod||""),govde:x.govde,olusturan:uid}});
+  const satir=is.filter(x=>x.govde).map(x=>{const u=state.urunler.find(y=>y.id===x.id)||{};return {firma_id:f,urun_id:x.id,pazaryeri:x.p,kod:String(u.kod||u.barkod||""),govde:x.govde,olusturan:uid}});
   for(let i=0;i<satir.length;i+=200){const {error}=await sb.from("pz_kuyruk").insert(satir.slice(i,i+200));if(error)throw new Error(sbMesaj(error))}
   try{localStorage.removeItem(pzTIKapatAnahtar())}catch(e){}pzTI.kapat=0;
   await pzTIYenile();return satir.length}
