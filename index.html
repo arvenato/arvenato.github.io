@@ -1457,7 +1457,8 @@ function ajandaOlaylari(bas,son){
   const ev=[];
   for(const a of state.ajanda){for(const t of ajandaTekrarlar(a,bas,son)){const c=cariById(a.cariId);
     ev.push({key:a.id+"|"+t,kaynak:"manuel",id:a.id,tarih:t,saat:a.saat||"",baslik:a.baslik,tur:a.tur||"Hatırlatma",tutar:Number(a.tutar)||0,cari:c?c.ad:"",tekrar:a.tekrar&&a.tekrar!=="yok",done:(a.tamamlananlar||[]).includes(t),not:a.not||""})}}
-  for(const f of state.faturalar){const k=faturaKalan(f);if(k>0&&f.vade&&f.vade>=bas&&f.vade<=son)ev.push({key:"f|"+f.id,kaynak:"fatura",id:f.id,tarih:f.vade,baslik:(f.tur==="satis"?"Fatura tahsilatı ":"Fatura ödemesi ")+f.no,tur:f.tur==="satis"?"Tahsilat":"Ödeme",tutar:k,cari:teklifMusteri(f),done:false})}
+  /* v304: alış faturası ödemeleri ajandada gösterilmez (kullanıcı isteği); satış tahsilatları kalır */
+  for(const f of state.faturalar){if(f.tur!=="satis")continue;const k=faturaKalan(f);if(k>0&&f.vade&&f.vade>=bas&&f.vade<=son)ev.push({key:"f|"+f.id,kaynak:"fatura",id:f.id,tarih:f.vade,baslik:(f.tur==="satis"?"Fatura tahsilatı ":"Fatura ödemesi ")+f.no,tur:f.tur==="satis"?"Tahsilat":"Ödeme",tutar:k,cari:teklifMusteri(f),done:false})}
   const bugun=new Date();
   for(const p of state.personeller){if(p.durum==="ayrildi"||!Number(p.maasGunu))continue;
     for(let i=0;i<3;i++){const y=bugun.getFullYear(),m=bugun.getMonth()+i;const d=new Date(y,m,Math.min(Number(p.maasGunu),new Date(y,m+1,0).getDate()));const t=tarihStr(d);if(t<bas||t>son)continue;
