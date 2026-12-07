@@ -6594,7 +6594,7 @@ function pzTIEskiOku(){try{const l=JSON.parse(localStorage.getItem(pzTIEskiAnaht
 const pzTISirada=(id,p)=>(pzTI.veri||[]).some(x=>x.urun_id===id&&x.pazaryeri===p&&(x.durum==="bekliyor"||x.durum==="isleniyor"));
 // is: [{id,p,govde}] → sıraya ekler (200'lük parçalar)
 async function pzTIEkle(is){const f=firmaId,uid=oturum&&oturum.user&&oturum.user.id;if(!uid)throw new Error("Giriş gerekli");
-  const satir=is.filter(x=>x.govde).map(x=>{const u=state.urunler.find(y=>y.id===x.id)||{};return {firma_id:f,urun_id:x.id,pazaryeri:x.p,kod:String(u.kod||u.barkod||""),govde:x.govde,olusturan:uid}});
+  const satir=is.filter(x=>x.govde).map(x=>{const u=state.urunler.find(y=>y.id===x.id)||{};/* v304: Trendyol'da ilan pazaryerine özel barkodla (ör. BD) açıldıysa stok/fiyat o barkoda gider; sunucu "kod" ile ilanı bulur */const tyAlt=x.p==="trendyol"&&x.govde&&x.govde.alt&&pzAltKodlar("trendyol",x.id).includes(pzKimlik(x.govde.alt))?String(x.govde.alt):"";return {firma_id:f,urun_id:x.id,pazaryeri:x.p,kod:tyAlt||String(u.kod||u.barkod||""),govde:x.govde,olusturan:uid}});
   for(let i=0;i<satir.length;i+=200){const {error}=await sb.from("pz_kuyruk").insert(satir.slice(i,i+200));if(error)throw new Error(sbMesaj(error))}
   try{localStorage.removeItem(pzTIKapatAnahtar())}catch(e){}pzTI.kapat=0;
   await pzTIYenile();return satir.length}
