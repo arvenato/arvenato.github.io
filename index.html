@@ -738,6 +738,12 @@ function bildAc(){const l=bildListe(),gor=bildGorulen();
   bildGuncelle()}
 document.getElementById("bildBtn").addEventListener("click",bildAc);
 setInterval(()=>{if(!document.hidden)bildGuncelle()},60000);
+/* v305: yana kayan sekme şeridini eski yerine getirir; seçili sekme görünmüyorsa yalnız şeridi (sayfayı değil) kaydırıp görünür yapar */
+let _renderView="";
+function seritYer(el,x){if(!el)return;if(typeof x==="number"&&x>0)el.scrollLeft=x;
+  const s=el.querySelector('[aria-selected="true"]');if(!s||el.scrollWidth<=el.clientWidth+2)return;
+  const er=el.getBoundingClientRect(),sr=s.getBoundingClientRect();
+  if(sr.left<er.left)el.scrollLeft-=er.left-sr.left+16;else if(sr.right>er.right)el.scrollLeft+=sr.right-er.right+16}
 function render(){
   if(!ekranAcik(view))view=firmaEkran[0]||"toplama";
   const m=document.getElementById("main");
@@ -751,6 +757,8 @@ function render(){
   // v279: arka plan okuması bitince yapılan tek seferlik yeniden kurulumda kaydırma yeri korunur (telefonda liste başa atlamasın)
   let tpYer=null;{const tp=document.getElementById("tpSayfa");if(view==="toplama"&&tp&&tp.dataset.ok==="1"&&!(tp.dataset.yukluyor==="1"&&!_anaPz.yuk))return;
     if(view==="toplama"&&tp&&tp.dataset.ok==="1"){const ic=tp.querySelector(".tscroll"),se=document.scrollingElement;tpYer={win:window.scrollY,se:se?se.scrollTop:0,ic:ic?ic.scrollTop:0}}}
+  /* v305: telefonda yana kayan sekme şeritleri (Pazaryeri: Tümü · Trendyol · … · n11) yeniden çizimde en sola dönmesin */
+  const _serit=_renderView===view?[...m.querySelectorAll('.filters[role="tablist"]')].map(el=>el.scrollLeft):[];_renderView=view;
   let html=notices();
   if(view!=="ozet")ui.tukenenTumu=false;
   if(view==="ozet")html+=ui.tukenenTumu?vTukenenTumu():vOzet();
@@ -778,6 +786,7 @@ function render(){
   try{bildGuncelle()}catch(e){}
   if(view==="kar")karBagla();
   if(view==="toplama")pzToplamaSayfa();
+  if(_serit.length)m.querySelectorAll('.filters[role="tablist"]').forEach((el,i)=>seritYer(el,_serit[i]));
   if(tpYer){const geri=()=>{const ic=document.querySelector("#tpSayfa .tscroll"),se=document.scrollingElement;if(ic&&tpYer.ic)ic.scrollTop=tpYer.ic;if(se&&tpYer.se)se.scrollTop=tpYer.se;if(tpYer.win&&window.scrollY!==tpYer.win)window.scrollTo(0,tpYer.win)};geri();requestAnimationFrame(geri);setTimeout(geri,120)}
   const f=m.querySelectorAll("[data-filter]");
   f.forEach(el=>{if(el._fb)return;el._fb=1;el.addEventListener("input",()=>{ui[el.dataset.filter]=el.value;
@@ -8489,9 +8498,12 @@ function pzToplamaModal(kaynak,kap){
     // v249: yeniden çizimde kaydırma konumu korunur — #tpGovde'nin bütün kaydırılan üst kutuları (telefonda modal/overlay, masaüstünde liste kutusu) ve sayfa
     const ciz=()=>{Object.assign(TP,{sira,ara,sekme});const gv=root.querySelector("#tpGovde"),ic=gv.querySelector(".tscroll"),kutular=[];
       for(let el=gv.parentElement;el;el=el.parentElement)if(el.scrollTop>0)kutular.push([el,el.scrollTop]);
-      const icY=ic?ic.scrollTop:0,winY=window.scrollY,se=document.scrollingElement,seY=se?se.scrollTop:0;
+      const icY=ic?ic.scrollTop:0,icX=ic?ic.scrollLeft:0,winY=window.scrollY,se=document.scrollingElement,seY=se?se.scrollTop:0;
+      /* v305: telefonda yana kayan sekme şeridi ve tablo yeniden çizimde en sola dönmesin */
+      const srX=[...gv.querySelectorAll('.filters[role="tablist"]')].map(el=>el.scrollLeft);
       gv.style.minHeight=gv.offsetHeight+"px";gv.innerHTML=govde();
-      const geri=()=>{const ic2=gv.querySelector(".tscroll");if(ic2&&icY)ic2.scrollTop=icY;for(const [el,y] of kutular)el.scrollTop=y;if(se&&seY)se.scrollTop=seY;if(winY&&window.scrollY!==winY)window.scrollTo(0,winY)};
+      gv.querySelectorAll('.filters[role="tablist"]').forEach((el,i)=>seritYer(el,srX[i]));
+      const geri=()=>{const ic2=gv.querySelector(".tscroll");if(ic2&&icY)ic2.scrollTop=icY;if(ic2&&icX&&ic2.scrollLeft!==icX)ic2.scrollLeft=icX;for(const [el,y] of kutular)el.scrollTop=y;if(se&&seY)se.scrollTop=seY;if(winY&&window.scrollY!==winY)window.scrollTo(0,winY)};
       geri();gv.style.minHeight="";boy();geri();requestAnimationFrame(geri)};
     /* v265: Toplama listesi sayfasında (kap) liste kutusu ekranın kalan yüksekliğini doldurur; altta boş gri alan kalmaz (yalnız geniş ekran) */
     const boy=()=>{if(!kap||!root.isConnected)return;const ic=root.querySelector("#tpGovde .tscroll");if(!ic)return;
