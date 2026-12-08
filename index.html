@@ -2190,6 +2190,7 @@ function faturaDurum(f){const k=faturaKalan(f);if(k<=0.009)return "odendi";if(f.
 const FDURUM={odendi:["Ödendi","satis"],kismi:["Kısmi ödendi","ornek"],acik:["Açık","" ],gecti:["Vadesi geçti","alis"]};
 function yeniFaturaNo(tur){const on=tur==="alis"?"AF":"SF";const y=new Date().getFullYear();let n=0;state.faturalar.forEach(f=>{const m=new RegExp("^"+on+"-(\\d{4})-(\\d+)$").exec(f.no||"");if(m&&Number(m[1])===y)n=Math.max(n,Number(m[2]))});return `${on}-${y}-${String(n+1).padStart(4,"0")}`}
 function faturaBelge(f){return {...f,gecerlilik:f.vade||"",_baslik:f.tur==="alis"?"ALIŞ FATURASI":"FATURA",_noEtiket:"Fatura no: ",_gecEtiket:"Vade: ",_altBaslik:"Fatura",_musEtiket:f.tur==="alis"?"Satıcı":"Sayın",_dosyaAd:"Fatura",_dip:"Bilgi amaçlıdır; e-Fatura / e-Arşiv yerine geçmez."}}
+const FAT_SAYFA=100;
 function vFaturalar(){
   if(ui.fTur!=="alis"&&ui.fTur!=="satis")ui.fTur="alis";
   const all=state.faturalar.slice().sort((a,b)=>(b.tarih||"").localeCompare(a.tarih||"")||(b.no||"").localeCompare(a.no||""));
@@ -2201,6 +2202,9 @@ function vFaturalar(){
   const sekmeSay=t=>all.filter(f=>f.tur===t).length;
   for(const id of [...fatSecim])if(!state.faturalar.some(f=>f.id===id))fatSecim.delete(id);
   fatListeSon=list.map(f=>f.id);
+  /* v317: binlerce fatura tek seferde çiziliyordu (giden 12 bin+), telefonda sayfa çok yavaştı. İlk 100 fatura çizilir, altta "Daha fazla göster". */
+  const fFiltreAnahtar=[ui.fTur,ui.fDurum,ui.fAy,ui.fCari,ui.fAra].join("|");if(ui.fFiltreAnahtar!==fFiltreAnahtar){ui.fFiltreAnahtar=fFiltreAnahtar;ui.fGoster=0}
+  const gosterN=Math.max(FAT_SAYFA,Number(ui.fGoster)||FAT_SAYFA),gorunen=list.length>gosterN?list.slice(0,gosterN):list;
   const buAy=ym(today());const sum=l=>l.reduce((s,f)=>s+(f.toplam||0),0);
   const sAy=all.filter(f=>f.tur==="satis"&&ym(f.tarih)===buAy),aAy=all.filter(f=>f.tur==="alis"&&ym(f.tarih)===buAy);
   const tahsil=r2(all.filter(f=>f.tur==="satis").reduce((s,f)=>s+faturaKalan(f),0)),borc=r2(all.filter(f=>f.tur==="alis").reduce((s,f)=>s+faturaKalan(f),0));
@@ -2228,9 +2232,9 @@ function vFaturalar(){
     ${filtreli&&list.length?`<div class="muted" style="font-size:.85rem">${list.length} fatura · Toplam <b style="color:var(--fg)">${money(list.reduce((s,f)=>s+(f.toplam||0),0))}</b> · Kalan <b style="color:var(--fg)">${money(r2(list.reduce((s,f)=>s+faturaKalan(f),0)))}</b></div>`:""}
     ${fatSecim.size?`<div class="toplu-bar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(23,98,77,.08);border:1px solid var(--accent,#17624d)"><b>${fatSecim.size} fatura seçildi</b><span style="flex:1"></span><button class="small primary" data-act="fatSatirExcel" type="button">⬇ Seçilenleri satır satır indir (Excel)</button><button class="small ghost" data-act="fatSecKaldir" type="button">Seçimi kaldır</button></div>`:""}
     ${list.length?`<div class="tscroll"><table><thead><tr><th style="width:28px"><input type="checkbox" data-act="fatHepsi" aria-label="Listedekilerin hepsini seç" ${list.every(f=>fatSecim.has(f.id))?"checked":""}></th><th>Fatura no</th><th>Tarih</th><th>Tür</th><th>Cari</th><th>Vade</th><th class="num">Tutar</th><th class="num">Kalan</th><th>Durum</th><th></th></tr></thead><tbody>
-    ${list.map(f=>{const d=faturaDurum(f),k=faturaKalan(f);return `<tr${fatSecim.has(f.id)?' style="background:rgba(23,98,77,.07)"':""}><td><input type="checkbox" data-act="fatSec" data-id="${f.id}" aria-label="Seç" ${fatSecim.has(f.id)?"checked":""}></td><td class="date" style="color:var(--fg)"><b>${esc(f.no)}</b>${f.ettn?`<div class="muted" style="font-size:.72rem">e-Fatura</div>`:""}</td><td class="date">${trDate(f.tarih)}</td><td><span class="chip ${f.tur==="satis"?"satis":"alis"}">${f.tur==="satis"?"Satış":"Alış"}</span></td><td>${esc(teklifMusteri(f))}<div class="muted" style="font-size:.78rem">${(f.satirlar||[]).length} kalem · ${esc(odemeAd({odeme:f.odeme,bankaId:f.bankaId}))}</div></td><td class="date">${f.odeme==="acik"&&f.vade?trDate(f.vade):"—"}</td><td class="num">${money(f.toplam)}</td><td class="num ${k>0?"neg":""}">${k>0?money(k):"—"}</td><td><span class="chip ${FDURUM[d][1]}">${FDURUM[d][0]}</span></td>
+    ${gorunen.map(f=>{const d=faturaDurum(f),k=faturaKalan(f);return `<tr${fatSecim.has(f.id)?' style="background:rgba(23,98,77,.07)"':""}><td><input type="checkbox" data-act="fatSec" data-id="${f.id}" aria-label="Seç" ${fatSecim.has(f.id)?"checked":""}></td><td class="date" style="color:var(--fg)"><b>${esc(f.no)}</b>${f.ettn?`<div class="muted" style="font-size:.72rem">e-Fatura</div>`:""}</td><td class="date">${trDate(f.tarih)}</td><td><span class="chip ${f.tur==="satis"?"satis":"alis"}">${f.tur==="satis"?"Satış":"Alış"}</span></td><td>${esc(teklifMusteri(f))}<div class="muted" style="font-size:.78rem">${(f.satirlar||[]).length} kalem · ${esc(odemeAd({odeme:f.odeme,bankaId:f.bankaId}))}</div></td><td class="date">${f.odeme==="acik"&&f.vade?trDate(f.vade):"—"}</td><td class="num">${money(f.toplam)}</td><td class="num ${k>0?"neg":""}">${k>0?money(k):"—"}</td><td><span class="chip ${FDURUM[d][1]}">${FDURUM[d][0]}</span></td>
       <td><div class="rowact">${!state.readonly&&k>0?`<button class="small primary" data-act="fOdeme" data-id="${f.id}" type="button">${f.tur==="satis"?"Tahsil et":"Öde"}</button>`:""}<button class="small ghost" data-act="fGor" data-id="${f.id}" type="button">Gör</button><button class="small ghost" data-act="fIndir" data-id="${f.id}" type="button">İndir</button>${state.readonly?"":`<button class="small ghost" data-act="editFatura" data-id="${f.id}" type="button">Düzenle</button>`}</div></td></tr>`}).join("")}
-    </tbody></table></div>`:`<div class="empty">${sekmeSay(ui.fTur)?"Bu filtrede fatura yok.":all.length?(ui.fTur==="alis"?"Henüz gelen (alış) fatura yok. Trendyol e-Faturam'a gelen faturalar otomatik buraya düşer; elle girmek için <b>+ Alış faturası</b>.":"Henüz giden (satış) fatura yok. Trendyol e-Faturam'dan kestiğiniz faturalar otomatik buraya düşer; elle girmek için <b>+ Satış faturası</b>."):"Henüz fatura yok. <b>+ Satış faturası</b> ile müşterinize fatura hazırlayın; satış kaydı, cari borcu ve stok çıkışı otomatik oluşur. Tedarikçiden gelen faturaları <b>+ Alış faturası</b> ile girin."}</div>`}
+    </tbody></table></div>${list.length>gorunen.length?`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:8px 0"><span class="muted" style="font-size:.85rem">${gorunen.length.toLocaleString("tr-TR")} / ${list.length.toLocaleString("tr-TR")} fatura gösteriliyor</span><button class="small primary" data-act="fDahaFazla" type="button">Daha fazla göster (+${FAT_SAYFA})</button></div>`:""}`:`<div class="empty">${sekmeSay(ui.fTur)?"Bu filtrede fatura yok.":all.length?(ui.fTur==="alis"?"Henüz gelen (alış) fatura yok. Trendyol e-Faturam'a gelen faturalar otomatik buraya düşer; elle girmek için <b>+ Alış faturası</b>.":"Henüz giden (satış) fatura yok. Trendyol e-Faturam'dan kestiğiniz faturalar otomatik buraya düşer; elle girmek için <b>+ Satış faturası</b>."):"Henüz fatura yok. <b>+ Satış faturası</b> ile müşterinize fatura hazırlayın; satış kaydı, cari borcu ve stok çıkışı otomatik oluşur. Tedarikçiden gelen faturaları <b>+ Alış faturası</b> ile girin."}</div>`}
     <div class="muted" style="font-size:.8rem">Bu bölüm faturalarınızın ön muhasebe kaydını tutar. Resmi e-Fatura / e-Arşiv düzenlemez; resmi faturanızı Yengeç veya e-Fatura portalınızdan kesmeye devam edin.</div>
   </section>`;
 }
@@ -2465,6 +2469,39 @@ async function faturaPdfAl(f){
       else{try{son=(await r.json()).hata||""}catch(e){}}}
     catch(e){son=e.name==="AbortError"?"zaman aşımı":"köprüye ulaşılamadı"}finally{clearTimeout(t)}}
   throw new Error(son||"PDF alınamadı")}
+/* v317: Orijinal fatura PDF'leri Supabase'deki gizli depoda da tutulur (fatura-pdf/<firma>/<ettn>.pdf); telefon köprü olmadan oradan okur.
+   Dükkan bilgisayarında (köprü varken) son 90 günün PDF'leri arka planda yavaş yavaş depoya kaydedilir, 90 günden eskiler depodan silinir.
+   Eski bir fatura bilgisayarda açılırsa o da depoya yazılır (sonraki temizlikte yine silinir). Telefonda PDF sayfaları resim olarak çizilir
+   (telefon tarayıcıları PDF'i pencere içinde gösteremiyor). */
+const FPDF_KOVA="fatura-pdf",FPDF_GUN=90;
+const fpdfAd=f=>String(f.ettn||"").replace(/[^\w-]/g,"")+".pdf",fpdfYol=f=>firmaId+"/"+fpdfAd(f);
+async function fpdfDepodan(f){if(!sb||!firmaId||!f.ettn)return null;
+  try{const {data,error}=await sb.storage.from(FPDF_KOVA).download(fpdfYol(f));if(error||!data||data.size<500)return null;return new Blob([data],{type:"application/pdf"})}catch(e){return null}}
+async function fpdfDepoya(f,b){if(!sb||!firmaId||!f.ettn||!b||state.readonly)return false;
+  try{const {error}=await sb.storage.from(FPDF_KOVA).upload(fpdfYol(f),b,{upsert:true,contentType:"application/pdf"});return !error}catch(e){return false}}
+async function pdfSayfalariCiz(b,kap){
+  await loadScript(PDFJS.worker);await loadScript(PDFJS.lib);
+  const lib=window.pdfjsLib||window["pdfjs-dist/build/pdf"];if(!lib)throw new Error("load");try{lib.GlobalWorkerOptions.workerSrc=PDFJS.worker}catch(e){}
+  const doc=await lib.getDocument({data:new Uint8Array(await b.arrayBuffer()),isEvalSupported:false}).promise;kap.innerHTML="";
+  const gen=Math.max(300,kap.clientWidth||360),dpr=Math.min(2,window.devicePixelRatio||1);
+  for(let p=1;p<=Math.min(doc.numPages,20);p++){const pg=await doc.getPage(p),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:gen/v1.width*dpr});
+    const c=document.createElement("canvas");c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+    c.style.cssText="width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:8px";kap.appendChild(c);
+    await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise}}
+let _fpdfArka=null;
+async function fpdfArkaPlan(){
+  if(_fpdfArka||state.readonly||!sb||!firmaId||!efatProfil()||!(state.faturalar||[]).length)return;const f0=firmaId;_fpdfArka=f0;
+  try{let k=null;try{k=await efkIstek("/durum",{},3000)}catch(e){}if(!k||!k.kurulu||k.profil!==efatProfil())return;   // köprü yalnız dükkan bilgisayarında
+    const depoda=new Set();for(let o=0;;o+=1000){const {data,error}=await sb.storage.from(FPDF_KOVA).list(f0,{limit:1000,offset:o});if(error)throw error;for(const x of data||[])depoda.add(x.name);if(!data||data.length<1000)break}
+    const sinir=new Date(Date.now()-FPDF_GUN*86400000).toISOString().slice(0,10),adF=new Map();for(const f of state.faturalar)if(f.ettn)adF.set(fpdfAd(f),f);
+    const sil=[...depoda].filter(n=>{const f=adF.get(n);return f&&String(f.tarih||"")<sinir});
+    for(let i=0;i<sil.length;i+=100){if(firmaId!==f0)return;await sb.storage.from(FPDF_KOVA).remove(sil.slice(i,i+100).map(n=>f0+"/"+n))}
+    const eksik=state.faturalar.filter(f=>f.ettn&&String(f.tarih||"")>=sinir&&!depoda.has(fpdfAd(f))).sort((a,b)=>String(b.tarih||"").localeCompare(String(a.tarih||"")));
+    let hata=0;
+    for(const f of eksik){if(firmaId!==f0)return;
+      try{const b=await faturaPdfAl(f);if(await fpdfDepoya(f,b))hata=0;else if(++hata>=5)return}catch(e){if(++hata>=5)return}
+      await new Promise(r=>setTimeout(r,2500))}}
+  catch(e){console.warn("Fatura PDF aktarımı:",e)}finally{if(_fpdfArka===f0)_fpdfArka=null}}
 // opts.wa: fatura yeni kesildi ve "kesilince WhatsApp'tan gönder" seçili; üstte büyük gönder düğmesi gösterilir (tek dokunuş)
 function faturaGorModal(id,opts={}){
   const f=state.faturalar.find(x=>x.id===id);if(!f)return;let pdf=null,pdfUrl="";
@@ -2474,12 +2511,21 @@ function faturaGorModal(id,opts={}){
     ${opts.wa&&f.tur==="satis"?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:#25D366"><b style="flex:1;min-width:200px">✓ Fatura kesildi. Müşteriye gönderin:</b><button type="button" data-m="wa" style="background:#25D366;color:#fff;border-color:#25D366;padding:12px 18px;font-size:1rem;font-weight:700">📲 WhatsApp'tan gönder${waTel?" · "+esc(waTel):""}</button></div>`:""}
     <div class="muted" id="fgDurum" role="status" style="font-size:.85rem"></div>
     <iframe id="fgCerceve" title="Fatura ${esc(f.no)}" style="width:100%;height:80vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>
+    <div id="fgSayfalar" hidden></div>
     <div class="modal-foot">${f.tur==="satis"?`<button type="button" data-m="wa" style="background:#25D366;color:#fff;border-color:#25D366">WhatsApp'tan gönder</button>`:""}<button type="button" data-m="yazdir">🖨 Yazdır</button><button type="button" data-m="indir">İndir</button><button type="button" class="primary" data-m="close">Kapat</button></div>`,
   root=>{root.style.maxWidth="min(1200px,96vw)";const c=root.querySelector("#fgCerceve"),d=root.querySelector("#fgDurum");
-    const ozet=neden=>{try{c.removeAttribute("src");c.srcdoc=teklifHtml(faturaBelge(f))}catch(e){}d.innerHTML=`<span style="color:var(--out)">Orijinal fatura açılamadı${neden?" ("+esc(neden)+")":""}; programdaki bilgilerden hazırlanan özet gösteriliyor.</span>${f.ettn?" Orijinali görmek için programı e-Fatura köprüsünün kurulu olduğu bilgisayarda açın.":" Bu fatura e-Faturam'dan alınmadığı için orijinali programda yok."}`};
+    const ozet=neden=>{try{c.removeAttribute("src");c.srcdoc=teklifHtml(faturaBelge(f))}catch(e){}d.innerHTML=`<span style="color:var(--out)">Orijinal fatura açılamadı${neden?" ("+esc(neden)+")":""}; programdaki bilgilerden hazırlanan özet gösteriliyor.</span>${f.ettn?" Son 3 ayın faturaları, dükkan bilgisayarında program açıkken telefona otomatik aktarılır; daha eski bir faturayı telefonda görmek için önce dükkan bilgisayarında bir kez açın.":" Bu fatura e-Faturam'dan alınmadığı için orijinali programda yok."}`};
     const kapat=()=>{if(pdfUrl)setTimeout(()=>URL.revokeObjectURL(pdfUrl),1000);closeModal()};
-    if(f.ettn&&efatProfil()){d.textContent="Orijinal fatura e-Faturam'dan alınıyor…";
-      faturaPdfAl(f).then(b=>{if(!root.isConnected)return;pdf=b;pdfUrl=URL.createObjectURL(b);c.src=pdfUrl;d.textContent="e-Faturam'daki orijinal fatura."}).catch(e=>{if(root.isConnected)ozet(e.message)})}
+    // v317: PDF önce depodan (telefon da okur), yoksa köprüden alınır ve depoya yazılır. Tarayıcı PDF gösteremiyorsa (telefon) sayfalar resim olarak çizilir.
+    const goster=b=>{pdf=b;pdfUrl=URL.createObjectURL(b);const sy=root.querySelector("#fgSayfalar");
+      if(navigator.pdfViewerEnabled!==false&&!matchMedia("(max-width:700px)").matches){c.src=pdfUrl;return}
+      c.hidden=true;sy.hidden=false;sy.innerHTML=`<div class="muted" style="font-size:.85rem;padding:8px">Sayfalar hazırlanıyor…</div>`;
+      pdfSayfalariCiz(b,sy).catch(()=>{sy.hidden=true;c.hidden=false;c.src=pdfUrl})};
+    if(f.ettn){d.textContent="Orijinal fatura alınıyor…";
+      (async()=>{let b=await fpdfDepodan(f);
+        if(!b&&efatProfil()){try{b=await faturaPdfAl(f);fpdfDepoya(f,b)}catch(e){if(root.isConnected)ozet(e.message);return}}
+        if(!root.isConnected)return;if(!b){ozet("");return}
+        goster(b);d.textContent="e-Faturam'daki orijinal fatura."})()}
     else ozet("");
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const a=b.dataset.m;
       if(a==="close")kapat();
@@ -9556,7 +9602,8 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="pzPaket")pzPaketModal(id);
   else if(a==="makbuz"){const h=state.hareketler.find(x=>x.id===id);if(h)makbuzModal(h)}
   else if(a==="fTemizle"){ui.fDurum="";ui.fAy="";ui.fCari="";ui.fAra="";render()}
-  else if(a==="fSekme"){ui.fTur=id==="satis"?"satis":"alis";fatSecim.clear();render()}
+  else if(a==="fSekme"){ui.fTur=id==="satis"?"satis":"alis";fatSecim.clear();ui.fGoster=0;render()}
+  else if(a==="fDahaFazla"){ui.fGoster=(Number(ui.fGoster)||FAT_SAYFA)+FAT_SAYFA;render()}
   else if(a==="ajYeni")ajandaForm(null,b.dataset.t);
   else if(a==="odYeni")ajandaForm(null,null,{h:b.dataset.h!=null?Number(b.dataset.h):null});
   else if(a==="ajDuzenle"){const x=state.ajanda.find(y=>y.id===id);if(x)ajandaForm(x)}
@@ -9982,6 +10029,7 @@ async function veriBaslat(){
   pzTIYenile();// sunucu gönderim sırası / bu cihazda yarım kalan gönderim varsa sol alt bant
   setTimeout(()=>efatSenk(false),4000);
   if(!window._efatZamanlayici)window._efatZamanlayici=setInterval(()=>{if(!document.hidden)efatSenk(false)},15*60*1000);
+  setTimeout(()=>fpdfArkaPlan(),90000);if(!window._fpdfZamanlayici)window._fpdfZamanlayici=setInterval(()=>fpdfArkaPlan(),30*60*1000);/* v317: son 3 ayın fatura PDF'leri depoya (yalnız köprülü bilgisayarda çalışır) */
   if(!window._pzCanliZamanlayici)window._pzCanliZamanlayici=setInterval(()=>pzCanliYenile(),3*60000);
 }
 /* Yedek */
