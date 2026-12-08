@@ -2484,7 +2484,9 @@ function pzPk(u,p){const k=Math.floor(Number(((u&&u.pzPaket)||{})[p])||1);return
 /* Pazarama'da 75 TL altı ürünler çarpanlı fiyatla satılır (Seyfi kuralı, 2026-12-05 kullanıcı: Arvenato da aynı):
    P<25 ×3 · 25≤P<50 ×2,5 · 50≤P<75 ×2, sonuç ,90'a (tam kısım + 0,90). P≥75 birebir. Yalnız ilan AÇARKEN kullanılır. */
 function pzCarpanliFiyat(P){P=Number(P)||0;if(!(P>0)||P>=75)return P;const k=P<25?3:P<50?2.5:2;return r2(Math.floor(r2(P*k))+0.9)}
-const pzPF=(u,p,f)=>r2((Number(f)||0)*pzPk(u,p)),pzPS=(u,p,s)=>Math.max(0,Math.floor((Number(s)||0)/pzPk(u,p)));
+/* v313 (2026-12-08, kullanıcı): ARVENATO firması AMAZON fiyatı: programdaki satış fiyatı 100 TL altındaysa +50 TL eklenir (ör. 60 → 110). 100 TL ve üstü birebir. Seyfi firması ve diğer pazaryerleri etkilenmez. */
+const pzAmzEk=(p,f)=>p==="amazon"&&f>0&&f<100&&/arvenato/i.test(state.firma||"")?50:0;
+const pzPF=(u,p,f)=>{f=Number(f)||0;return r2((f+pzAmzEk(p,f))*pzPk(u,p))},pzPS=(u,p,s)=>Math.max(0,Math.floor((Number(s)||0)/pzPk(u,p)));
 // v261: stok gönderimi kapalı (pzStokKapali) ürünlerde bile gerçek stoğun gittiği pazaryerleri (ayar › pazaryeriTest.stokAcikPz, ör. ["amazon"])
 const pzStokAcikPz=()=>{const a=((state.ayarEk||{}).pazaryeriTest||{}).stokAcikPz;return Array.isArray(a)?a.map(String):[]};
 // Ortak stokta (başka firmayla paylaşılan) ürünün stoğu = kendi stoğu + havuzdaki öteki kartların stoğu
@@ -3224,7 +3226,7 @@ function pzFsHataUygula(){const f=firmaId,A="arv-fs-geri-"+f;let isle;try{isle=n
 // is: [{u,p,islem:"fiyatGonder"|"stokGonder",satis?,stok?,buyuk?}]
 async function pzFsSiraya(is){if(!is.length)return 0;
   // Paketli ilanlar: program değerleri o pazaryerinin birimine çevrilir (fiyat × paket, stok ÷ paket). ham: değer zaten pazaryeri için girilmiş
-  is=is.map(x=>x.ham||pzPk(x.u,x.p)===1?x:{...x,satis:x.satis!=null?pzPF(x.u,x.p,x.satis):x.satis,stok:x.stok!=null?pzPS(x.u,x.p,x.stok):x.stok,ham:true});
+  is=is.map(x=>x.ham||(pzPk(x.u,x.p)===1&&!pzAmzEk(x.p,Number(x.satis)||0))?x:{...x,satis:x.satis!=null?pzPF(x.u,x.p,x.satis):x.satis,stok:x.stok!=null?pzPS(x.u,x.p,x.stok):x.stok,ham:true});
   // Fiyat gönderilen her ilana programdaki güncel stok da birlikte gider (ikisi tek seferde güncellenir); stok zaten gönderiliyorsa eklenmez
   // Hepsiburada / İdefix: fiyat ve stok aynı istekte gider; ayrı stok işi o an ilanda görünen ESKİ fiyatı geri yazıyordu (2026-11-27).
   // Bu yüzden orada stok, fiyat işinin içine konur (ayrıca istenen stok varsa o, yoksa programdaki stok) ve ayrı stok işi gönderilmez.
