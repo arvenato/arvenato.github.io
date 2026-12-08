@@ -360,6 +360,8 @@ body.kapali header.top,body.kapali .wrap>main{display:none}
      İçerik yana taşmasın: sekme şeridi ekran genişliğinde kalır (yana kayar), ana alan yana taşanı keser. */
   .section-head .filters[role="tablist"]{max-width:100%;min-width:0}
   .wrap{overflow-x:clip}
+  /* v315: sipariş seçim çubuğu (Kargoda / Teslim edildi / İptal düğmeleri) telefonda ekranın üstüne yapışıp siparişleri kapatıyordu */
+  .pz-sec-bar{position:static!important}
   /* v313: Pazaryeri siparişleri telefonda toplama listesi gibi: her sipariş tam genişlik bir kart, çok ürünlü sipariş kırmızı çerçeveli,
      ürünler resim solda + bilgi sağda, düğmeler alta yayılır (masaüstü tablo genişlikleri telefonda iptal) */
   table.kart.sip-tablo tr{padding:10px 12px;margin-bottom:12px;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
@@ -5557,7 +5559,7 @@ const pzSipSec=new Set();
 function pzSipSecilen(pzAd){return (pz.siparisler||[]).filter(s=>pzSipSec.has(pzAd+"|"+s.paketId))}
 function pzSipSecBar(l,pzAd){const sec=pzSipSecilen(pzAd);if(!sec.length)return `<div class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip toplu işlem yapabilirsiniz (ör. kargo fişlerini tek seferde yazdırma).</div>`;
   const yaz=sec.filter(s=>String(s.kargoTakip||"").trim()&&!/Cancelled|Returned|UnSupplied/.test(s.durum)).length;
-  return `<div class="notice" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5"><b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b>
+  return `<div class="notice pz-sec-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5"><b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b>
     <button class="small primary" type="button" data-act="pzSecKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzSecIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(s=>pzIslemeAlinir(s,pzAd)).length)}${(n=>n?`<button class="small danger" type="button" data-act="pzSecIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(s=>pzIptalEdilir(s,pzAd)).length)}
     <button class="small" type="button" data-act="pzSecHepsi">Bu sayfadakilerin hepsini seç (${_pzSyfN})</button>
     <button class="small ghost" type="button" data-act="pzSecTemizle">Seçimi temizle</button></div>`}
@@ -8384,7 +8386,7 @@ const pzSyfAnahtar=p=>[p,pzAsama(),ui.pzDurum||"",ui.pzKargo||"",ui.pzAra||"",ui
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||t.dataset.pzboyut===undefined)return;ui.pzBoyut=Number(t.value)||100;try{localStorage.setItem("pz-sayfa-boyut",String(ui.pzBoyut))}catch(_){}ui.pzSayfa=1;render()});
 function pzAsamaHtml(say){const a=pzAsama();return `<span role="tablist" aria-label="Sipariş aşaması" style="display:inline-flex;gap:6px;flex-wrap:wrap">${PZ_ASAMA.map(([k,ad])=>`<button class="small ${a===k?"primary":""}" type="button" data-act="pzAsama" data-id="${k}" role="tab" aria-selected="${a===k}">${ad} <b>${(say[k]||0).toLocaleString("tr-TR")}</b></button>`).join("")}</span>`}
 function pzHSecBar(l,ek){const sec=pzHSecilen(),yaz=sec.filter(({s})=>pzHYazilir(s)).length,bek=l.filter(({s})=>pzKargoBekler(s)).length;
-  return `<div class="${sec.length?"notice":""}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5;${sec.length?"":"padding:2px 0"}">${ek||""}
+  return `<div class="pz-sec-bar ${sec.length?"notice":""}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5;${sec.length?"":"padding:2px 0"}">${ek||""}
     ${sec.length?`<b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b><button class="small primary" type="button" data-act="pzHKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzHIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(({s,k})=>pzIslemeAlinir(s,k)).length)}${(n=>n?`<button class="small danger" type="button" data-act="pzHIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(({s,k})=>pzIptalEdilir(s,k)).length)}`:`<span class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip kargo fişlerini tek seferde yazdırabilirsiniz.</span>`}
     <button class="small primary" type="button" data-act="pzToplama" title="Siparişlerdeki ürünleri tek listede toplar (en çok istenen üstte)">🧺 Toplama listesi</button>
     <button class="small" type="button" data-act="pzHBekleyen" ${bek?"":"disabled"}>📦 Kargo bekleyenleri seç (${bek})</button>
