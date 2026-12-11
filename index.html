@@ -6683,7 +6683,7 @@ function pzStokHtml(){
    Bu aşamada pazaryerlerine hiçbir şey yazılmaz (yalnızca okuma). N11'de marka kategorinin "Marka" özelliğidir; Shopify'da
    ürün türü = kategori adı, satıcı = marka adı (serbest). */
 // Amazon: kategori yerine "ürün türü" eşleştirilir; marka serbest yazıdır (programdaki marka adı), marka eşleştirmesi istemez
-const PZ_ES_PZ=["trendyol","n11","pazarama","idefix","amazon","hepsiburada"],PZ_ES_MARKA=PZ_ES_PZ.filter(p=>p!=="amazon"&&p!=="hepsiburada");
+const PZ_ES_PZ=["trendyol","n11","pazarama","idefix","amazon","hepsiburada","ozon"],PZ_ES_MARKA=PZ_ES_PZ.filter(p=>p!=="amazon"&&p!=="hepsiburada");
 const pzEs=()=>JSON.parse(JSON.stringify((state.ayarEk||{}).pzEslesme||{kategori:{},marka:{}}));
 const pzEsKat=(kat,p)=>((((state.ayarEk||{}).pzEslesme||{}).kategori||{})[kat]||{})[p]||null;
 const pzEsMarka=(m,p)=>((((state.ayarEk||{}).pzEslesme||{}).marka||{})[m]||{})[p]||null;
