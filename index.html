@@ -6347,7 +6347,7 @@ async function pzFaturalandir(s){
       <div class="filters" style="gap:8px;align-items:center"><label>Ünvan / ad <input id="pfAd" value="${esc(f.alici.ad)}" style="width:280px" autocomplete="off"></label>
         <label>VKN / TCKN <input id="pfVkn" value="${esc(f.alici.vkn==="11111111111"?"":f.alici.vkn)}" inputmode="numeric" maxlength="11" placeholder="bireysel: boş" style="width:130px" autocomplete="off"></label>
         <label>Vergi dairesi <input id="pfVd" value="${esc(f.alici.vergiDairesi)}" style="width:150px" autocomplete="off"></label></div>
-      <div class="muted" id="pfAdres">${esc([f.alici.adres,f.alici.ilce,f.alici.il].filter(Boolean).join(" · "))}</div>
+      <div class="filters" style="gap:8px;align-items:center" id="pfAdres"><label>Adres <input id="pfAdr" value="${esc(f.alici.adres)}" style="width:340px" placeholder="Mahalle, cadde/sokak, no" autocomplete="off"></label><label>İlçe <input id="pfIlce" value="${esc(f.alici.ilce)}" style="width:130px" autocomplete="off"></label><label>İl <input id="pfIl" value="${esc(f.alici.il)}" style="width:120px" autocomplete="off"></label></div>
       <div id="pfEksik"></div></div>
     ${paketle?`<div class="filters" style="align-items:center;font-size:.88rem;gap:8px"><b>📦 Önce Hepsiburada'da paketlenecek:</b><label>Desi <input id="pfDesi" type="number" min="1" max="500" value="${desi0}" style="width:80px"></label><label>Koli <input id="pfKoli" type="number" min="1" max="20" value="1" style="width:70px"></label></div>`:""}
     <div id="pfTablo">${tablo()}</div>
@@ -6359,9 +6359,10 @@ async function pzFaturalandir(s){
     <div class="modal-foot">${linkBekle?"":`<button type="button" class="ghost small" data-m="kapat-canli" title="Faturalandır yalnız TEST hesabına göndersin">Gerçek faturayı kapat</button>`}<button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="kes" disabled>${linkBekle?`Faturayı ${esc(PA)} tarafına gönder`:paketle?"Paketle ve faturayı kes (gerçek)":"Faturayı kes (gerçek)"}</button></div>`,
   async root=>{root.style.maxWidth="900px";const kb=root.querySelector("#pfKopru"),gb=root.querySelector("[data-m=kes]"),er=root.querySelector("#pfErr"),du=root.querySelector("#pfDurum");let durum=null,okunuyor=false;const p=efatProfil();
     const q=id=>root.querySelector(id);
+    const pfAdrYaz=()=>{const aa=q("#pfAdr");if(aa){aa.value=f.alici.adres||"";q("#pfIlce").value=f.alici.ilce||"";q("#pfIl").value=f.alici.il||""}};
     const guncelle=()=>{if(linkBekle){gb.disabled=!(durum&&durum.ortam==="canli"&&durum.profil===p);return}
       const ad=q("#pfAd"),vk=q("#pfVkn"),vd=q("#pfVd");
-      if(ad){const v=String(vk.value||"").replace(/\D/g,"");f.alici=Object.assign({},f.alici,{ad:ad.value.trim(),vkn:v||"11111111111",vergiDairesi:vd.value.trim()});f.tip=/^\d{10}$/.test(f.alici.vkn)?"EFATURA":"EARSIV"}
+      if(ad){const v=String(vk.value||"").replace(/\D/g,"");f.alici=Object.assign({},f.alici,{ad:ad.value.trim(),vkn:v||"11111111111",vergiDairesi:vd.value.trim()});const aa=q("#pfAdr"),ai=q("#pfIlce"),al=q("#pfIl");if(aa)f.alici=Object.assign({},f.alici,{adres:aa.value.trim(),ilce:ai.value.trim(),il:al.value.trim()});f.tip=/^\d{10}$/.test(f.alici.vkn)?"EFATURA":"EARSIV"}
       hesapla();const tb=q("#pfTablo");if(tb)tb.innerHTML=tablo();
       const tp=q("#pfTip");if(tp)tp.innerHTML=`<b>${esc(f.tip==="EFATURA"?"e-Fatura":"e-Arşiv")}</b> <span class="muted">(gönderimde mükellef sorgusuyla kesinleşir)</span>`;
       const ek=eksikL(),ex=q("#pfEksik");
@@ -6382,7 +6383,7 @@ async function pzFaturalandir(s){
         if(ek.tckn==="11111111111")delete ek.tckn;
         if(r&&r.paketNo&&!s.hbPaketNo)s.hbPaketNo=String(r.paketNo);
         if(Object.keys(ek).length){f=pzFaturaVeri(Object.assign({},s,ek));const ad=q("#pfAd"),vk=q("#pfVkn"),vd=q("#pfVd");
-          if(ad){ad.value=f.alici.ad;vk.value=f.alici.vkn==="11111111111"?"":f.alici.vkn;vd.value=f.alici.vergiDairesi}}
+          if(ad){ad.value=f.alici.ad;vk.value=f.alici.vkn==="11111111111"?"":f.alici.vkn;vd.value=f.alici.vergiDairesi}pfAdrYaz()}
         du.textContent=ek.vergiNo||ek.tckn?"Fatura bilgileri Hepsiburada'dan alındı.":"Hepsiburada bu sipariş için vergi numarası vermedi; şirket faturasıysa elle girin."}
       catch(e){du.textContent="Hepsiburada'dan fatura bilgisi okunamadı ("+(e.message||e)+"); bilgileri kontrol edin."}
       okunuyor=false}
@@ -6391,12 +6392,12 @@ async function pzFaturalandir(s){
         for(const k of ["musteri","firma","vergiNo","vergiDairesi","tckn","adres","il","ilce","eposta"])if(r&&String(r[k]||"").trim())ek[k]=String(r[k]).trim();
         f=pzFaturaVeri(Object.assign({},s,ek));const ad=q("#pfAd"),vk=q("#pfVkn"),vd=q("#pfVd");
         if(ad){ad.value=f.alici.ad;vk.value=f.alici.vkn==="11111111111"?"":f.alici.vkn;vd.value=f.alici.vergiDairesi}
-        const am=q("#pfAdres");if(am)am.textContent=[f.alici.adres,f.alici.ilce,f.alici.il].filter(Boolean).join(" · ");
-        du.textContent=ek.adres?"Alıcı bilgileri Amazon'dan alındı.":"Amazon alıcı adresini vermedi"+(r&&r.not?" ("+r.not+")":"")+"."}
+        pfAdrYaz();
+        du.textContent=ek.adres?"Alıcı bilgileri Amazon'dan alındı.":"Amazon alıcı adresini vermedi; adresi Seller Central'daki siparişten bakıp yukarıya elle yazın."}
       catch(e){du.textContent="Amazon'dan alıcı bilgisi okunamadı ("+(e.message||e)+"). Amazon'da kişisel veri izni (PII) alınmadan adres gelmez."}
       okunuyor=false}
     guncelle();
-    root.addEventListener("input",e=>{if(e.target.closest("#pfAd,#pfVkn,#pfVd"))guncelle()});
+    root.addEventListener("input",e=>{if(e.target.closest("#pfAd,#pfVkn,#pfVd,#pfAdr,#pfIlce,#pfIl"))guncelle()});
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
       if(m==="kapat-canli"){if(await (hb?pzFatHbAyarla(false):gen?pzFatPzAyarla(pzK,false):pzFatCanliAyarla(false)))closeModal();return}
       if(m!=="kes"||!durum||durum.ortam!=="canli"||durum.profil!==p)return;
