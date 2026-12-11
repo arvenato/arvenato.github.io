@@ -6697,7 +6697,7 @@ async function pzOzellikler(p,id){const k=p+":"+id;if(_pzOzOnb[k])return _pzOzOn
 const pzMarkaOz=o=>/^marka$/i.test(String(o.ad||"").trim());
 /* Ürün açmaya hazırlık: bir ürünün bir pazaryerinde açılabilmesi için eksikleri (boş liste = hazır).
    Ürüne özel zorunlu özellik değerleri urun.pzOzellik[pz][attrId]={ad,degerId,deger}; boşsa kategori eşleştirmesindeki varsayılan kullanılır. */
-const PZ_ACMA=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada"],PZ_DESI_ZORUNLU=["trendyol","pazarama","idefix","hepsiburada"];
+const PZ_ACMA=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada","ozon"],PZ_DESI_ZORUNLU=["trendyol","pazarama","idefix","hepsiburada"];
 // EAN/GTIN kontrol hanesi (Amazon geçersiz barkodu reddeder)
 const pzEanGecerli=s=>{s=String(s||"").trim();if(!/^\d{8,14}$/.test(s))return false;const d=s.split("").map(Number),c=d.pop();return (10-d.reverse().reduce((a,x,i)=>a+x*(i%2?1:3),0)%10)%10===c};
 // Amazon için EAN: barkod alanı dükkan kodu olabilir ("SYF8693043145641", "SYF8684089398832-PEMBE"); içinde geçerli bir EAN/UPC varsa o kullanılır
@@ -6737,7 +6737,8 @@ function pzHazirlik(u,p){const ek=[];
   if(p==="shopify")return ek;
   const kat=String(u.kategori||"").trim(),mk=String(u.marka||"").trim(),e=kat?pzEsKat(kat,p):null;
   if(!kat)ek.push("kategori");else if(!e)ek.push("kategori eşleştirmesi");
-  if(!mk)ek.push("marka");else if(PZ_ES_MARKA.includes(p)&&!pzEsMarka(mk,p))ek.push("marka eşleştirmesi");
+  // Ozon: eşleşmeyen marka "Нет бренда" (markasız) gider (2026-12-11 kullanıcı kararı)
+  if(!mk)ek.push("marka");else if(PZ_ES_MARKA.includes(p)&&p!=="ozon"&&!pzEsMarka(mk,p))ek.push("marka eşleştirmesi");
   if(e){const oz={...(e.ozellik||{}),...(((u.pzOzellik||{})[p])||{})};
     // Amazon: zorunlu alan listesi eşleştirmede saklanır; ürün adından dolanlar (renk, boyut…) eksik sayılmaz
     if(p==="amazon"&&Array.isArray(e.zorunluIds)){pzAmzOto(u,oz,e.zorunluIds.map(id=>({id,ad:id,zorunlu:true})));const eks=e.zorunluIds.filter(id=>!(oz[id]&&(oz[id].degerId||oz[id].deger)));if(eks.length)ek.push(`${eks.length} zorunlu özellik`)}
@@ -6792,7 +6793,7 @@ async function pzKokIlanVar(u,p){if(!u.ortakFirma||!u.ortakUrun||!sb)return fals
   if(p==="hepsiburada"){const hm=await pzHbKokHarita(kf);return hm.has(pzKimlik(pzAmzEan(u.barkod)||u.barkod))}
   return (await pzKokIlanHarita(kf,p)).has(String(u.ortakUrun))}
 async function pzUrunGovde(u,p){
-  if(u._oto){let kv=false;try{kv=await pzKokIlanVar(u,p)}catch(err){return {ek:[err.message||String(err)],govde:null,yol:""}}
+  if(u._oto){let kv=false;try{kv=p==="ozon"?false:await pzKokIlanVar(u,p)}catch(err){return {ek:[err.message||String(err)],govde:null,yol:""}}
     // Arvenato markasıyla açılacaksa o pazaryerindeki marka eşleştirmesi gerçekten "Arvenato" olmalı (eski otomatik eşleştirmeler
     // Arvenato'yu Seyfi Kırtasiye markasına bağlamıştı: öyle gönderilirse ürün Seyfi markasıyla açılır)
     if(!kv&&pzYeniMarka(u.marka)===PZ_YENI_MARKA&&["n11","idefix","pazarama","trendyol"].includes(p)){const e=pzEsMarka(PZ_YENI_MARKA,p);
@@ -6911,6 +6912,23 @@ async function pzUrunGovde(u,p){
   if(p==="idefix"){const ay=pzUrunAyar().idefix||{};
     return {ek,govde:{products:[{barcode:bk,title:ad,productMainId:ana,brandId:sayi(mk&&mk.id),categoryId:sayi(e&&e.id),inventoryQuantity:stok,vendorStockCode:kod,desi,description:acikHtml,price:fiyat,comparePrice:fiyat,vatRate:kdv,deliveryDuration:Number(ay.teslim)||1,deliveryType:"regular",
       images:gor.map(url=>({url})),attributes:ozl.map(([id,v])=>({attributeId:sayi(id),attributeValueId:v.degerId?sayi(v.degerId):null,customAttributeValue:v.degerId?null:v.deger}))}]}}}
+  /* 2026-12-11 Ozon (/v3/product/import): kategori "katId-türId"; marka eşleşmezse "Нет бренда" (126745801); model adı (9048) stok kodu
+     (aynı adlı ürünler tek kartta birleşmesin). Fiyat TL gider (fiyatTl = fiyat × çarpan + ek), sunucu ilan para birimine çevirir.
+     Ölçüler desiden küp olarak, ağırlık ayardaki varsayılan. Açıklama düz yazı (4191). Stok gönderilmez. */
+  if(p==="ozon"){const ay=pzUrunAyar().ozon||{},pb=String(ay.pb||"").toUpperCase();
+    if(!pb)ek.push("Ozon para birimi (Ürün açma ayarları)");
+    const [ki,ti]=String(e&&e.id||"").split("-"),at=[],ekle=(id,values)=>at.push({complex_id:0,id:Number(id),values});
+    ekle(85,[mk&&mk.id?{dictionary_value_id:Number(mk.id),value:String(mk.ad||"")}:{dictionary_value_id:126745801,value:"Нет бренда"}]);
+    ekle(9048,[{value:ana}]);
+    for(const [id,v] of ozl){if(["85","9048","4180","4191"].includes(String(id)))continue;
+      ekle(id,[v.degerId?{dictionary_value_id:Number(v.degerId),value:String(v.deger||"")}:{value:String(v.deger)}])}
+    const duz=acik.replace(/<br\s*\/?>|<\/(div|p|li|h\d|tr)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&[a-z#0-9]+;/gi," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim()||ad;
+    ekle(4191,[{value:duz.slice(0,6000)}]);
+    const kenar=Math.max(10,Math.round(Math.cbrt(desi*3000)*10)),gr=Math.max(1,Math.round(Number(ay.agirlik)||200));
+    const tl=Math.round((fiyat*(Number(ay.carpan)||1)+(Number(ay.ek)||0))*100)/100;
+    return {ek,govde:{items:[{offer_id:ana,name:ad,...(pzEanGecerli(bk)?{barcode:bk}:{}),description_category_id:Number(ki)||0,type_id:Number(ti)||0,
+      currency_code:pb||"TRY",price:"0",old_price:"0",fiyatTl:tl,vat:"0",depth:kenar,width:kenar,height:kenar,dimension_unit:"mm",weight:gr,weight_unit:"g",
+      images:gor,primary_image:gor[0]||"",attributes:at}]}}}
   return {ek:["bilinmeyen pazaryeri"],govde:null}}
 function pzUrunAyarModal(){const ay=pzUrunAyar(),n=ay.n11||{},i=ay.idefix||{};
   openModal(`<div class="section-head"><h2>⚙️ Ürün açma ayarları</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
@@ -6921,11 +6939,18 @@ function pzUrunAyarModal(){const ay=pzUrunAyar(),n=ay.n11||{},i=ay.idefix||{};
     <div class="grid2"><div class="field"><label for="uaAmzG">Amazon garanti açıklaması</label><input id="uaAmzG" maxlength="200" value="${esc((ay.amazon||{}).garanti||"Garanti bulunmamaktadır")}"></div>
       <div class="field"><label for="uaHbG">Hepsiburada garanti süresi (ay)</label><input id="uaHbG" type="number" min="0" max="120" step="1" value="${esc(String((ay.hepsiburada||{}).garanti??0))}"></div></div>
     <div class="field"><label for="uaAmzGen">Amazon'da “Genel” (markasız) olarak gönderilecek markalar (virgülle ayırın)</label><input id="uaAmzGen" value="${esc(pzAmzGenericListe().join(", "))}"><div class="muted" style="font-size:.78rem">Amazon'da tescilli olmayan kendi markanız gibi: bu markalardaki ürünler Amazon'a marka ve üretici “Genel” yazılarak gönderilir.</div></div>
+    <div class="grid2"><div class="field"><label for="uaOzPb">Ozon ilan para birimi</label><select id="uaOzPb">${["","USD","RUB","CNY","EUR","TRY"].map(x=>`<option value="${x}" ${(ay.ozon||{}).pb===x?"selected":""}>${x||"— seçin —"}</option>`).join("")}</select><div class="muted" style="font-size:.78rem">Ozon satıcı panelinde ürün fiyatlarının yazıldığı para birimi. TL fiyat TCMB kuruyla çevrilir.</div></div>
+      <div class="field"><label for="uaOzAg">Ozon varsayılan paket ağırlığı (gram)</label><input id="uaOzAg" type="number" min="1" max="30000" step="1" value="${esc(String((ay.ozon||{}).agirlik??200))}"></div></div>
+    <div class="grid2"><div class="field"><label for="uaOzC">Ozon fiyat çarpanı</label><input id="uaOzC" type="number" min="0.5" max="10" step="0.01" value="${esc(String((ay.ozon||{}).carpan??1))}"></div>
+      <div class="field"><label for="uaOzE">Ozon fiyatına sabit ek (TL, kargo için)</label><input id="uaOzE" type="number" min="0" max="100000" step="0.01" value="${esc(String((ay.ozon||{}).ek??0))}"></div></div>
     <div class="err" id="uaErr"></div><div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="kaydet">Kaydet</button></div>`,
   root=>root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="kaydet")return;
     const v=id=>root.querySelector("#"+id).value.trim(),h=Number(v("uaN11H")),t=Number(v("uaIdx"));
     if(!(h>=0&&h<=30)||!(t>=0&&t<=30)){root.querySelector("#uaErr").textContent="Gün sayıları 0 ile 30 arasında olmalı.";return}
     const hg=Number(v("uaHbG"));if(!(hg>=0&&hg<=120)){root.querySelector("#uaErr").textContent="Hepsiburada garanti süresi 0 ile 120 ay arasında olmalı.";return}
+    const oc=Number(v("uaOzC")),oe=Number(v("uaOzE")),oa=Math.round(Number(v("uaOzAg")));
+    if(!(oc>=0.5&&oc<=10)||!(oe>=0)||!(oa>=1&&oa<=30000)){root.querySelector("#uaErr").textContent="Ozon çarpanı 0,5–10, ek 0 veya üstü, ağırlık 1–30000 gram olmalı.";return}
+    ay.ozon={pb:v("uaOzPb"),carpan:oc,ek:oe,agirlik:oa};
     b.disabled=true;await api.setDoc("ayar","pzUrunAyar",{...ay,n11:{sablon:v("uaN11").slice(0,100),hazirlik:h},idefix:{teslim:t},amazon:{...(ay.amazon||{}),garanti:v("uaAmzG").slice(0,200)||"Garanti bulunmamaktadır",generic:v("uaAmzGen").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).slice(0,50)},hepsiburada:{...(ay.hepsiburada||{}),garanti:hg}});closeModal();toast("Ürün açma ayarları kaydedildi")}))}
 /* Toplu ürün açma: seçili ürünleri bağlı pazaryerlerinde tek seferde açar.
    Ürün kartındaki tek tek açmayla aynı kurallar: önce her ürün × pazaryeri için hazır mı tablosu, onay, sırayla gönderim, sonuç takibi.
