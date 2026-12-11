@@ -5928,6 +5928,24 @@ const pzFatKayit=paketId=>((state.ayarEk||{})["tyfat-"+paketId])||null;
 const pzFatCanli=()=>!!(((state.ayarEk||{}).pzFaturaAyar||{}).canli);
 /* v309: Hepsiburada gerçek faturası ayrı anahtarla açılır (ayar/pzFaturaAyar.hepsiburada); Trendyol ayarından bağımsız (Yengeç kesen firmada kapalı kalır) */
 const pzFatHb=()=>!!(((state.ayarEk||{}).pzFaturaAyar||{}).hepsiburada);
+/* v319: n11, Pazarama, İdefix, Shopify, Amazon için gerçek fatura (ayar/pzFaturaAyar.<pazaryeri>; her biri ayrı açılır) */
+const PZ_FAT_GENEL=["n11","pazarama","idefix","shopify","amazon"];
+const pzFatPz=k=>k==="trendyol"?pzFatCanli():k==="hepsiburada"?pzFatHb():PZ_FAT_GENEL.includes(k)&&!!(((state.ayarEk||{}).pzFaturaAyar||{})[k]);
+const PZ_FAT_BILDIR={hepsiburada:"Fatura PDF'i Hepsiburada'daki pakete fatura linki olarak eklenir",n11:"Fatura PDF'i N11'deki siparişe eklenir",pazarama:"Fatura PDF linki Pazarama'daki siparişe eklenir",idefix:"İdefix'e fatura numarasıyla \"Faturalandı\" bildirilir",shopify:"Shopify'a bildirim gerekmez (fatura e-postayla müşteriye e-Faturam'dan gider)",amazon:"Fatura PDF'i Amazon'daki siparişe yüklenir"};
+async function pzFatPzAyarla(k,ac){if(state.readonly)return false;const PA=PZ_ADLAR[k]||k;
+  if(!confirm(ac?`${PA.toLocaleUpperCase("tr-TR")} İÇİN GERÇEK FATURA KESİMİ AÇILSIN MI?\n\n• Faturalandır, Trendyol e-Faturam canlı hesabından gerçek e-Fatura / e-Arşiv keser (GİB'e gider).\n• ${PZ_FAT_BILDIR[k]||""}.\n• Bu firmanın ${PA} faturalarını başka bir program kesiyorsa önce orada kapatın.\n• Her fatura ayrıca onay ister.\n\nAçılsın mı?`:`${PA} için gerçek fatura kesimi kapatılsın mı?`))return false;
+  await api.setDoc("ayar","pzFaturaAyar",Object.assign({},(state.ayarEk||{}).pzFaturaAyar||{},{[k]:!!ac,["zaman_"+k]:Date.now()}));
+  toast(PA+(ac?" için gerçek fatura kesimi açıldı":" için gerçek fatura kesimi kapatıldı"));return true}
+/* Gerçek fatura kapalı pazaryerinde Faturalandır: ya bu pazaryeri için açılır ya da eskisi gibi programa kayıt eklenir */
+function pzFatSecim(s,k){const PA=PZ_ADLAR[k]||k;
+  openModal(`<div class="section-head"><h2>🧾 Faturalandır · ${esc(PA)} sipariş ${esc(s.siparisNo)}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div class="panel" style="padding:12px;gap:8px;font-size:.9rem">
+      <div><button type="button" class="primary" data-m="ac">🧾 Gerçek e-Fatura kes</button> <span class="muted">${esc(PA)} için gerçek fatura kesimini açar: Trendyol e-Faturam'dan e-Fatura / e-Arşiv kesilir. ${esc(PZ_FAT_BILDIR[k]||"")}.</span></div>
+      <div><button type="button" class="ghost" data-m="ekle">➕ Yalnız programa kayıt ekle</button> <span class="muted">Fatura başka yerde kesildiyse: programa satış faturası kaydı eklenir (GİB'e gitmez).</span></div></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button></div>`,
+  root=>root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
+    if(m==="ekle"){closeModal();return pzFaturaEkle(s.paketId,k)}
+    if(m==="ac"&&await pzFatPzAyarla(k,true)){closeModal();s.pazaryeri=k;setTimeout(()=>pzFaturalandir(s),300)}}))}
 async function pzFatHbAyarla(ac){if(state.readonly)return false;
   if(!confirm(ac?"HEPSİBURADA İÇİN GERÇEK FATURA KESİMİ AÇILSIN MI?\n\n• Faturalandır, Trendyol e-Faturam canlı hesabından gerçek e-Fatura / e-Arşiv keser (GİB'e gider) ve PDF'ini Hepsiburada'daki pakete ekler.\n• Bu firmanın Hepsiburada faturalarını başka bir program (Yengeç vb.) kesiyorsa önce orada kapatın.\n• Her fatura ayrıca onay ister.\n\nAçılsın mı?":"Hepsiburada için gerçek fatura kesimi kapatılsın mı?"))return false;
   await api.setDoc("ayar","pzFaturaAyar",Object.assign({},(state.ayarEk||{}).pzFaturaAyar||{},{hepsiburada:!!ac,zamanHb:Date.now()}));
@@ -6138,7 +6156,8 @@ function pzHbPaketModal(s){
 async function pzFaturaModal(paketId,pzK){
   const s=(pz.siparisler||[]).find(x=>x.paketId===paketId&&(!pzK||(x.pazaryeri||pz.pazaryeri)===pzK))||(pzK?pzSipBul(paketId,pzK):null);if(!s){toast("Sipariş listede yok; önce siparişleri getirin");return}
   if(pzK&&!s.pazaryeri)s.pazaryeri=pzK;
-  if(s.pazaryeri==="hepsiburada"?pzFatHb():pzFatCanli())return pzFaturalandir(s);
+  if(pzFatPz(s.pazaryeri||"trendyol"))return pzFaturalandir(s);
+  if(pzK&&PZ_FAT_GENEL.includes(pzK)&&efatProfil()&&!state.readonly)return pzFatSecim(s,pzK);
   if(pzK&&pzK!=="trendyol")return pzFaturaEkle(paketId,pzK);
   const f=pzFaturaVeri(s);const kay=pzFatKayit(paketId);let govde=null,hata="";try{govde=pzFaturaGovde(f)}catch(e){hata=e.message||String(e)}
   const tl=k=>money(k/100);const tum=govde?govde.invoiceTotal.payableAmount:0;
@@ -6267,6 +6286,16 @@ async function pzOtoFatModal(){
 /* v309: Hepsiburada'da kesilen faturanın PDF'i e-Faturam'dan (köprü /pdf) alınır, "pz-fatura" deposuna (herkese açık, rastgele adlı)
    yüklenir ve linki Hepsiburada'daki pakete bildirilir. Her adımın sonucu ayar/tyfat-<paket> kaydına yazılır; yarıda kalırsa
    Faturalandır düğmesinden yalnız kalan adımlar (PDF / link) tekrarlanır, fatura ikinci kez kesilmez. */
+/* v319: N11 / Pazarama / Amazon: PDF linki (ya da dosyası) siparişe gönderilir; İdefix: "Faturalandı" + fatura no */
+async function pzFatPzBildir(s,kay,link,yaz,pdf64){const k=s.pazaryeri,PA=PZ_ADLAR[k]||k;yaz(PA+" tarafına fatura gönderiliyor…");
+  const iki=n=>String(n).padStart(2,"0"),d=new Date(kay.zaman||Date.now());
+  const tarih=`${d.getFullYear()}-${iki(d.getMonth()+1)}-${iki(d.getDate())}T${iki(d.getHours())}:${iki(d.getMinutes())}:${iki(d.getSeconds())}`;
+  const d0=s.durum;const r=k==="idefix"?await pzPaketGonder(s,"Invoiced",{faturaNo:String(kay.invoiceId),faturaLink:link})
+    :await pzPaketGonder(s,"fatura",Object.assign({faturaLink:link,faturaNo:String(kay.invoiceId),tarih,toplam:Number(kay.toplam)||0,kdv:Number(kay.kdv)||0},pdf64?{pdf64}:{}));
+  if(r&&r.zaten)s.durum=d0;
+  await api.setDoc("ayar","tyfat-"+s.paketId,Object.assign({},kay,{pdfLink:link,pzGonderildi:Date.now(),pzYanit:String(r&&(r.feedId||r.yanit)||"").slice(0,200)}));
+  return r}
+const pzFatPzGonder=(s,kay,du)=>pzHbFaturaGonder(s,kay,du);
 async function pzHbFaturaGonder(s,kay,du){const yaz=t=>{if(du)du.textContent=t};let link=kay.pdfLink||"";
   if(!link){yaz("Fatura PDF'i alınıyor…");let blob=null,son="";
     for(let i=0;i<4&&!blob;i++){if(i)await new Promise(r=>setTimeout(r,5000));
@@ -6274,12 +6303,15 @@ async function pzHbFaturaGonder(s,kay,du){const yaz=t=>{if(du)du.textContent=t};
         if(r.ok){const b=await r.blob();if(b.size>500)blob=b;else son="PDF boş geldi"}else{const j=await r.json().catch(()=>({}));son=j.hata||("köprü "+r.status)}}
       catch(e){son=e.message||String(e)}}
     if(!blob)throw new Error("Fatura PDF'i alınamadı ("+son+"). Köprünün çalıştığı bilgisayardan tekrar deneyin.");
+    /* v319: Amazon faturası (alıcının adı/adresi var) herkese açık depoya konmaz; PDF doğrudan sunucuya gider, oradan Amazon'a yüklenir */
+    if(s.pazaryeri==="amazon"){const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]||"");fr.onerror=()=>no(new Error("PDF okunamadı"));fr.readAsDataURL(blob)});return pzFatPzBildir(s,kay,"",yaz,b64)}
     yaz("PDF yükleniyor…");const rast=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2,12);
     const yol=`${firmaId}/${rast}.pdf`;
     const {error}=await sb.storage.from("pz-fatura").upload(yol,new Blob([blob],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
     if(error)throw new Error("PDF yüklenemedi: "+(error.message||error)+(/bucket|not found/i.test(error.message||"")?" (fatura deposu henüz kurulmamış)":""));
     link=sb.storage.from("pz-fatura").getPublicUrl(yol).data.publicUrl;kay=Object.assign({},kay,{pdfLink:link});
     await api.setDoc("ayar","tyfat-"+s.paketId,kay)}
+  if(s.pazaryeri&&s.pazaryeri!=="hepsiburada")return pzFatPzBildir(s,kay,link,yaz);
   yaz("Hepsiburada'ya fatura linki gönderiliyor…");
   const iki=n=>String(n).padStart(2,"0"),d=new Date(kay.zaman||Date.now());
   const tarih=`${d.getFullYear()}-${iki(d.getMonth()+1)}-${iki(d.getDate())}T${iki(d.getHours())}:${iki(d.getMinutes())}:${iki(d.getSeconds())}`;
@@ -6290,9 +6322,9 @@ async function pzHbFaturaGonder(s,kay,du){const yaz=t=>{if(du)du.textContent=t};
    Trendyol: "Invoiced" + fatura no. v309 Hepsiburada: sipariş yeniyse önce paketlenir, fatura kesilir, PDF linki pakete eklenir.
    Aynı siparişe ikinci fatura kesilmesin diye: pazaryerinde fatura no varsa, programda bu siparişe ait satış faturası varsa ya da daha önce kesildiyse engellenir. */
 async function pzFaturalandir(s){
-  const pzK=s.pazaryeri||pz.pazaryeri||"trendyol",PA=PZ_ADLAR[pzK]||pzK,hb=pzK==="hepsiburada",ty=pzK==="trendyol";
+  const pzK=s.pazaryeri||pz.pazaryeri||"trendyol",PA=PZ_ADLAR[pzK]||pzK,hb=pzK==="hepsiburada",ty=pzK==="trendyol",gen=PZ_FAT_GENEL.includes(pzK),lnk=hb||(gen&&pzK!=="shopify");if(!s.pazaryeri)s.pazaryeri=pzK;
   const paketId=s.paketId,kay=pzFatKayit(paketId),var0=pzSipFatura(s);
-  const linkBekle=hb&&kay&&kay.ortam==="canli"&&!kay.pzGonderildi;
+  const linkBekle=lnk&&kay&&kay.ortam==="canli"&&!kay.pzGonderildi;
   let f=pzFaturaVeri(s),govde=null,hata="";
   const hesapla=()=>{hata="";try{govde=pzFaturaGovde(f)}catch(e){govde=null;hata=e.message||String(e)}};hesapla();
   const tl=k=>money(k/100),tum=()=>govde?govde.invoiceTotal.payableAmount:0;
@@ -6309,22 +6341,22 @@ async function pzFaturalandir(s){
       <tr><td colspan="3"><b>Genel toplam</b></td><td class="num">${tl(govde.invoiceTotal.taxExclusiveAmount)}</td><td class="num">${tl(govde.totalTax.totalTaxAmount)}</td><td class="num"><b>${tl(tum())}</b></td></tr></tbody></table></div>`:`<div class="err">${esc(hata)}</div>`;
   const sirket=()=>f.alici.vkn==="11111111111"&&/(^|\s)(A\.?\s?Ş|LTD|ŞT[İI]|L[İI]M[İI]TED|ANON[İI]M|T[İI]C|SAN)(\.|\s|$)/i.test(f.alici.ad);
   const bilgi=linkBekle
-    ?`<div class="notice" style="font-size:.88rem"><b>Fatura kesildi (${esc(kay.invoiceId)}) ama Hepsiburada'ya henüz gönderilmedi.</b> Aşağıdaki düğme faturanın PDF'ini e-Faturam'dan alır ve linkini Hepsiburada'daki pakete ekler. Fatura ikinci kez kesilmez.</div>`
+    ?`<div class="notice" style="font-size:.88rem"><b>Fatura kesildi (${esc(kay.invoiceId)}) ama ${esc(PA)} tarafına henüz gönderilmedi.</b> Aşağıdaki düğme faturanın PDF'ini e-Faturam'dan alır ve ${esc(PA)} tarafına gönderir. Fatura ikinci kez kesilmez.</div>`
     :`<div class="panel" style="padding:12px;gap:6px;font-size:.88rem">
       <div id="pfTip"></div>
       <div class="filters" style="gap:8px;align-items:center"><label>Ünvan / ad <input id="pfAd" value="${esc(f.alici.ad)}" style="width:280px" autocomplete="off"></label>
         <label>VKN / TCKN <input id="pfVkn" value="${esc(f.alici.vkn==="11111111111"?"":f.alici.vkn)}" inputmode="numeric" maxlength="11" placeholder="bireysel: boş" style="width:130px" autocomplete="off"></label>
         <label>Vergi dairesi <input id="pfVd" value="${esc(f.alici.vergiDairesi)}" style="width:150px" autocomplete="off"></label></div>
-      <div class="muted">${esc([f.alici.adres,f.alici.ilce,f.alici.il].filter(Boolean).join(" · "))}</div>
+      <div class="muted" id="pfAdres">${esc([f.alici.adres,f.alici.ilce,f.alici.il].filter(Boolean).join(" · "))}</div>
       <div id="pfEksik"></div></div>
     ${paketle?`<div class="filters" style="align-items:center;font-size:.88rem;gap:8px"><b>📦 Önce Hepsiburada'da paketlenecek:</b><label>Desi <input id="pfDesi" type="number" min="1" max="500" value="${desi0}" style="width:80px"></label><label>Koli <input id="pfKoli" type="number" min="1" max="20" value="1" style="width:70px"></label></div>`:""}
     <div id="pfTablo">${tablo()}</div>
-    <div class="muted" style="font-size:.82rem">Toplam = müşterinin ödediği ${money(s.toplam)}${Number(s.tyIndirim)?` + ${esc(PA)}'nın karşıladığı indirim ${money(s.tyIndirim)}`:""} = <b>${money(pzSatisHedef(s))}</b>. ${ty?`Fatura kesilince Trendyol'a fatura numarasıyla <b>"Faturalandı"</b> bildirilir`:hb?`Fatura kesilince PDF'i Hepsiburada'daki pakete <b>fatura linki</b> olarak eklenir`:`Fatura ${esc(PA)}'ya otomatik bildirilmez`}; fatura birkaç dakika içinde e-Faturam'dan programın faturalarına da gelir.</div>`;
+    <div class="muted" style="font-size:.82rem">Toplam = müşterinin ödediği ${money(s.toplam)}${Number(s.tyIndirim)?` + ${esc(PA)}'nın karşıladığı indirim ${money(s.tyIndirim)}`:""} = <b>${money(pzSatisHedef(s))}</b>. ${ty?`Fatura kesilince Trendyol'a fatura numarasıyla <b>"Faturalandı"</b> bildirilir`:hb?`Fatura kesilince PDF'i Hepsiburada'daki pakete <b>fatura linki</b> olarak eklenir`:gen?esc(PZ_FAT_BILDIR[pzK]||""):`Fatura ${esc(PA)}'ya otomatik bildirilmez`}; fatura birkaç dakika içinde e-Faturam'dan programın faturalarına da gelir.</div>`;
   openModal(`<div class="section-head"><h2>🧾 Faturalandır · ${esc(PA)} sipariş ${esc(s.siparisNo)}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     ${engel?`<div class="notice" style="font-size:.88rem"><b>${esc(engel)}</b></div>`:""}
     ${bilgi}
     <div id="pfKopru" class="muted" style="font-size:.85rem">Köprü kontrol ediliyor…</div><div class="err" id="pfErr"></div><div class="muted" id="pfDurum" role="status"></div>
-    <div class="modal-foot">${linkBekle?"":`<button type="button" class="ghost small" data-m="kapat-canli" title="Faturalandır yalnız TEST hesabına göndersin">Gerçek faturayı kapat</button>`}<button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="kes" disabled>${linkBekle?"Faturayı Hepsiburada'ya gönder":paketle?"Paketle ve faturayı kes (gerçek)":"Faturayı kes (gerçek)"}</button></div>`,
+    <div class="modal-foot">${linkBekle?"":`<button type="button" class="ghost small" data-m="kapat-canli" title="Faturalandır yalnız TEST hesabına göndersin">Gerçek faturayı kapat</button>`}<button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="kes" disabled>${linkBekle?`Faturayı ${esc(PA)} tarafına gönder`:paketle?"Paketle ve faturayı kes (gerçek)":"Faturayı kes (gerçek)"}</button></div>`,
   async root=>{root.style.maxWidth="900px";const kb=root.querySelector("#pfKopru"),gb=root.querySelector("[data-m=kes]"),er=root.querySelector("#pfErr"),du=root.querySelector("#pfDurum");let durum=null,okunuyor=false;const p=efatProfil();
     const q=id=>root.querySelector(id);
     const guncelle=()=>{if(linkBekle){gb.disabled=!(durum&&durum.ortam==="canli"&&durum.profil===p);return}
@@ -6354,18 +6386,27 @@ async function pzFaturalandir(s){
         du.textContent=ek.vergiNo||ek.tckn?"Fatura bilgileri Hepsiburada'dan alındı.":"Hepsiburada bu sipariş için vergi numarası vermedi; şirket faturasıysa elle girin."}
       catch(e){du.textContent="Hepsiburada'dan fatura bilgisi okunamadı ("+(e.message||e)+"); bilgileri kontrol edin."}
       okunuyor=false}
+    if(pzK==="amazon"&&!linkBekle&&!engel){okunuyor=true;guncelle();du.textContent="Amazon'dan alıcının ad / adres bilgileri okunuyor…";
+      try{const r=await pzCagir({islem:"faturaBilgi",pazaryeri:"amazon",siparisNo:s.siparisNo});const ek={};
+        for(const k of ["musteri","firma","vergiNo","vergiDairesi","tckn","adres","il","ilce","eposta"])if(r&&String(r[k]||"").trim())ek[k]=String(r[k]).trim();
+        f=pzFaturaVeri(Object.assign({},s,ek));const ad=q("#pfAd"),vk=q("#pfVkn"),vd=q("#pfVd");
+        if(ad){ad.value=f.alici.ad;vk.value=f.alici.vkn==="11111111111"?"":f.alici.vkn;vd.value=f.alici.vergiDairesi}
+        const am=q("#pfAdres");if(am)am.textContent=[f.alici.adres,f.alici.ilce,f.alici.il].filter(Boolean).join(" · ");
+        du.textContent=ek.adres?"Alıcı bilgileri Amazon'dan alındı.":"Amazon alıcı adresini vermedi"+(r&&r.not?" ("+r.not+")":"")+"."}
+      catch(e){du.textContent="Amazon'dan alıcı bilgisi okunamadı ("+(e.message||e)+"). Amazon'da kişisel veri izni (PII) alınmadan adres gelmez."}
+      okunuyor=false}
     guncelle();
     root.addEventListener("input",e=>{if(e.target.closest("#pfAd,#pfVkn,#pfVd"))guncelle()});
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();
-      if(m==="kapat-canli"){if(await (hb?pzFatHbAyarla(false):pzFatCanliAyarla(false)))closeModal();return}
+      if(m==="kapat-canli"){if(await (hb?pzFatHbAyarla(false):gen?pzFatPzAyarla(pzK,false):pzFatCanliAyarla(false)))closeModal();return}
       if(m!=="kes"||!durum||durum.ortam!=="canli"||durum.profil!==p)return;
-      if(linkBekle){if(!confirm(`Fatura ${kay.invoiceId} Hepsiburada'daki pakete eklensin mi?\n\nSipariş ${s.siparisNo}`))return;
+      if(linkBekle){if(!confirm(`Fatura ${kay.invoiceId} ${PA} tarafına gönderilsin mi?\n\nSipariş ${s.siparisNo}`))return;
         er.textContent="";b.disabled=true;
-        try{await pzHbFaturaGonder(s,kay,du);closeModal();toast("Fatura Hepsiburada'ya gönderildi ✓ "+kay.invoiceId);render()}
+        try{await pzFatPzGonder(s,kay,du);closeModal();toast("Fatura "+PA+" tarafına gönderildi ✓ "+kay.invoiceId);render()}
         catch(err){er.textContent=err.message||String(err);du.textContent="";b.disabled=false}return}
       if(engel)return;guncelle();if(b.disabled)return;
       let desi=0,koli=0;if(paketle){desi=Math.floor(Number(q("#pfDesi").value));koli=Math.floor(Number(q("#pfKoli").value));if(!(desi>=1&&desi<=500)||!(koli>=1&&koli<=20)){er.textContent="Desi 1–500, koli 1–20 olmalı";return}}
-      if(!confirm(`GERÇEK FATURA KESİLECEK\n\n${PA} sipariş ${s.siparisNo}\nAlıcı: ${f.alici.ad} (${f.alici.vkn})${f.alici.vergiDairesi?" · "+f.alici.vergiDairesi:""}\nTutar: ${tl(tum())}${paketle?`\n\nÖnce Hepsiburada'da paketlenecek (desi ${desi}, ${koli} koli).`:""}${hb?"\nFatura PDF'i Hepsiburada'daki pakete eklenecek.":""}\n\nFatura GİB'e gider ve geri alınamaz (yalnızca iptal / iade faturasıyla düzeltilir). Kesilsin mi?`))return;
+      if(!confirm(`GERÇEK FATURA KESİLECEK\n\n${PA} sipariş ${s.siparisNo}\nAlıcı: ${f.alici.ad} (${f.alici.vkn})${f.alici.vergiDairesi?" · "+f.alici.vergiDairesi:""}\nTutar: ${tl(tum())}${paketle?`\n\nÖnce Hepsiburada'da paketlenecek (desi ${desi}, ${koli} koli).`:""}${hb?"\nFatura PDF'i Hepsiburada'daki pakete eklenecek.":gen?"\n"+(PZ_FAT_BILDIR[pzK]||"")+".":""}\n\nFatura GİB'e gider ve geri alınamaz (yalnızca iptal / iade faturasıyla düzeltilir). Kesilsin mi?`))return;
       er.textContent="";b.disabled=true;root.querySelectorAll("input").forEach(x=>x.disabled=true);
       try{if(paketle){du.textContent="Hepsiburada'da paketleniyor…";const r0=await pzPaketGonder(s,"Picking",{desi,koli});if(r0&&r0.paketNo)s.hbPaketNo=String(r0.paketNo)}
         let tip=f.tip;du.textContent="Mükellef sorgulanıyor…";
@@ -6375,11 +6416,11 @@ async function pzFaturalandir(s){
         const r=await efkIstek("/kes",{tip,ref:f.ref||("TY-"+s.siparisNo),govde:JSON.stringify(g),profil:p},90000);const y=r.yanit||{};
         if(r.ortam!=="canli")throw new Error("Köprü canlı ortamda yanıt vermedi; kayıt yapılmadı.");
         if(!(r.kod>=200&&r.kod<300)||!y.invoiceId)throw new Error("Trendyol e-Faturam faturayı kabul etmedi ("+r.kod+"): "+pzFaturaHatasi(y));
-        const rec={pazaryeri:pzK,siparisNo:s.siparisNo,tip,invoiceId:y.invoiceId,uuid:y.invoiceUuid||"",ortam:"canli",zaman:Date.now(),toplam:g.invoiceTotal.payableAmount/100,alici:f.alici.ad,vkn:f.alici.vkn};
+        const rec={pazaryeri:pzK,siparisNo:s.siparisNo,tip,invoiceId:y.invoiceId,uuid:y.invoiceUuid||"",ortam:"canli",zaman:Date.now(),toplam:g.invoiceTotal.payableAmount/100,kdv:(g.totalTax&&g.totalTax.totalTaxAmount||0)/100,alici:f.alici.ad,vkn:f.alici.vkn};
         await api.setDoc("ayar","tyfat-"+paketId,rec);
         du.textContent="Fatura kesildi ("+y.invoiceId+"). "+PA+"'ya bildiriliyor…";let bil="";
         if(ty){try{await pzPaketGonder(s,"Invoiced",{faturaNo:String(y.invoiceId)});bil=" · Trendyol'a 'Faturalandı' bildirildi"}catch(e2){bil=" · Trendyol'a bildirilemedi: "+(e2.message||e2)+" (Paket durumu'ndan tekrar deneyin)"}}
-        else if(hb){try{await pzHbFaturaGonder(s,rec,du);bil=" · Hepsiburada'ya fatura linki eklendi"}catch(e2){bil=" · Hepsiburada'ya gönderilemedi: "+(e2.message||e2)+" (Faturalandır düğmesinden tekrar deneyin; fatura yeniden kesilmez)"}}
+        else if(lnk){try{await pzFatPzGonder(s,rec,du);bil=hb?" · Hepsiburada'ya fatura linki eklendi":" · "+PA+" tarafına bildirildi"}catch(e2){bil=" · "+PA+" tarafına gönderilemedi: "+(e2.message||e2)+" (Faturalandır düğmesinden tekrar deneyin; fatura yeniden kesilmez)"}}
         closeModal();toast("Fatura kesildi ✓ "+y.invoiceId+bil,10000);setTimeout(()=>{try{efatSenk(false)}catch(e){}},20000);render()}
       catch(err){er.textContent=err.message||String(err);du.textContent="";b.disabled=false;root.querySelectorAll("input").forEach(x=>x.disabled=false)}})});
 }
@@ -8387,15 +8428,15 @@ function pzIptalDugme(s,k){
 function pzFaturaDugme(s,k){const fat=pzSipFatura(s),iptal=/Cancelled|Returned|UnSupplied/.test(String(s.durum||""));
   const kesildi=(ic,ek,act)=>`<button class="small pz-fat-kesildi" type="button" ${act||""} title="${esc(ek||"")}">🧾 Fatura kesildi${ic?` · ${esc(ic)}`:""}</button>`;
   /* v309: Hepsiburada'da gerçek fatura (firma ayarında açıksa): e-Faturam'dan kesilir, PDF linki pakete eklenir */
-  if(k==="hepsiburada"&&pzFatHb()){const kay=pzFatKayit(s.paketId);
-    if(kay&&kay.ortam==="canli"){if(kay.pzGonderildi||state.readonly)return kesildi(kay.invoiceId,kay.pzGonderildi?"e-Fatura · Hepsiburada'ya gönderildi":"e-Fatura");
-      return `<button class="small danger" type="button" data-act="pzFatura" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Fatura kesildi ama Hepsiburada'ya gönderilemedi; basınca yeniden gönderilir">🧾 ${esc(kay.invoiceId)} · HB'ye gönder</button>`}
-    if(!fat&&!iptal&&!state.readonly)return `<button class="small primary" type="button" data-act="pzFatura" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="e-Fatura / e-Arşiv keser ve Hepsiburada'daki pakete ekler (onaylı)">🧾 Faturalandır</button>`}
+  if((k==="hepsiburada"||PZ_FAT_GENEL.includes(k))&&pzFatPz(k)){const kay=pzFatKayit(s.paketId),PA=PZ_ADLAR[k]||k;
+    if(kay&&kay.ortam==="canli"){if(kay.pzGonderildi||k==="shopify"||state.readonly)return kesildi(kay.invoiceId,kay.pzGonderildi?"e-Fatura · "+PA+" tarafına gönderildi":"e-Fatura");
+      return `<button class="small danger" type="button" data-act="pzFatura" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Fatura kesildi ama ${esc(PA)} tarafına gönderilemedi; basınca yeniden gönderilir (fatura ikinci kez kesilmez)">🧾 ${esc(kay.invoiceId)} · ${k==="hepsiburada"?"HB'ye gönder":"tekrar gönder"}</button>`}
+    if(!fat&&!iptal&&!state.readonly)return `<button class="small primary" type="button" data-act="pzFatura" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="e-Fatura / e-Arşiv keser. ${esc(PZ_FAT_BILDIR[k]||"")} (onaylı)">🧾 Faturalandır</button>`}
   if(fat)return kesildi(fat.no,"Faturayı gör: "+fat.no,`data-act="fGor" data-id="${esc(fat.id)}"`);
   if(iptal||state.readonly)return "";
   if(k==="trendyol"){if(s.faturaNo)return kesildi(s.faturaNo,"Trendyol'daki fatura numarası");const kay=pzFatKayit(s.paketId);if(kay&&kay.ortam==="canli")return kesildi(kay.invoiceId,"e-Fatura");
     return `<button class="small primary" type="button" data-act="pzFatura" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${pzFatCanli()?"e-Fatura / e-Arşiv keser (onaylı)":"Gerçek fatura kapalı: TEST hesabına gönderir"}">🧾 Faturalandır</button>`}
-  return `<button class="small primary" type="button" data-act="pzFatEkle" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Programa satış faturası ekle">🧾 Faturalandır</button>`}
+  return `<button class="small primary" type="button" data-act="${PZ_FAT_GENEL.includes(k)&&efatProfil()?"pzFatura":"pzFatEkle"}" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Gerçek e-Fatura kes ya da programa satış faturası ekle">🧾 Faturalandır</button>`}
 function pzFaturaEkle(paketId,pzK){
   const s=(pz.siparisler||[]).find(x=>x.paketId===paketId)||pzSipBul(paketId,pzK);if(!s){toast("Sipariş listede yok; siparişleri yenileyin");return}  if(state.hareketler.some(h=>h.tur==="satis"&&h.belgeNo===s.siparisNo)&&!confirm("Bu siparişin satışı programa zaten işlenmiş. Fatura eklerseniz satış ikinci kez kaydedilir. Yine de devam edilsin mi?"))return;
   faturaForm(null,{tur:"satis",siparis:s,pazaryeri:pzK||s.pazaryeri||pz.pazaryeri})}
