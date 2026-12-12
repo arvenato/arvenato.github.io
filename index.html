@@ -10026,6 +10026,13 @@ function kullaniciKutuda(){const a=document.activeElement;if(!a||a===document.bo
   return a.tagName==="SELECT"||a.tagName==="TEXTAREA"||(a.tagName==="INPUT"&&!/^(checkbox|radio|button|submit)$/i.test(a.type))}
 // Canlı eşitleme: gelen kayıt bizdeki ile aynıysa (ör. kendi kaydımızın yankısı) hiçbir şey yapılmaz
 const _sirali=v=>v&&typeof v==="object"?(Array.isArray(v)?"["+v.map(_sirali).join(",")+"]":"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+_sirali(v[k])).join(",")+"}"):JSON.stringify(v);
+/* v334: büyük kayıtlarda (1 MB üstü, ör. pzEslesme) canlı bildirim veriyi BOŞ gönderir. Bu "silindi" sayılıyordu ve eşleştirmeler
+   ekrandan (sonraki kayıtta sunucudan da) gidiyordu. Veri boş geldiyse kayıt sunucudan okunur; okunamazsa eldeki korunur. */
+const _uzakSira={};
+function uzakGeldi(r){if(!r||!r.koleksiyon)return;if(r.veri!=null)return uzakUygula(r.koleksiyon,r.id,r.veri);
+  const f=firmaId,k=f+"|"+r.koleksiyon+"|"+r.id;clearTimeout(_uzakSira[k]);
+  _uzakSira[k]=setTimeout(async()=>{const {data,error}=await sb.from("kayitlar").select("veri").eq("firma_id",f).eq("koleksiyon",r.koleksiyon).eq("id",r.id).maybeSingle();
+    if(!error&&data&&data.veri!=null&&f===firmaId)uzakUygula(r.koleksiyon,r.id,data.veri)},1000)}
 function uzakUygula(col,id,veri){
   if(col==="ayar"){const eski=id==="firma"?{ad:state.firma}:(state.ayarEk||{})[id];if(veri&&eski&&_sirali(eski)===_sirali(id==="firma"?{ad:veri.ad||""}:veri))return}
   else{const k=KOLEKSIYONLAR[col];if(!k)return;const mevcut=state[k].find(x=>x.id===id);
@@ -10201,8 +10208,8 @@ async function veriBaslat(){
   setTimeout(()=>pzOdemeDonustur(),6000);
   if(kanal)sb.removeChannel(kanal);
   kanal=sb.channel("kayitlar-"+firmaId)
-    .on("postgres_changes",{event:"INSERT",schema:"public",table:"kayitlar",filter:"firma_id=eq."+firmaId},p=>uzakUygula(p.new.koleksiyon,p.new.id,p.new.veri))
-    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"kayitlar",filter:"firma_id=eq."+firmaId},p=>uzakUygula(p.new.koleksiyon,p.new.id,p.new.veri))
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"kayitlar",filter:"firma_id=eq."+firmaId},p=>uzakGeldi(p.new))
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"kayitlar",filter:"firma_id=eq."+firmaId},p=>uzakGeldi(p.new))
     .on("postgres_changes",{event:"DELETE",schema:"public",table:"kayitlar"},p=>{const o=p.old||{};if(o.firma_id===firmaId&&o.koleksiyon)uzakUygula(o.koleksiyon,o.id,null)})
     .subscribe();
   render();
