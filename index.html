@@ -1629,7 +1629,7 @@ function vOdemeler(){const t=today(),ro=state.readonly,ayS=t.slice(0,7);
    Ayarlar: ayar/karHesap {satirlar:{pz:{aktif,c,kg,h,st}},kdv,hedefTur(alis|marj|tl),hedef,yuvarla(90|tam|yok)} */
 const KAR_PZ=[{k:"magaza",ad:"Mağaza",c:0,kg:0,h:0,st:0},{k:"trendyol",ad:"Trendyol",c:18,kg:60,h:10,st:1},{k:"hepsiburada",ad:"Hepsiburada",c:18,kg:60,h:8,st:1},
   {k:"n11",ad:"N11",c:18,kg:60,h:8,st:1},{k:"amazon",ad:"Amazon",c:15,kg:60,h:0,st:1},{k:"pazarama",ad:"Pazarama",c:18,kg:60,h:0,st:1},
-  {k:"idefix",ad:"İdefix",c:18,kg:60,h:0,st:1},{k:"shopify",ad:"Shopify (web sitesi)",c:3,kg:60,h:0,st:0},{k:"ozon",ad:"Ozon (Lotmi · Rusya)",c:6,kg:91,h:0,st:0,yd:1/* v331: yurt dışı satış — kırmızı satır, giderlere KDV eklenmez, ortak fiyat önerisine katılmaz */}];
+  {k:"idefix",ad:"İdefix",c:18,kg:60,h:0,st:1},{k:"shopify",ad:"Shopify (web sitesi)",c:3,kg:60,h:0,st:0},{k:"ozon",ad:"Ozon (Lotmi · Rusya)",c:6,kg:91,h:0,st:0,yd:1/* v332: yurt dışı satış — kırmızı satır, giderlere KDV eklenmez, ortak fiyat önerisine katılmaz */}];
 function karAyar(){const a=(state.ayarEk||{}).karHesap||{},s=a.satirlar||{},n=(v,d)=>v!=null&&v!==""&&isFinite(Number(v))?Number(v):d;
   return {kayitli:!!(state.ayarEk||{}).karHesap,kdv:false/* kâr her yerde KDV dahil tutarlarla hesaplanır */,hedefTur:a.hedefTur==="tl"||a.hedefTur==="alis"?a.hedefTur:"marj"/* v214: kâr % satışa göre (marj) ya da alışa göre (alis) */,hedef:n(a.hedef,25),yuvarla:a.yuvarla||"90",
     satirlar:KAR_PZ.map(p=>{const x=s[p.k]||{},vc=(p.k==="idefix"||p.k==="pazarama")?n(pzKomisyonOrani(p.k),p.c):p.c;
@@ -7603,7 +7603,16 @@ function pzEsUrunlerModal(tur,ad){
       const d=e.target.closest("[data-duz]");if(d){e.preventDefault();const u=state.urunler.find(x=>x.id===d.dataset.duz);if(u){closeModal();urunForm(u)}return}
       const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();
       if(b.dataset.m==="ac"){ui.sAra="";ui.sKat=alan==="kategori"?ad:"";ui.sMarka=alan==="marka"?ad:"";closeModal();location.hash="stok";render()}})})}
-async function pzEsKaydet(fn){const e=pzEs();e.kategori=e.kategori||{};e.marka=e.marka||{};fn(e);await api.setDoc("ayar","pzEslesme",e)}
+/* v332 (2026-12-12): eşleştirme kaydı tarayıcıdaki kopyadan BÜTÜN olarak yazılıyordu; kopya eksikse (yüklenmemiş / eski)
+   diğer pazaryerlerinin eşleştirmeleri siliniyordu. Artık her kayıttan önce sunucudaki güncel kayıt okunur, değişiklik onun
+   üstüne uygulanır; okunamazsa hiçbir şey yazılmaz. Kayıtlar sıraya girer (biri bitmeden öteki okumaz). */
+let _pzEsSira=Promise.resolve();
+function pzEsKaydet(fn){const f=firmaId;
+  const is=_pzEsSira.then(async()=>{
+    const {data,error}=await sb.from("kayitlar").select("veri").eq("firma_id",f).eq("koleksiyon","ayar").eq("id","pzEslesme").maybeSingle();
+    if(error||f!==firmaId){const m="Eşleştirme KAYDEDİLMEDİ: güncel kayıt sunucudan okunamadı. Tekrar deneyin.";toast(m);throw new Error(m)}
+    const e=data&&data.veri?data.veri:pzEs();e.kategori=e.kategori||{};e.marka=e.marka||{};fn(e);await api.setDoc("ayar","pzEslesme",e)});
+  _pzEsSira=is.catch(()=>{});return is}
 // coklu: toplu seçimde bütün kategoriler (hepsine aynı pazaryeri kategorisi ve özellik değerleri yazılır)
 function pzKatEslesModal(kat,p,coklu){
   const hedefler=Array.isArray(coklu)&&coklu.length?coklu:[kat],toplu=hedefler.length>1;
@@ -7779,7 +7788,7 @@ async function pzOEKaydet(){  if(pzOE.kayit)return;const f=firmaId;
   const uygula=es=>{for(const {r,a,o} of yapilan){
     if(r.tur==="kategori")(es.kategori[r.ad]=es.kategori[r.ad]||{})[r.p]=Object.assign({id:a.id,yol:a.yol,ozellik:o?o.oz:{},zaman:Date.now(),oto:true},o?{zorunluSay:o.zorunluSay}:{});
     else (es.marka[r.ad]=es.marka[r.ad]||{})[r.p]=Object.assign({id:a.id,ad:a.ad,zaman:Date.now(),oto:true},a.serbest?{serbest:true}:{})}};
-  const yaz=async parca=>{const es=pzEs();es.kategori=es.kategori||{};es.marka=es.marka||{};uygula(es);await api.setDoc("ayar","pzEslesme",es);
+  const yaz=async parca=>{await pzEsKaydet(uygula);
     const gitti=new Set(parca);for(let j=pzOE.satir.length-1;j>=0;j--)if(gitti.has(pzOE.satir[j]))pzOE.satir.splice(j,1);pzOEYaz(true)};
   pzOE.kayit=true;pzOE.hata="";let kSay=0,mSay=0,eksik=0;
   try{
