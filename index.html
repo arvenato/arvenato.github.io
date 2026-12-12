@@ -1629,14 +1629,14 @@ function vOdemeler(){const t=today(),ro=state.readonly,ayS=t.slice(0,7);
    Ayarlar: ayar/karHesap {satirlar:{pz:{aktif,c,kg,h,st}},kdv,hedefTur(alis|marj|tl),hedef,yuvarla(90|tam|yok)} */
 const KAR_PZ=[{k:"magaza",ad:"Mağaza",c:0,kg:0,h:0,st:0},{k:"trendyol",ad:"Trendyol",c:18,kg:60,h:10,st:1},{k:"hepsiburada",ad:"Hepsiburada",c:18,kg:60,h:8,st:1},
   {k:"n11",ad:"N11",c:18,kg:60,h:8,st:1},{k:"amazon",ad:"Amazon",c:15,kg:60,h:0,st:1},{k:"pazarama",ad:"Pazarama",c:18,kg:60,h:0,st:1},
-  {k:"idefix",ad:"İdefix",c:18,kg:60,h:0,st:1},{k:"shopify",ad:"Shopify (web sitesi)",c:3,kg:60,h:0,st:0}];
+  {k:"idefix",ad:"İdefix",c:18,kg:60,h:0,st:1},{k:"shopify",ad:"Shopify (web sitesi)",c:3,kg:60,h:0,st:0},{k:"ozon",ad:"Ozon (Lotmi · Rusya)",c:6,kg:91,h:0,st:0,yd:1/* v331: yurt dışı satış — kırmızı satır, giderlere KDV eklenmez, ortak fiyat önerisine katılmaz */}];
 function karAyar(){const a=(state.ayarEk||{}).karHesap||{},s=a.satirlar||{},n=(v,d)=>v!=null&&v!==""&&isFinite(Number(v))?Number(v):d;
   return {kayitli:!!(state.ayarEk||{}).karHesap,kdv:false/* kâr her yerde KDV dahil tutarlarla hesaplanır */,hedefTur:a.hedefTur==="tl"||a.hedefTur==="alis"?a.hedefTur:"marj"/* v214: kâr % satışa göre (marj) ya da alışa göre (alis) */,hedef:n(a.hedef,25),yuvarla:a.yuvarla||"90",
     satirlar:KAR_PZ.map(p=>{const x=s[p.k]||{},vc=(p.k==="idefix"||p.k==="pazarama")?n(pzKomisyonOrani(p.k),p.c):p.c;
       const b={};for(const i of [1,2,3])for(const z of ["u","k"]){const v=x["b"+i+z];b["b"+i+z]=v!=null&&v!==""&&isFinite(Number(v))?Number(v):""}
       // En az satış adedi baremleri (m{i}u: birim fiyat bu tutarın altındaysa, m{i}n: siparişte en az bu kadar adet). Kaydedilmemişse Trendyol için panel değerleri.
       const md=KAR_ADET_VARSAYILAN[p.k]||[];for(const i of [1,2,3,4])for(const z of ["u","n"]){const v=x["m"+i+z],d=md[i-1]?md[i-1][z]:"";b["m"+i+z]=v!=null&&v!==""&&isFinite(Number(v))?Number(v):(x["m"+i+z]===""?"":d)}
-      return {k:p.k,ad:p.ad,aktif:x.aktif!==false,c:n(x.c,vc),kg:n(x.kg,p.kg),h:n(x.h,p.h),st:n(x.st,p.st),...b}})}}
+      return {k:p.k,ad:p.ad,yd:p.yd?1:0,aktif:x.aktif!==false,c:n(x.c,vc),kg:n(x.kg,p.kg),h:n(x.h,p.h),st:n(x.st,p.st),...b}})}}
 const KAR_ADET_VARSAYILAN={trendyol:[{u:25,n:6},{u:35,n:4},{u:50,n:3},{u:82,n:2}]};
 // Birim satış fiyatına göre siparişteki en az adet (barem yoksa 1)
 function karMinAdet(f,r){const l=[1,2,3,4].map(i=>({u:Number(r["m"+i+"u"])||0,n:Math.round(Number(r["m"+i+"n"])||0)})).filter(x=>x.u>0&&x.n>1).sort((a,b)=>a.u-b.u);
@@ -1647,10 +1647,10 @@ function karKargo(f,r){for(const x of karBaremler(r))if(f<x.u)return x.k;return 
 // f, a: birim satış / alış. Adet baremi varsa sipariş en az o adetle hesaplanır (kargo ve hizmet bedeli siparişe bir kez);
 // dönen tutarlar SİPARİŞ toplamıdır (adet: kaç adetlik sipariş). Yüzdeler adetten bağımsızdır.
 function karHesapla(f,a,k,r,kdv){f=Number(f)||0;a=Number(a)||0;const b=1+(Number(k)||0)/100,adet=karMinAdet(f,r),F=f*adet,A=a*adet;
-  const kargo=karKargo(F,r),kom=F*(Number(r.c)||0)/100,giderNet=kom+kargo+(Number(r.h)||0),giderKdv=giderNet*0.2,stopaj=F/b*(Number(r.st)||0)/100;
+  const kargo=karKargo(F,r),kom=F*(Number(r.c)||0)/100,giderNet=kom+kargo+(Number(r.h)||0),giderKdv=r.yd?0:giderNet*0.2,stopaj=F/b*(Number(r.st)||0)/100;
   const gelen=F-giderNet-giderKdv-stopaj,kar=kdv?F/b-A/b-giderNet:F-A-giderNet-giderKdv,ab=kdv?A/b:A,sb_=kdv?F/b:F;
   return {kargo,kom,giderNet,giderKdv,stopaj,gelen,kar,karYuzde:ab>0?kar/ab*100:null,marj:sb_>0?kar/sb_*100:null,adet,satisT:F,alisT:A}}
-const karAdetNot=x=>x&&x.adet>1?` <span class="muted" style="font-size:.75rem">${x.adet} adetlik sipariş</span>`:"";
+const karYdS=r=>r&&r.yd?' class="kar-yd"':"",karAd=r=>r&&r.yd?esc(r.ad)+' <span class="kar-yd-et">YURT DIŞI</span>':esc(r.ad);const karAdetNot=x=>x&&x.adet>1?` <span class="muted" style="font-size:.75rem">${x.adet} adetlik sipariş</span>`:"";
 // Hedefi tutturan en düşük satış fiyatı. Her barem aralığında kargo sabit olduğundan kâr doğrusal: aralık aralık çözülür, en düşüğü alınır. Tutturulamıyorsa null.
 function karFiyatBul(a,k,r,kdv,tur,deger,yuv){const bz=kdv?1/(1+(Number(k)||0)/100):1,d=Number(deger)||0;
   // Hedef: sabit kâr sipariş başına; yüzdeler sipariş toplamına göre
@@ -1697,7 +1697,7 @@ function vKar(){const ay=karAyar(),ro=state.readonly;
   const u=h.uid?state.urunler.find(x=>x.id===h.uid):null;
   const ss=ay.satirlar.map(r=>({...r,...(h.taslak[r.k]||{})}));
   const sel=(id,v,l)=>`<select id="${id}">${l.map(([k,t])=>`<option value="${k}" ${String(v)===k?"selected":""}>${t}</option>`).join("")}</select>`;
-  return `<div id="khKok"><section class="section-head"><h2>Kâr hesabı</h2></section>
+  return `<div id="khKok"><style>.kar-yd td,.kar-yd td input,.kar-yd td b,.kar-yd td span{color:#d32f2f!important}.kar-yd td:first-child{font-weight:700}.kar-yd-et{font-size:.66rem;border:1px solid #d32f2f;border-radius:4px;padding:0 4px;margin-left:4px;font-weight:700}</style><section class="section-head"><h2>Kâr hesabı</h2></section>
   <section class="panel"><div class="section-head"><h2>Ürün ve fiyat</h2></div>
     <div class="field"><label for="khAra">Ürün seç <span class="muted" style="font-weight:400">(isteğe bağlı: alış, satış fiyatı ve KDV üründen gelir)</span></label>
       <input id="khAra" value="${esc(h.ara)}" placeholder="Barkod, stok kodu ya da ürün adı yazın" autocomplete="off"><div id="khSonuc" style="display:flex;flex-direction:column;gap:4px;margin-top:4px"></div></div>
@@ -1717,19 +1717,19 @@ function vKar(){const ay=karAyar(),ro=state.readonly;
       ${sel("khYuv",h.yuvarla,[["90","Fiyatı ,90 ile bitir"],["tam","Tam liraya yuvarla"],["yok","Yuvarlama"]])}</div>
     <div id="khHedef"></div></section>
   <section class="panel"><div class="section-head"><h2>Pazaryeri giderleri</h2>${ro?"":`<button class="small primary" type="button" data-kh="kaydet">Kaydet</button>`}</div>
-    <div class="muted" style="font-size:.84rem">${ay.kayitli?"":"<b>Değerler örnektir;</b> kendi anlaşmanıza ve kategori komisyonlarınıza göre düzeltip kaydedin. "}Komisyon KDV dahil satış fiyatı üzerinden yüzde; kargo ve hizmet bedeli sipariş başına KDV hariç tutar (bunlara %20 KDV eklenir). Stopaj: pazaryerinin ödemeden kestiği e-ticaret stopajı. Kaydedince hedef kâr ayarı da varsayılan olur; ürün kartındaki fiyat önerisi bunları kullanır.</div>
+    <div class="muted" style="font-size:.84rem">${ay.kayitli?"":"<b>Değerler örnektir;</b> kendi anlaşmanıza ve kategori komisyonlarınıza göre düzeltip kaydedin. "}Komisyon KDV dahil satış fiyatı üzerinden yüzde; kargo ve hizmet bedeli sipariş başına KDV hariç tutar (bunlara %20 KDV eklenir). Stopaj: pazaryerinin ödemeden kestiği e-ticaret stopajı. Kaydedince hedef kâr ayarı da varsayılan olur; ürün kartındaki fiyat önerisi bunları kullanır. <span style="color:#d32f2f"><b>Ozon (kırmızı satır) yurt dışı satıştır:</b> komisyon, Lotmi panelinde ürün başına görünen %6 kesinti; kargo SPEGAT Extra Small tarifesi 0,78 $ + gram başına 0,005 $ (200 g paket ≈ 1,78 $ ≈ 91 ₺, 11.12.2026 TCMB kuru 51,02). Paket ağırsa her 100 g için ≈ 25 ₺ ekleyin; 500 g üstünde SPEGAT Express 2,90 $ + 100 g başına 0,42 $. İhracat KDV'siz olduğu için giderlere KDV eklenmez, stopaj yoktur; ortak satış fiyatı önerisine katılmaz.</span></div>
     <div class="tscroll"><table><thead><tr><th>Kullan</th><th>Satış yeri</th><th class="num">Komisyon %</th><th class="num">Normal kargo ₺</th><th class="num">Hizmet bedeli ₺</th><th class="num">Stopaj %</th></tr></thead><tbody>
-    ${ss.map(r=>`<tr><td><input type="checkbox" data-ks="aktif" data-p="${r.k}" ${r.aktif?"checked":""} ${ro?"disabled":""} aria-label="${esc(r.ad)} hesaba katılsın"></td><td>${esc(r.ad)}</td>${["c","kg","h","st"].map(f=>`<td class="num"><input type="number" step="0.01" min="0" inputmode="decimal" data-ks="${f}" data-p="${r.k}" value="${esc(r[f])}" style="max-width:96px;text-align:right" ${ro?"disabled":""}></td>`).join("")}</tr>`).join("")}
+    ${ss.map(r=>`<tr${karYdS(r)}><td><input type="checkbox" data-ks="aktif" data-p="${r.k}" ${r.aktif?"checked":""} ${ro?"disabled":""} aria-label="${esc(r.ad)} hesaba katılsın"></td><td>${karAd(r)}</td>${["c","kg","h","st"].map(f=>`<td class="num"><input type="number" step="0.01" min="0" inputmode="decimal" data-ks="${f}" data-p="${r.k}" value="${esc(r[f])}" style="max-width:96px;text-align:right" ${ro?"disabled":""}></td>`).join("")}</tr>`).join("")}
     </tbody></table></div>
     <h3 style="margin:14px 0 4px;font-size:1rem">Kargo baremleri <span class="muted" style="font-weight:400;font-size:.84rem">(sipariş tutarına göre kargo)</span></h3>
     <div class="muted" style="font-size:.84rem">Satış fiyatı (KDV dahil) yazdığınız tutarın <b>altındaysa</b> o baremin kargosu uygulanır; hiçbir baremin altında değilse yukarıdaki normal kargo kullanılır. Kargo tutarları KDV hariç. Barem kullanmayan satış yerini boş bırakın.</div>
     <div class="tscroll"><table><thead><tr><th>Satış yeri</th>${[1,2,3].map(i=>`<th class="num">${i}. barem: tutar altı ₺</th><th class="num">${i}. barem kargo ₺</th>`).join("")}<th class="num">Barem üstü (normal) kargo</th></tr></thead><tbody>
-    ${ss.filter(r=>r.k!=="magaza").map(r=>`<tr><td>${esc(r.ad)}</td>${[1,2,3].map(i=>["u","k"].map(z=>`<td class="num"><input type="number" step="0.01" min="0" inputmode="decimal" data-ks="b${i}${z}" data-p="${r.k}" value="${esc(r["b"+i+z])}" placeholder="${z==="u"?(["150","300","500"][i-1]):"—"}" style="max-width:90px;text-align:right" ${ro?"disabled":""}></td>`).join("")).join("")}<td class="num">${money(r.kg)}</td></tr>`).join("")}
+    ${ss.filter(r=>r.k!=="magaza").map(r=>`<tr${karYdS(r)}><td>${karAd(r)}</td>${[1,2,3].map(i=>["u","k"].map(z=>`<td class="num"><input type="number" step="0.01" min="0" inputmode="decimal" data-ks="b${i}${z}" data-p="${r.k}" value="${esc(r["b"+i+z])}" placeholder="${z==="u"?(["150","300","500"][i-1]):"—"}" style="max-width:90px;text-align:right" ${ro?"disabled":""}></td>`).join("")).join("")}<td class="num">${money(r.kg)}</td></tr>`).join("")}
     </tbody></table></div>
     <h3 style="margin:14px 0 4px;font-size:1rem">En az satış adedi baremleri <span class="muted" style="font-weight:400;font-size:.84rem">(ucuz ürünlerde siparişteki en az adet)</span></h3>
     <div class="muted" style="font-size:.84rem">Ürünün satış fiyatı (KDV dahil) yazdığınız tutarın <b>altındaysa</b> sipariş en az o kadar adetle gelir; kâr bu adetle hesaplanır (kargo ve hizmet bedeli siparişe bir kez, komisyon ve alış adet kadar). Trendyol değerleri panelinizdeki baremlerden (25 ₺ altı 6, 35 ₺ altı 4, 50 ₺ altı 3, 75 ₺ altı 2 adet). Kullanmayan satış yerini boş bırakın.</div>
     <div class="tscroll"><table><thead><tr><th>Satış yeri</th>${[1,2,3,4].map(i=>`<th class="num">${i}. fiyat altı ₺</th><th class="num">en az adet</th>`).join("")}</tr></thead><tbody>
-    ${ss.filter(r=>r.k!=="magaza").map(r=>`<tr><td>${esc(r.ad)}</td>${[1,2,3,4].map(i=>["u","n"].map(z=>`<td class="num"><input type="number" step="${z==="u"?"0.01":"1"}" min="0" inputmode="decimal" data-ks="m${i}${z}" data-p="${r.k}" value="${esc(r["m"+i+z])}" placeholder="—" style="max-width:80px;text-align:right" ${ro?"disabled":""}></td>`).join("")).join("")}</tr>`).join("")}
+    ${ss.filter(r=>r.k!=="magaza").map(r=>`<tr${karYdS(r)}><td>${karAd(r)}</td>${[1,2,3,4].map(i=>["u","n"].map(z=>`<td class="num"><input type="number" step="${z==="u"?"0.01":"1"}" min="0" inputmode="decimal" data-ks="m${i}${z}" data-p="${r.k}" value="${esc(r["m"+i+z])}" placeholder="—" style="max-width:80px;text-align:right" ${ro?"disabled":""}></td>`).join("")).join("")}</tr>`).join("")}
     </tbody></table></div>
     <div class="err" id="khErr" role="alert"></div></section></div>`}
 function karBagla(){const kok=document.getElementById("khKok"),h=ui.kh;if(!kok||!h)return;const $=s=>kok.querySelector(s);
@@ -1739,18 +1739,18 @@ function karBagla(){const kok=document.getElementById("khKok"),h=ui.kh;if(!kok||
   const hesapCiz=()=>{const a=num(h.alis),f=num(h.satis),k=num(h.kdvOran),ss=satirlar().filter(r=>r.aktif);
     $("#khTablo").innerHTML=!(f>0)?`<div class="empty">Satış fiyatını yazın; her satış yerinde hesabınıza ne geçeceği ve kârınız burada görünür.</div>`:
       `<div class="tscroll"><table><thead><tr><th>Satış yeri</th><th class="num">Komisyon (KDV dahil)</th><th class="num">Kargo + hizmet (KDV dahil)</th><th class="num">Stopaj</th><th class="num">Hesabınıza geçen</th><th class="num">Kâr</th><th class="num">Kâr % (satışa göre)</th><th class="num">Kâr % (alışa göre)</th></tr></thead><tbody>
-      ${ss.map(r=>{const x=karHesapla(f,a,k,r,h.kdv);return `<tr><td>${esc(r.ad)}${r.c?` <span class="muted" style="font-size:.78rem">%${r.c}</span>`:""}${karAdetNot(x)}</td><td class="num">${money(x.kom*1.2)}</td><td class="num">${money((x.kargo+num(r.h))*1.2)}${karBaremler(r).length?` <span class="muted" style="font-size:.75rem">${x.kargo!==num(r.kg)?"barem":"normal"}</span>`:""}</td><td class="num">${money(x.stopaj)}</td><td class="num"><b>${money(x.gelen)}</b></td>${td(x.kar)}<b>${money(x.kar)}</b></td>${td(x.kar)}${karYuzde(x.marj)}</td>${td(x.kar)}${karYuzde(x.karYuzde)}</td></tr>`}).join("")}</tbody></table></div>
+      ${ss.map(r=>{const x=karHesapla(f,a,k,r,h.kdv);return `<tr${karYdS(r)}><td>${karAd(r)}${r.c?` <span class="muted" style="font-size:.78rem">%${r.c}</span>`:""}${karAdetNot(x)}</td><td class="num">${money(x.kom*(r.yd?1:1.2))}</td><td class="num">${money((x.kargo+num(r.h))*(r.yd?1:1.2))}${karBaremler(r).length?` <span class="muted" style="font-size:.75rem">${x.kargo!==num(r.kg)?"barem":"normal"}</span>`:""}</td><td class="num">${money(x.stopaj)}</td><td class="num"><b>${money(x.gelen)}</b></td>${td(x.kar)}<b>${money(x.kar)}</b></td>${td(x.kar)}${karYuzde(x.marj)}</td>${td(x.kar)}${karYuzde(x.karYuzde)}</td></tr>`}).join("")}</tbody></table></div>
       <div class="muted" style="font-size:.8rem">Bütün tutarlar KDV dahil: kâr = satış − alış − komisyon − kargo − hizmet bedeli (giderler KDV'leriyle birlikte). ${a>0?"":"Alış fiyatı yazılmadığı için kâr alışı 0 sayarak hesaplandı. "}Stopaj hesabınıza eksik geçer ama vergiden mahsup edildiği için kârdan düşülmez. "N adetlik sipariş" yazan satırlarda tutarlar en az satış adedi baremine göre o kadar adetlik siparişin toplamıdır.</div>`;
     hedefCiz()};
   const hedefCiz=()=>{const a=num(h.alis),k=num(h.kdvOran),d=num(h.hedef),ss=satirlar().filter(r=>r.aktif),el=$("#khHedef");
     if(h.hedefTur==="alis"&&!(a>0)){el.innerHTML=`<div class="empty">Alışa göre kâr için alış fiyatını yazın.</div>`;return}
-    const l=ss.map(r=>({r,f:karFiyatBul(a,k,r,h.kdv,h.hedefTur,d,h.yuvarla)})),ok=l.filter(x=>x.f!=null),enY=ok.length?Math.max(...ok.map(x=>x.f)):null;
+    const l=ss.map(r=>({r,f:karFiyatBul(a,k,r,h.kdv,h.hedefTur,d,h.yuvarla)})),ok=l.filter(x=>x.f!=null&&!x.r.yd),enY=ok.length?Math.max(...ok.map(x=>x.f)):null;
     const u=h.uid?state.urunler.find(x=>x.id===h.uid):null;
     el.innerHTML=`<div class="tscroll"><table><thead><tr><th>Satış yeri</th><th class="num">Önerilen fiyat</th><th class="num">Bu fiyatta kâr</th><th class="num">Hesabınıza geçen</th>${enY?`<th class="num">${money(enY)} olursa kâr</th>`:""}<th></th></tr></thead><tbody>
-      ${l.map(({r,f})=>{if(f==null)return `<tr><td>${esc(r.ad)}</td><td colspan="${enY?5:4}" class="neg">Bu hedef bu giderlerle tutturulamaz (komisyon ve marj toplamı çok yüksek).</td></tr>`;
+      ${l.map(({r,f})=>{if(f==null)return `<tr${karYdS(r)}><td>${karAd(r)}</td><td colspan="${enY?5:4}" class="neg">Bu hedef bu giderlerle tutturulamaz (komisyon ve marj toplamı çok yüksek).</td></tr>`;
         const x=karHesapla(f,a,k,r,h.kdv),y=enY?karHesapla(enY,a,k,r,h.kdv):null;
-        return `<tr><td>${esc(r.ad)}${karAdetNot(x)}</td><td class="num"><b>${money(f)}</b></td><td class="num">${money(x.kar)} <span class="muted" style="font-size:.8rem" title="${h.hedefTur==="alis"?"alışa göre":"satışa göre"}">${karYuzde(h.hedefTur==="alis"?x.karYuzde:x.marj)}</span></td><td class="num">${money(x.gelen)}</td>${y?`${td(y.kar)}${money(y.kar)}</td>`:""}<td><button class="small ghost" type="button" data-kh="kullan" data-v="${f}">Hesapla</button></td></tr>`}).join("")}</tbody></table></div>
-      ${enY?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="flex:1;min-width:220px"><b>Bütün satış yerlerinde hedefi tutturan fiyat: ${money(enY)}</b><br><span style="font-size:.84rem">Pazaryerlerine aynı satış fiyatı gittiği için en yüksek giderli yere göre seçildi.</span></span>
+        return `<tr${karYdS(r)}><td>${karAd(r)}${karAdetNot(x)}</td><td class="num"><b>${money(f)}</b></td><td class="num">${money(x.kar)} <span class="muted" style="font-size:.8rem" title="${h.hedefTur==="alis"?"alışa göre":"satışa göre"}">${karYuzde(h.hedefTur==="alis"?x.karYuzde:x.marj)}</span></td><td class="num">${money(x.gelen)}</td>${y?`${td(y.kar)}${money(y.kar)}</td>`:""}<td><button class="small ghost" type="button" data-kh="kullan" data-v="${f}">Hesapla</button></td></tr>`}).join("")}</tbody></table></div>
+      ${enY?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="flex:1;min-width:220px"><b>Bütün satış yerlerinde hedefi tutturan fiyat: ${money(enY)}</b><br><span style="font-size:.84rem">Pazaryerlerine aynı satış fiyatı gittiği için en yüksek giderli yere göre seçildi${l.some(x=>x.r.yd)?"; Ozon yurt dışı satış olduğu için bu fiyata katılmadı":""}.</span></span>
         <button class="small" type="button" data-kh="kullan" data-v="${enY}">Bu fiyatla hesapla</button>${u&&!state.readonly?`<button class="small primary" type="button" data-kh="urunYaz" data-v="${enY}">Ürünün fiyatını ${money(enY)} yap</button>`:""}</div>`:""}`};
   const aramaCiz=()=>{const q=String(h.ara||"").trim(),el=$("#khSonuc");if(q.length<2){el.innerHTML="";return}
     const qk=pzKimlik(q),qn=q.toLocaleLowerCase("tr");
@@ -3066,8 +3066,8 @@ function urunForm(existing){
     const fv=id=>root.querySelector("#"+id).value.trim();
     // Kâr özeti ve hedef kâra göre önerilen satış fiyatı (giderler ve hedef: Kâr hesabı sekmesindeki ayarlar)
     const karCiz=()=>{const el=root.querySelector("#sKar");if(!el)return;const a=Number(fv("sAlis"))||0,f=Number(fv("sSatis"))||0,k=Number(root.querySelector("#sKdv").value)||0,ay=karAyar(),ss=ay.satirlar.filter(r=>r.aktif);
-      const hf=a>0?ss.map(r=>karFiyatBul(a,k,r,ay.kdv,ay.hedefTur,ay.hedef,ay.yuvarla)).filter(x=>x!=null):[],enY=hf.length?Math.max(...hf):null;
-      const kl=f>0&&a>0?ss.map(r=>{const x=karHesapla(f,a,k,r,ay.kdv);return `${esc(r.ad)} <b class="${x.kar<0?"neg":""}" style="${x.kar<0?"":"color:var(--fg)"}">${money(x.kar)}</b>`}).join(" · "):"";
+      const hf=a>0?ss.filter(r=>!r.yd).map(r=>karFiyatBul(a,k,r,ay.kdv,ay.hedefTur,ay.hedef,ay.yuvarla)).filter(x=>x!=null):[],enY=hf.length?Math.max(...hf):null;
+      const kl=f>0&&a>0?ss.map(r=>{const x=karHesapla(f,a,k,r,ay.kdv);return `${r.yd?`<span style="color:#d32f2f;font-weight:700">${esc(r.ad)}</span>`:esc(r.ad)} <b class="${x.kar<0?"neg":""}" style="${x.kar<0?"":"color:var(--fg)"}">${money(x.kar)}</b>`}).join(" · "):"";
       el.innerHTML=(kl?`<div>Bu fiyatta kâr${ay.kdv?" (KDV hariç)":""}: ${kl}</div>`:"")
         +(enY?`<div style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Hedef ${esc(karHedefYazi(ay.hedefTur,ay.hedef))} için önerilen satış fiyatı: <b style="color:var(--fg)">${money(enY)}</b></span>${f===enY?`<span class="chip ok">uygulandı</span>`:`<button type="button" class="small" id="sKarUygula">Satış fiyatına yaz</button>`}</div>`
           :`<div>Alış fiyatını yazınca hedef kâra göre satış fiyatı önerilir.</div>`)
@@ -6037,8 +6037,8 @@ function pzSatirKar(u,x,s){
   const ot=(s&&s.satirlar&&s.satirlar.length?s.satirlar.reduce((a,y)=>a+pzSatirTutar(y),0):0)||lt,pay=Math.min(1,lt/ot);
   const ka=Number(x&&x.komisyon)>0?Number(x.komisyon):null,ko=Number(x&&x.komisyonOran)>0?Number(x.komisyonOran):null;
   const oran=ka!=null?ka/lt*100:ko!=null?ko:Number(r.c)||0,kom=ka!=null?ka:lt*oran/100;
-  const kargo=karKargo(ot,r)*pay,hizmet=(Number(r.h)||0)*pay,gider=(kom+kargo+hizmet)*1.2,maliyet=alis*adet,kar=lt-maliyet-gider;
-  return {kar,yuzde:kar/maliyet*100,kom,oran,kargo,hizmet,gkdv:(kom+kargo+hizmet)*0.2,gider,maliyet,lt,adet,alis,
+  const kargo=karKargo(ot,r)*pay,hizmet=(Number(r.h)||0)*pay,gider=(kom+kargo+hizmet)*(r.yd?1:1.2),maliyet=alis*adet,kar=lt-maliyet-gider;
+  return {kar,yuzde:kar/maliyet*100,kom,oran,kargo,hizmet,gkdv:r.yd?0:(kom+kargo+hizmet)*0.2,gider,maliyet,lt,adet,alis,
     kaynak:ka!=null||ko!=null?"siparişten":ay.kayitli?"ayarlardan":"örnek oran",ad:PZ_ADLAR[pzAd]||pzAd}}
 function pzUrunStokHtml(u,x,s){if(!u)return `<div class="muted" style="font-size:.75rem">Programda eşleşen ürün yok</div>`;
   const m=stokMiktar(u),kr=u.kritik===""||u.kritik==null?null:Number(u.kritik);
