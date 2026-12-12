@@ -7950,7 +7950,7 @@ const pzOrtak={
     try{const {error}=await sb.from("ortak_onbellek").upsert({firma_id:f,anahtar,veri,zaman:Math.round(zaman||Date.now()),guncelleme:new Date().toISOString()});return !error}catch(e){return false}}};
 /* Pazaryeri ilan durumu (yalnızca okuma): pazaryerlerindeki ilanlar barkod / stok koduyla ürünlere bağlanır ve Ürünler listesinde rozet olarak görünür.
    Bu cihazda saklanır (arvenato-pz / ilan-<firma>): {pz:{zaman, adet, m:{kimlik:[aktif 1/0, stok, durum]}}} */
-const PZ_ILAN=["trendyol","hepsiburada","n11","pazarama","idefix","amazon","shopify"],PZ_ILAN_OKU=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada"];
+const PZ_ILAN=["trendyol","hepsiburada","n11","pazarama","idefix","amazon","shopify","ozon","bidmay"],PZ_ILAN_OKU=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada","ozon","bidmay"];
 const PZ_KISA={trendyol:"TY",n11:"N11",pazarama:"PZR",idefix:"İDX",shopify:"SHP",amazon:"AMZ",hepsiburada:"HB"};
 const PZ_ILAN_RENK={trendyol:"#f27a1a",n11:"#6a2c91",pazarama:"#1a56c4",idefix:"#d0103a",shopify:"#5e8e3e",amazon:"#232f3e",hepsiburada:"#ff6000"};
 let pzIlan={firma:null,veri:{}},pzIlanIs=null;
@@ -10026,6 +10026,7 @@ function kullaniciKutuda(){const a=document.activeElement;if(!a||a===document.bo
   return a.tagName==="SELECT"||a.tagName==="TEXTAREA"||(a.tagName==="INPUT"&&!/^(checkbox|radio|button|submit)$/i.test(a.type))}
 // Canlı eşitleme: gelen kayıt bizdeki ile aynıysa (ör. kendi kaydımızın yankısı) hiçbir şey yapılmaz
 const _sirali=v=>v&&typeof v==="object"?(Array.isArray(v)?"["+v.map(_sirali).join(",")+"]":"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+_sirali(v[k])).join(",")+"}"):JSON.stringify(v);
+/* v335: Ürünler › pazaryeri süzgecine ve 'Pazaryeri durumlarını oku'ya Ozon ve Bidmay eklendi (sunucu islem ilanListe). */
 /* v334: büyük kayıtlarda (1 MB üstü, ör. pzEslesme) canlı bildirim veriyi BOŞ gönderir. Bu "silindi" sayılıyordu ve eşleştirmeler
    ekrandan (sonraki kayıtta sunucudan da) gidiyordu. Veri boş geldiyse kayıt sunucudan okunur; okunamazsa eldeki korunur. */
 const _uzakSira={};
