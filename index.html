@@ -890,13 +890,13 @@ function yerindeGuncelle(m,html,el){if(!el.id)return false;const tpl=document.cr
 /* ---------- Anasayfa: pazaryeri günlük özeti ve kargo fişi ----------
    Siparişler bu cihazda saklanan son listeden okunur (Pazaryeri sayfasıyla aynı liste); 10 dakikadan eskiyse son 3 gün arka planda yenilenir.
    Kargo fişi: pazaryerinin verdiği kargo kodu (barkod) + teslimat adresi; 100×100 mm etiket yazıcısına uygun. */
-const PZ_SIRA=["trendyol","hepsiburada","n11","pazarama","idefix","amazon","shopify","ozon"];
+const PZ_SIRA=["trendyol","hepsiburada","n11","pazarama","idefix","amazon","shopify","ozon","bidmay"];
 const ANA_KISA={trendyol:"TY",hepsiburada:"HB",n11:"n11",pazarama:"PZR",idefix:"İDX",amazon:"AMZ",shopify:"SHP"};
 // v235: her pazaryeri ayrı renk (Trendyol turuncu, Hepsiburada pembe-kırmızı, N11 mor, Pazarama mavi, İdefix turkuaz, Amazon lacivert, Shopify yeşil)
-const PZ_RENK={trendyol:"#f27a1a",hepsiburada:"#d81b60",n11:"#7b2cbf",pazarama:"#2563eb",idefix:"#00897b",amazon:"#232f3e",shopify:"#5e8e3e",ozon:"#005bff"};
+const PZ_RENK={trendyol:"#f27a1a",hepsiburada:"#d81b60",n11:"#7b2cbf",pazarama:"#2563eb",idefix:"#00897b",amazon:"#232f3e",shopify:"#5e8e3e",ozon:"#005bff",bidmay:"#b45309"};
 // Büyük, dolu renkli pazaryeri etiketi (sipariş ürünlerinin altında)
 const pzEtiket=k=>`<span style="display:inline-block;margin-top:5px;padding:3px 12px;border-radius:6px;background:${PZ_RENK[k]||"#555"};color:#fff;font-weight:800;font-size:.82rem;letter-spacing:.04em;line-height:1.4">${esc((PZ_ADLAR[k]||k).toLocaleUpperCase("tr"))}</span>`;
-const ANA_KANAL={trendyol:"trendyol",hepsiburada:"hepsiburada",n11:"n11",pazarama:"pazarama",idefix:"idefix",amazon:"amazon",shopify:"shopify",ozon:"ozon"};
+const ANA_KANAL={trendyol:"trendyol",hepsiburada:"hepsiburada",n11:"n11",pazarama:"pazarama",idefix:"idefix",amazon:"amazon",shopify:"shopify",ozon:"ozon",bidmay:"bidmay"};
 const _anaPz={firma:null,veri:{},bagli:null,yuk:false,yukBas:0,son:0,nesil:0};
 // Telefon uykudayken yarım kalan istek sonsuza kadar beklemesin diye her okuma en fazla 60 sn
 const _anaSure=(p,ms)=>Promise.race([p,new Promise((_,red)=>setTimeout(()=>red(new Error("zaman aşımı")),ms))]);
@@ -5226,9 +5226,9 @@ function tdCanliHtml(){
 const PZ_FONK="arvenato-pazaryeri";
 const pz={pazaryeri:"trendyol",sekme:"siparis",yuk:"",hata:"",siparisler:null,hakedis:null,bag:null,zaman:0,deneme:null};
 // Bağlanan pazaryerleri (Trendyol dışındakiler şimdilik yalnızca sipariş OKUR). "den" = "...'dan getir" eki.
-const PZ_ADLAR={trendyol:"Trendyol",n11:"N11",pazarama:"Pazarama",idefix:"İdefix",shopify:"Shopify",amazon:"Amazon",hepsiburada:"Hepsiburada",ozon:"Ozon"};const PZ_EK={trendyol:"'dan",n11:"'den",pazarama:"'dan",idefix:"'ten",shopify:"'dan",amazon:"'dan",hepsiburada:"'dan",ozon:"'dan"};
+const PZ_ADLAR={trendyol:"Trendyol",n11:"N11",pazarama:"Pazarama",idefix:"İdefix",shopify:"Shopify",amazon:"Amazon",hepsiburada:"Hepsiburada",ozon:"Ozon",bidmay:"Bidmay"};const PZ_EK={trendyol:"'dan",n11:"'den",pazarama:"'dan",idefix:"'ten",shopify:"'dan",amazon:"'dan",hepsiburada:"'dan",ozon:"'dan",bidmay:"'den"};
 // Otomatik sipariş işleme turuna henüz alınmayanlar (önce siparişlerin doğru okunduğu görülecek)
-const PZ_OTO_HARIC=["amazon","ozon"];
+const PZ_OTO_HARIC=["amazon","ozon","bidmay"];
 // Okuma bağlantısı olan pazaryerlerinin ayar formu (bilgiler pazaryeri_hesap tablosuna yalnızca yazılır)
 const PZ_FORMLAR=[
   {k:"n11",yardim:"N11 mağaza paneli (so.n11.com) › sağ üstte <b>Hesabım › API Hesapları</b>.",alanlar:[{a:"appKey",l:"API Anahtarı"},{a:"appSecret",l:"API Şifresi",gizli:1}],ozet:b=>"Anahtar "+_maske(b.appKey)},
@@ -5237,11 +5237,12 @@ const PZ_FORMLAR=[
   {k:"hepsiburada",yardim:"Hepsiburada entegrasyon e-postasındaki <b>Merchant ID</b>, <b>Secret Key</b> (Basic authentication şifresi) ve <b>User-Agent</b> (Developer Username, ör. firmaadi_dev). Hepsiburada önce <b>test ortamı (SIT)</b> bilgilerini verir; testler bitince canlı bilgiler gelir ve buradan <b>Canlı</b> seçilir. Şimdilik yalnızca siparişler okunur.",alanlar:[{a:"ortam",l:"Ortam",sec:[["test","Test ortamı (SIT)"],["canli","Canlı"]]},{a:"merchantId",l:"Merchant ID"},{a:"secretKey",l:"Secret Key",gizli:1},{a:"userAgent",l:"User-Agent (Developer Username)"}],ozet:b=>(b.ortam==="canli"?"Canlı":"TEST")+" · "+_maske(b.merchantId)},
   {k:"amazon",yardim:"Seller Central (sellercentral.amazon.com.tr) › <b>Uygulamalar ve Hizmetler › Uygulama geliştirme</b> (Geliştirici Merkezi). Uygulamanızın satırında <b>LWA kimlik bilgileri › Görüntüle</b> ile <b>Client ID</b> ve <b>Client Secret</b>; aynı satırdaki <b>Yetkilendir</b> (Authorize) ile <b>Refresh Token</b> alınır. Şimdilik yalnızca siparişler okunur.",alanlar:[{a:"clientId",l:"LWA Client ID (amzn1.application-oa2-client…)"},{a:"clientSecret",l:"LWA Client Secret",gizli:1},{a:"refreshToken",l:"Refresh Token (Atzr|…)",gizli:1}],ozet:b=>"Client "+_maske(b.clientId)},
   {k:"ozon",yardim:"Ozon satıcı paneli (seller.ozon.ru) › sağ üstte profil › <b>Ayarlar › Seller API</b> › <b>Anahtar oluştur</b> (rol: <b>Admin</b>). <b>Client ID</b> aynı sayfada yazar; API anahtarı yalnızca bir kez gösterilir.",alanlar:[{a:"clientId",l:"Client ID"},{a:"apiKey",l:"API Key",gizli:1}],ozet:b=>"Client "+_maske(b.clientId)},
+  {k:"bidmay",yardim:"Bidmay API anahtarı Bidmay tarafından mağazanın kayıtlı e-posta adresine <b>BidMay Satıcı API Anahtarınız</b> konulu e-postayla gönderilir (<b>bm_live_</b> ile başlar). Anahtar yalnızca bir kez gösterilir; kaybolursa Bidmay'den yenisi istenir.",alanlar:[{a:"apiKey",l:"API Anahtarı (bm_live_…)",gizli:1}],ozet:b=>"Anahtar "+String(b.apiKey||"").split("_").slice(0,3).join("_")+"…"},
   {k:"shopify",yardim:"Shopify 2026'dan beri uygulamaları <b>Dev Dashboard</b>'da açtırıyor: yönetim paneli › <b>Ayarlar › Uygulamalar</b> › <b>Uygulama geliştir</b> (Develop apps) › <b>Dev Dashboard ile uygulama oluştur</b> › Create app › ad verin › sürüm (Version) oluştururken izinlerden (Scopes) şunları seçin: <b>read_orders, read_products, write_products, read_inventory, write_inventory, read_locations, read_publications, write_publications</b> (yalnızca sipariş okuyacaksanız read_orders yeter; ürün açma ve stok/fiyat göndermek için hepsi gerekir) › Release › <b>Install</b> ile mağazanıza yükleyin › uygulamanın <b>Settings</b> sayfasından <b>Client ID</b> ve <b>Client secret</b>'ı kopyalayın.",alanlar:[{a:"magaza",l:"Mağaza adresi (…myshopify.com)"},{a:"clientId",l:"Client ID"},{a:"clientSecret",l:"Client secret",gizli:1}],ozet:b=>String(b.magaza||"")}];
 const _maske=s=>{s=String(s||"");return s.length>4?s.slice(0,2)+"***"+s.slice(-2):"***"};
 // Sipariş numarasından pazaryeri satıcı paneli adresi. Trendyol ve Amazon doğrudan siparişi açar; diğerlerinde panel açılır, numara panoya kopyalanır.
 const PZ_PANEL_TAM={trendyol:no=>"https://partner.trendyol.com/orders/shipment-packages/all?orderNumber="+encodeURIComponent(no),amazon:no=>"https://sellercentral.amazon.com.tr/orders-v3/order/"+encodeURIComponent(no)};
-const PZ_PANEL_ANA={hepsiburada:"https://merchant.hepsiburada.com/",n11:"https://so.n11.com/",pazarama:"https://isortagim.pazarama.com/",ozon:"https://seller.ozon.ru/app/postings/fbs"};
+const PZ_PANEL_ANA={hepsiburada:"https://merchant.hepsiburada.com/",n11:"https://so.n11.com/",pazarama:"https://isortagim.pazarama.com/",ozon:"https://seller.ozon.ru/app/postings/fbs",bidmay:"https://bidmay.com/satici-profilim"};
 const pzSipPanel=(k,no)=>PZ_PANEL_TAM[k]?PZ_PANEL_TAM[k](no):PZ_PANEL_ANA[k]||"";
 // Tıklanabilir sipariş numarası (yeni sekmede pazaryeri panelini açar)
 const pzSipNoLink=(k,no)=>{const u=pzSipPanel(k,no);return `<a href="${esc(u||"#")}" ${u?`target="_blank" rel="noopener"`:""} data-pzno="${esc(no)}" data-pzk="${esc(k)}" title="${PZ_PANEL_TAM[k]?"Pazaryerinde siparişi aç":"Numara kopyalanır"+(u?", pazaryeri paneli açılır":"")}" style="color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer">${esc(no)}</a>`};
@@ -5561,7 +5562,7 @@ function pzSiparisBas(){const t=((state.ayarEk||{}).pazaryeriTest||{}).siparisBa
   return {zaman:son||Date.now(),kayitli:false}}
 function pzTyCari(){return state.cariler.find(c=>c.id==="ty-cari")||state.cariler.find(c=>/^trendyol\b/i.test((c.ad||"").trim()))||null}
 // Her pazaryerinin kendi kayıt numarası öneki ve kendi carisi (Trendyol'un eski numaraları korunur)
-const PZ_KANAL={trendyol:"Trendyol",n11:"n11",pazarama:"Pazarama",idefix:"İdefix",shopify:"Shopify",hepsiburada:"Hepsiburada",ozon:"Ozon"};
+const PZ_KANAL={trendyol:"Trendyol",n11:"n11",pazarama:"Pazarama",idefix:"İdefix",shopify:"Shopify",hepsiburada:"Hepsiburada",ozon:"Ozon",bidmay:"Bidmay"};
 const pzOnek=pzAd=>pzAd==="trendyol"?{s:"tys",h:"tyh"}:{s:"pzs-"+pzAd,h:"pzh-"+pzAd};
 const pzCariId=pzAd=>pzAd==="trendyol"?"ty-cari":"pz-cari-"+pzAd;
 function pzPazaryeriCari(pzAd){if(pzAd==="trendyol")return pzTyCari();const ad=PZ_ADLAR[pzAd]||pzAd;
