@@ -6702,7 +6702,7 @@ async function pzOzellikler(p,id){const k=p+":"+id;if(_pzOzOnb[k])return _pzOzOn
 const pzMarkaOz=o=>/^marka$/i.test(String(o.ad||"").trim());
 /* Ürün açmaya hazırlık: bir ürünün bir pazaryerinde açılabilmesi için eksikleri (boş liste = hazır).
    Ürüne özel zorunlu özellik değerleri urun.pzOzellik[pz][attrId]={ad,degerId,deger}; boşsa kategori eşleştirmesindeki varsayılan kullanılır. */
-const PZ_ACMA=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada","ozon"],PZ_DESI_ZORUNLU=["trendyol","pazarama","idefix","hepsiburada"];
+const PZ_ACMA=["trendyol","n11","pazarama","idefix","shopify","amazon","hepsiburada","ozon","bidmay"],PZ_DESI_ZORUNLU=["trendyol","pazarama","idefix","hepsiburada"];
 // EAN/GTIN kontrol hanesi (Amazon geçersiz barkodu reddeder)
 const pzEanGecerli=s=>{s=String(s||"").trim();if(!/^\d{8,14}$/.test(s))return false;const d=s.split("").map(Number),c=d.pop();return (10-d.reverse().reduce((a,x,i)=>a+x*(i%2?1:3),0)%10)%10===c};
 // Amazon için EAN: barkod alanı dükkan kodu olabilir ("SYF8693043145641", "SYF8684089398832-PEMBE"); içinde geçerli bir EAN/UPC varsa o kullanılır
@@ -10040,6 +10040,7 @@ function kullaniciKutuda(){const a=document.activeElement;if(!a||a===document.bo
 const _sirali=v=>v&&typeof v==="object"?(Array.isArray(v)?"["+v.map(_sirali).join(",")+"]":"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+_sirali(v[k])).join(",")+"}"):JSON.stringify(v);
 /* v335: Ürünler › pazaryeri süzgecine ve 'Pazaryeri durumlarını oku'ya Ozon ve Bidmay eklendi (sunucu islem ilanListe). */
 /* v336: Bidmay ürün gönderme gövdesi (pzUrunGovde) + Faturalandır Bidmay (PDF Bidmay siparişine yüklenir) ve Ozon (ihracat: KDV %0, istisna 301, VKN 2222222222, e-Arşiv; satış kaydı %0). */
+/* v337: "Pazaryerlerinde aç" / toplu aç-güncelle listesine BidMay eklendi (PZ_ACMA; kullanıcı 2026-12-14, BidMay uzmanı iletti). */
 /* v334: büyük kayıtlarda (1 MB üstü, ör. pzEslesme) canlı bildirim veriyi BOŞ gönderir. Bu "silindi" sayılıyordu ve eşleştirmeler
    ekrandan (sonraki kayıtta sunucudan da) gidiyordu. Veri boş geldiyse kayıt sunucudan okunur; okunamazsa eldeki korunur. */
 const _uzakSira={};
