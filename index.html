@@ -5948,7 +5948,9 @@ if(!window._efkZamanlayici)window._efkZamanlayici=setInterval(()=>{try{if(firmaI
    Sonuç ayar/tyfat-<paketId> kaydında tutulur (satış kaydından ayrı; böylece sipariş işleme onu silmez). */
 const pzKurus=v=>Math.round((Number(v)||0)*100);
 /* v336: Ozon (Rusya) satışı ihracat: KDV %0, istisna 301 (11/1-a Mal ihracatı), yabancı alıcı VKN 2222222222, e-Arşiv (kullanıcı 2026-12-13) */
-function pzFaturaVeri(s){const ihr=s.pazaryeri==="ozon";
+/* v339 (2026-12-14, kullanıcı): Amazon alıcı adı/adresi vermediği için siparişe elle kaydedilen alıcı bilgisi (ayar/pzalici-<sipariş no>) Faturalandır ekranına hazır gelir */
+const pzAlici=s=>((state.ayarEk||{})["pzalici-"+s.paketId])||{};
+function pzFaturaVeri(s){const ihr=s.pazaryeri==="ozon";if(s.pazaryeri==="amazon"){const k=pzAlici(s);if(k.ad)s=Object.assign({},s,{firma:"",faturaAd:k.ad,adres:k.adres||s.adres,il:k.il||s.il,ilce:k.ilce||s.ilce})}
   const sat=(s.satirlar||[]).filter(x=>Number(x.adet)>0).map(x=>{const u=pzKimlikUrun(x);let kd=Number(x.kdvOran);if(!kd&&!ihr)kd=Number(u&&u.kdvOran)||20;return {ad:String((u&&u.ad)||x.ad||"Ürün").trim(),adet:Number(x.adet),kdv:kd,dahil:pzKurus((Number(x.birimFiyat)||0)*Number(x.adet))}});
   const ham=sat.reduce((a,b)=>a+b.dahil,0),hedef=pzKurus(pzSatisHedef(s));
   if(hedef>0&&ham>0&&hedef!==ham){let kalan=hedef;sat.forEach((x,i)=>{x.dahil=i===sat.length-1?kalan:Math.round(x.dahil*hedef/ham);kalan-=x.dahil})}
