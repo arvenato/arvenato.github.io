@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Arvenato Ön Muhasebe</title>
+<title>Arvenato Plus</title>
 <meta name="description" content="Gelir, gider, cari, stok, fatura, personel ve ajanda takibi">
 <meta name="theme-color" content="#17624d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon-v2.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ön Muhasebe">
+<meta name="apple-mobile-web-app-title" content="Arvenato Plus">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -505,7 +505,7 @@ body.personel .pk-gizli,body.personel #newBtn,body.personel #yedekBtn,body.perso
   <div class="wrap">
     <div class="top-row">
       <div class="brand">
-        <h1 class="logo-baslik"><a href="#ozet" title="Anasayfa" style="display:block"><img src="logo-yatay.png" alt="Arvenato — Anasayfa" width="190" height="40"><span class="gizli">Ön Muhasebe</span></a></h1>
+        <h1 class="logo-baslik"><a href="#ozet" title="Anasayfa" style="display:block"><img src="logo-yatay.png" alt="Arvenato — Anasayfa" width="190" height="40"><span class="gizli">Arvenato Plus</span></a></h1>
       </div>
       <nav class="tabs muh-tabs" id="muhTabs" aria-label="Muhasebe">
         <a href="#faturalar">Faturalar</a><a href="#cariler">Cariler</a><a href="#bankalar">Bankalar</a><a href="#gelirler">Gelirler</a><a href="#giderler">Giderler</a><a href="#hareketler">Hareketler</a><a href="#rapor">Aylık rapor</a><a href="#odemeler">Kira ve Faturalar</a><a href="#personeller">Personeller</a>
@@ -1507,7 +1507,7 @@ async function teklifPdf(t){
     rect(M,y,PW-2*M,nh,"#f4f7f6");tx("Notlar ve koşullar",M+10,y+16,8.5,{b:true,color:MUT});nl.forEach((l,i)=>tx(l,M+10,y+31+i*13,9));y+=nh}
   pages.forEach((cv,i)=>{ctx=cv.getContext("2d");ln(M,PH-M-14,PW-M,PH-M-14);tx((state.firma||"")+" · "+t.no+(t._dip?" · "+t._dip:""),M,PH-M,8,{color:MUT});tx("Sayfa "+(i+1)+" / "+pages.length,PW-M,PH-M,8,{color:MUT,align:"right"})});
   const {PDFDocument}=window.PDFLib;const doc=await PDFDocument.create();
-  doc.setTitle(t.no+" "+(t._dosyaAd||"Fiyat Teklifi"));doc.setAuthor(state.firma||"");doc.setCreator("Ön Muhasebe");
+  doc.setTitle(t.no+" "+(t._dosyaAd||"Fiyat Teklifi"));doc.setAuthor(state.firma||"");doc.setCreator("Arvenato Plus");
   for(const cv of pages){const b64=cv.toDataURL("image/jpeg",0.9).split(",")[1];const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
     const img=await doc.embedJpg(bytes);const pg=doc.addPage([PW,PH]);pg.drawImage(img,{x:0,y:0,width:PW,height:PH})}
   return new Blob([await doc.save()],{type:"application/pdf"});
