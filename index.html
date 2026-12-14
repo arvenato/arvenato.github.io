@@ -1809,9 +1809,19 @@ function vAjanda(){
   return head+(dolu.length?dolu.map(([b,l])=>`<section class="panel"><div class="section-head"><h2 style="${b==="Geciken"?"color:var(--out)":""}">${b}</h2><span class="muted" style="font-size:.85rem">${l.length} kayıt</span></div>${ajTablo(l)}</section>`).join(""):`<section class="panel"><div class="empty">Ajandada kayıt yok. <b>+ Yeni kayıt</b> ile kira, kredi taksiti, vergi ve SGK ödemeleri gibi tarihlerinizi ekleyin. Vadeli faturalar, maaş günleri ve teklif bitişleri buraya kendiliğinden gelir.</div></section>`)
     +`<div class="muted" style="font-size:.8rem">Vadeli faturalar, personel maaş günleri ve açık tekliflerin geçerlilik tarihleri ajandaya otomatik eklenir.</div>`;
 }
-function ajandaForm(existing,tarih,od){// od: Kira ve Faturalar sekmesinden (hazır seçenekler OD_HAZIR, varsayılan her ay); od.h: seçili hazır kayıt
+/* v341 (2026-12-14, kullanıcı): ajanda takviminde güne sağ tıklayınca (telefonda basılı tutunca) hızlı ekleme menüsü; seçilen türle yeni kayıt penceresi açılır */
+function ajSagKapat(){const m=document.getElementById("ajSagMenu");if(m)m.remove()}
+function ajSagMenu(x,y,t){ajSagKapat();const m=document.createElement("div");m.id="ajSagMenu";m.setAttribute("role","menu");
+  m.style.cssText="position:fixed;z-index:9999;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:200px";
+  m.innerHTML=`<div class="muted" style="font-size:.75rem;padding:4px 8px">${trDate(t)}</div>`+[["Ödeme","Ödeme ekle"],["Tahsilat","Tahsilat ekle"],["Hatırlatma","Bilgi / hatırlatma ekle"],["Vergi / SGK","Vergi / SGK ekle"],["Diğer","Diğer kayıt ekle"]].map(([k,l])=>`<button type="button" class="ghost small" role="menuitem" data-ajsag="${k}" style="text-align:left;justify-content:flex-start">${l}</button>`).join("");
+  document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-r.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-r.height-4))+"px";
+  m.addEventListener("click",e=>{const b=e.target.closest("[data-ajsag]");if(!b)return;ajSagKapat();ajandaForm(null,t,null,b.dataset.ajsag)})}
+document.addEventListener("contextmenu",e=>{const g=e.target.closest&&e.target.closest(".aj-gun[data-v]");if(!g||state.readonly)return;e.preventDefault();ajSagMenu(e.clientX,e.clientY,g.dataset.v)});
+document.addEventListener("click",e=>{if(!(e.target.closest&&e.target.closest("#ajSagMenu")))ajSagKapat()},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")ajSagKapat()});
+document.addEventListener("scroll",ajSagKapat,true);function ajandaForm(existing,tarih,od,vt){// od: Kira ve Faturalar sekmesinden (hazır seçenekler OD_HAZIR, varsayılan her ay); od.h: seçili hazır kayıt
   const oh=od&&od.h!=null?OD_HAZIR[od.h]:null;
-  const a=existing?{...existing}:{baslik:oh?oh.b:"",tur:"Ödeme",tarih:tarih||today(),saat:"",tutar:"",cariId:"",tekrar:od?"aylik":"yok",tekrarBitis:"",kategori:oh?oh.k:od?"Elektrik / su / internet":"Diğer",not:""};
+  const a=existing?{...existing}:{baslik:oh?oh.b:"",tur:vt&&AJ_TUR[vt]!==undefined?vt:"Ödeme",tarih:tarih||today(),saat:"",tutar:"",cariId:"",tekrar:od?"aylik":"yok",tekrarBitis:"",kategori:oh?oh.k:od?"Elektrik / su / internet":"Diğer",not:""};
   const HZ=od?OD_HAZIR.map(h=>({b:h.b,t:"Ödeme",k:h.k})):AJ_HAZIR;
   const cariOpts=state.cariler.slice().sort((x,y)=>x.ad.localeCompare(y.ad,"tr")).map(c=>`<option value="${c.id}" ${a.cariId===c.id?"selected":""}>${esc(c.ad)}</option>`).join("");
   openModal(`<div class="section-head"><h2>${existing?"Ajanda kaydını düzenle":"Yeni ajanda kaydı"}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
