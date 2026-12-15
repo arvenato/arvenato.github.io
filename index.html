@@ -9228,7 +9228,19 @@ function pzBugunKargoKpi(liste){const gs=new Date();gs.setHours(23,59,59,999);co
         <td class="num"><b>${money(Number(s.toplam)||0)}</b>${s.indirim?`<div class="muted" style="font-size:.75rem">indirim ${money(s.indirim)}</div>`:""}</td>
         <td><div class="sip-islem"><button class="small${pzFisSinif(s)}" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${kod&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):"Pazaryeri henüz kargo kodu vermedi"}${esc(pzFisNot(s))}">${pzFisYazi(s)}</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu / iptal">📦 Paket durumu</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}${pzIptalDugme(s,k)}</div></td></tr>`}).join("")}
     </tbody></table></div>${syf.html}`:`<div class="empty">${Object.keys(_anaPz.veri).length?"Bu filtrede sipariş yok.":"Siparişler yükleniyor…"}</div>`}`}
-function vPazaryeri(){
+/* v344: ekrandaki sipariş listesi canlıda yalnız son 3 günü okur; kargosu daha uzun süren sipariş teslim edilince "Kargoda" kalıyordu.
+   Teslim edilen siparişin satış kaydını (pzh-<pazaryeri>-<paketId>-… / tyh-…) sunucu yazar; kaydı olan "kargoda" sipariş "Teslim edildi" gösterilir. */
+const pzTeslim={z:0,dizi:null,n:-1,m:new Map()};
+const PZ_YOLDA=/^(Shipped|AtCollectionPoint|UnDelivered|InTransit)$/;
+function pzTeslimUygula(){const H=state.hareketler||[];
+  if(pzTeslim.dizi!==H||pzTeslim.n!==H.length||Date.now()-pzTeslim.z>60000){const m=new Map();
+    for(const h of H){const id=String(h.id||"");if(/^(tyh|pzh)-/.test(id))m.set(id.slice(0,id.lastIndexOf("-")),h.tarih)}
+    Object.assign(pzTeslim,{z:Date.now(),dizi:H,n:H.length,m})}
+  if(!pzTeslim.m.size)return;
+  const bak=(l,k)=>{for(const s of l||[]){if(!s||!PZ_YOLDA.test(String(s.durum||"")))continue;const p=s.pazaryeri||k,t=pzTeslim.m.get(pzOnek(p).h+"-"+s.paketId);
+    if(t){s.durum="Delivered";if(!s.teslimTarihi)s.teslimTarihi=new Date(t+"T12:00:00").getTime()||0}}};
+  bak(pz.siparisler,pz.pazaryeri||"trendyol");for(const k of PZ_SIRA)bak(_anaPz.firma===firmaId&&_anaPz.veri[k]&&_anaPz.veri[k].liste,k)}
+function vPazaryeri(){pzTeslimUygula();
   const pzAd=pz.pazaryeri||"trendyol",ty=pzAd==="trendyol";
   const ust=()=>`<section class="section-head" style="flex-wrap:wrap;gap:8px"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Pazaryeri</h2>${sekmeler}</div><div class="filters">
       <select id="fPzGun" data-filter="pzGun" aria-label="Dönem"><option value="bugun" ${ui.pzGun==="bugun"?"selected":""}>Bugün</option><option value="dun" ${ui.pzGun==="dun"?"selected":""}>Dün</option>${[7,14,30,60,90].map(g=>`<option value="${g}" ${Number(ui.pzGun||7)===g?"selected":""}>Son ${g} gün</option>`).join("")}<option value="aralik" ${ui.pzGun==="aralik"?"selected":""}>Tarih aralığı…</option></select>
