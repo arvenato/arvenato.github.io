@@ -6819,6 +6819,16 @@ function pzHbKokHarita(kf){const c=_hbKok[kf];if(c&&Date.now()-c.zaman<30*60000)
 const PZ_YENI_MARKA="Arvenato";
 const pzYeniMarka=m=>pzKimlik(m)==="SEYFIKIRTASIYE"?PZ_YENI_MARKA:m;
 const _kokUrun={},_kokIlan={};
+/* v345: Amazon'da kısıtlanmış jenerik ASIN'e teklif verilemediğinde (hata 5886) açılan yedek yeni ilanın eksik ürün özellikleri,
+   ASIN'in Amazon kataloğundaki kayıtlı bilgilerinden (sunucu işlevi amazon-seyfi-kopya, yalnızca okuma) tamamlanır.
+   Marka, ürün adı, model/parça no, açıklama, görsel, fiyat ve stok KOPYALANMAZ (Arvenato'nun kendi bilgisi kalır); yalnız eksik anahtarlar eklenir. */
+const _amzKopya={};
+const PZ_KOPYA_ATLA=/^(brand|manufacturer|item_name|part_number|model_name|model_number|merchant_suggested_asin|product_site_launch_date|variation_theme|parentage_level|child_parent_sku_relationship|bullet_point|product_description|generic_keyword|externally_assigned_product_identifier|purchasable_offer|fulfillment_availability|list_price|merchant_shipping_group|condition_type|main_product_image_locator|swatch_product_image_locator|other_product_image_locator_\d+)$/;
+async function pzAmzKopyaBirlestir(g,asin){if(!sb||!g||!/^[A-Z0-9]{10}$/.test(String(asin||"")))return g;
+  if(!_amzKopya[asin]){_amzKopya[asin]=sb.functions.invoke("amazon-seyfi-kopya",{body:{asin}}).then(r=>r.data);_amzKopya[asin].catch(()=>{delete _amzKopya[asin]})}
+  const d=await _amzKopya[asin];if(!d||!d.ok||!d.katalog)return g;
+  const at={...(g.attributes||{})};for(const [k,v] of Object.entries(d.katalog))if(Array.isArray(v)&&!PZ_KOPYA_ATLA.test(k)&&!(k in at))at[k]=v;
+  return {...g,productType:d.productType||g.productType,attributes:at}}
 function pzKokUrunler(kf){if(!_kokUrun[kf]){const p=ortakHepsi(()=>sb.from("kayitlar").select("id,kod:veri->>kod,barkod:veri->>barkod").eq("firma_id",kf).eq("koleksiyon","urunler"));_kokUrun[kf]=p;p.catch(()=>{delete _kokUrun[kf]})}return _kokUrun[kf]}
 function pzKokIlanHarita(kf,p){const a=kf+"|"+p,c=_kokIlan[a];if(c&&Date.now()-c.zaman<10*60000)return c.p;
   const pr=(async()=>{let il=null;const o=await pzOrtak.al(kf,"ilan-"+p);if(o&&o.veri&&o.veri.m)il=o.veri;
@@ -6842,7 +6852,9 @@ async function pzUrunGovde(u,p){
     const r=await pzUrunGovde({...u,_oto:false,_katalog:kv&&(p==="idefix"||p==="hepsiburada"),_amzYeni:!kv,marka:kv||p==="amazon"?u.marka:pzYeniMarka(u.marka)},p);
     // v226: Amazon'da Seyfi'nin ilanı "kısıtlanmış jenerik ASIN" ise teklif reddedilir: markasız (Generic) üründe aynı gönderimde
     // yedek olarak markasız + barkodsuz yeni ilan gövdesi de gider; sunucu teklif o hatayla reddedilirse yedeği açar
-    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)===PZ_AMZ_GENEL){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length)r.govde={...r.govde,yedek:y.govde}}catch(e){}}
+    // v345: yedek yeni ilan, Seyfi'nin ASIN'inin Amazon katalogundaki ürün bilgileriyle (renk kodu, kapsama, boyut, kullanım alanı…) tamamlanır;
+    // yoksa Amazon "Boyut / Renk Kodu / Kapsama gerekli" ya da "ürün detayları yetersiz" diye reddediyordu
+    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)===PZ_AMZ_GENEL){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length){let yg=y.govde;try{yg=await pzAmzKopyaBirlestir(yg,r.govde.asin)}catch(e2){}r.govde={...r.govde,yedek:yg}}}catch(e){}}
     return {...r,yol:kv?"ilan":"yeni"}}
   const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
