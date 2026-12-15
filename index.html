@@ -479,6 +479,7 @@ body.kapali header.top,body.kapali .wrap>main{display:none}
 }
 
 /* v238: sipariş durumu etiketi büyük ve kırmızı */
+.sip-islem>button.pz-fis-basildi{background:#ffd83d!important;border:1.5px solid #d9a400!important;color:#3a2c00!important;font-weight:800}
 .sip-islem>button.pz-fat-kesildi{color:#d32f2f!important;border:1.5px solid #d32f2f!important;background:#fdecea!important;font-weight:800}
 .pz-isleme{display:block;margin-top:8px;border-radius:2px!important;font-weight:900!important;font-size:.88rem!important;padding:7px 12px!important;border:2px solid #17624d!important;color:#fff!important;background:#17624d!important;cursor:pointer;white-space:nowrap;letter-spacing:.2px}
 .pz-isleme:hover{background:#0f4a39!important}
@@ -1031,7 +1032,7 @@ function amzEtiketModal(s){
       if(!son||!son.veri64)throw new Error("Amazon etiketi 3 dakikada hazırlamadı; biraz sonra 'Etiketi indir' ile tekrar deneyin.");
       const bin=atob(son.veri64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
       const url=URL.createObjectURL(new Blob([u8],{type:son.tur||"application/pdf"}));const w=window.open(url,"_blank");
-      bi.innerHTML=`Etiket hazır. ${w?"Yeni sekmede açıldı; oradan yazdırın.":""} <a href="${url}" target="_blank" rel="noopener" download="amazon-etiket-${esc(no)}.pdf">Etiketi aç / indir</a>`};
+      bi.innerHTML=`Etiket hazır. ${w?"Yeni sekmede açıldı; oradan yazdırın.":""} <a href="${url}" target="_blank" rel="noopener" download="amazon-etiket-${esc(no)}.pdf">Etiketi aç / indir</a>`;pzFisIsaretle([s],"*")};
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(m==="close")return closeModal();er.textContent="";
       if(m==="saat"){const v=id=>Number(q(id).value);b.disabled=true;bi.textContent="Kargo saatleri okunuyor…";
         try{const r=await pzCagir({islem:"kargoSaatleri",pazaryeri:"amazon",siparisNo:no,en:v("#aeEn"),boy:v("#aeBoy"),yukseklik:v("#aeYuk"),agirlik:v("#aeGr")});saatler=r.saatler||[];
@@ -1045,6 +1046,25 @@ function amzEtiketModal(s){
           await etiketAl()}
         catch(err){er.textContent=err.message||String(err);bi.textContent="";b.disabled=false}return}
       if(m==="etiket"){b.disabled=true;try{await etiketAl()}catch(err){er.textContent=err.message||String(err);bi.textContent=""}b.disabled=false}})})}
+/* v343: basılan kargo fişi sarı görünür. İşaretler firmanın ortak kaydında (ortak_onbellek › "kargo-fis") durur, bütün cihazlarda görünür.
+   ids[paketId]={z:zaman,t:kargo kodu}; kargo kodu sonradan değişirse (yeni etiket gerekir) işaret kalkar. Amazon etiketi: t="*" */
+const pzFis={firma:null,ids:{},zaman:0,yuk:false};
+async function pzFisYukle(){if(pzFis.yuk||!sb||!firmaId)return;const f=firmaId;pzFis.yuk=true;
+  try{const r=await pzOrtak.al(f,"kargo-fis");if(firmaId!==f)return;const eski=pzFis.firma===f?pzFis.ids:{},ids=Object.assign({},eski,(r&&r.veri&&r.veri.ids)||{});
+    const deg=JSON.stringify(ids)!==JSON.stringify(eski);Object.assign(pzFis,{firma:f,ids,zaman:Date.now()});if(deg&&view==="pazaryeri")renderSonra()}
+  finally{pzFis.yuk=false}}
+const pzFisGuncel=()=>{if(firmaId&&(pzFis.firma!==firmaId||Date.now()-pzFis.zaman>60000))setTimeout(pzFisYukle,0)};
+const pzFisBasildi=s=>{const i=pzFis.firma===firmaId&&pzFis.ids[String(s.paketId)];return i&&(i.t==="*"||i.t===String(s.kargoTakip||"").trim())?i:null};
+const pzFisSinif=s=>{pzFisGuncel();return pzFisBasildi(s)?" pz-fis-basildi":""};
+const pzFisYazi=s=>pzFisBasildi(s)?"🖨 Fiş basıldı ✓":"🖨 Kargo fişi";
+const pzFisNot=s=>{const i=pzFisBasildi(s);return i?" · "+new Date(i.z).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" basıldı; yeniden basmak için tıklayın":""};
+async function pzFisIsaretle(liste,kod){const f=firmaId,simdi=Date.now(),yeni={};for(const s of liste)if(s.paketId)yeni[String(s.paketId)]={z:simdi,t:kod||String(s.kargoTakip||"").trim()};
+  if(!f||!Object.keys(yeni).length)return;
+  Object.assign(pzFis,{ids:Object.assign({},pzFis.firma===f?pzFis.ids:{},yeni),firma:f});if(view==="pazaryeri")render();
+  const r=await pzOrtak.al(f,"kargo-fis"),ids=Object.assign({},pzFis.firma===f?pzFis.ids:{},(r&&r.veri&&r.veri.ids)||{},yeni);
+  for(const [k,i] of Object.entries(ids))if(simdi-Number(i&&i.z)>45*86400000)delete ids[k];
+  if(pzFis.firma===f)pzFis.ids=ids;
+  if(!await pzOrtak.koy(f,"kargo-fis",{ids},simdi))toast("Fiş basıldı işareti kaydedilemedi; diğer bilgisayarlarda görünmeyebilir")}
 async function kargoFisYazdir(k0,liste){
   await loadScript(LIBS.barkod);
   const svg=kod=>{kod=String(kod||"").trim();if(!kod)return `<div style="border:.4mm dashed #000;padding:3mm;text-align:center;font-weight:700">KARGO KODU YOK</div>`;const el=document.createElementNS("http://www.w3.org/2000/svg","svg");try{window.JsBarcode(el,kod,{format:"CODE128",width:2,height:70,displayValue:true,fontSize:16,margin:0})}catch(e){return `<div style="font-size:16pt;font-weight:700;text-align:center">${esc(kod)}</div>`}el.setAttribute("preserveAspectRatio","none");el.style.width="100%";return el.outerHTML};
@@ -1063,7 +1083,7 @@ async function kargoFisYazdir(k0,liste){
     .kf-k{font-size:6.5pt;font-weight:700;letter-spacing:.05em}.kf-bar{height:24mm;margin:1mm 0}.kf-bar svg{height:24mm}
     .kf-ad{font-size:13pt;font-weight:700}.kf-adr{font-size:9pt}.kf-il{font-size:11pt;font-weight:700}
     .kf-alt{display:flex;justify-content:space-between;border-top:.4mm solid #000;padding-top:1.2mm;margin-top:auto}.kf-urun{font-size:7.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}`;
-  ksEl("printArea").innerHTML=fis;setTimeout(()=>window.print(),80)}
+  ksEl("printArea").innerHTML=fis;setTimeout(()=>{window.print();pzFisIsaretle(liste)},80)}
 // Kasa / banka / alacak / borç kartları (Hareketler ekranının üstünde)
 function kasaKartlarHtml(){
   const kb=kasaBanka();let alacak=0,borc=0;
@@ -5704,7 +5724,7 @@ function pzSiparisPanel(){
     ${P.liste.length?`<div class="tscroll"><table><thead><tr><th>Sipariş</th><th>Durum</th><th>Ürünler</th><th>Programda</th><th>Yapılacak</th><th>Kargo / paket / fatura</th></tr></thead><tbody>
       ${P.liste.map(p=>`<tr><td class="date" style="color:var(--fg)"><b>${esc(p.s.siparisNo)}</b><div class="muted" style="font-size:.75rem">${pzTarih(p.s.siparisTarihi)}</div>${p.s.faturaAd||p.s.musteri?`<div style="font-size:.8rem;font-family:var(--font-body)">👤 ${esc(p.s.faturaAd||p.s.musteri)}</div>`:""}${pzSonGonderimHtml(p.s)}</td><td>${esc(PZ_DURUM[p.s.durum]||p.s.durum)}</td>
         <td style="font-size:.85rem">${p.es.concat(p.eslesmeyen).map(o=>`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">${pzUrunResim(o.u||pzKimlikUrun(o.x))}<div>${esc(o.x.adet)} × ${esc((o.u&&o.u.ad)||o.x.ad)}${pzUrunStokHtml(o.u||pzKimlikUrun(o.x),o.x,p.s)}</div></div>`).join("")}</td><td style="font-size:.85rem">${esc(p.durumMetin)}</td><td style="font-size:.82rem">${ne(p)}</td>
-        <td style="font-size:.82rem"><div class="sip-islem">${(kod=>`<button class="small" type="button" data-act="kargoTek" data-id="${esc(p.s.paketId)}" data-pz="${esc(p.s.pazaryeri||"")}" ${(kod||amzEtiketli(p.s,p.s.pazaryeri||pzAd))&&!/Cancelled|Returned|UnSupplied/.test(p.s.durum)?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):amzEtiketli(p.s,p.s.pazaryeri||pzAd)?"Amazon Kolay Gönderi etiketi":"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>`)(String(p.s.kargoTakip||"").trim())}${pzPaketDestek(p.s,pzAd)?`<button class="small${pzPaketAcik(p.s,pzAd)?"":" ghost"}" data-act="pzPaket" data-id="${esc(p.s.paketId)}" type="button" title="${pzPaketAcik(p.s,pzAd)?"Paketle / faturalandır / iptal et":"Paketin durumunu göster"}">📦 Paket durumu</button>`:""}
+        <td style="font-size:.82rem"><div class="sip-islem">${(kod=>`<button class="small${pzFisSinif(p.s)}" type="button" data-act="kargoTek" data-id="${esc(p.s.paketId)}" data-pz="${esc(p.s.pazaryeri||"")}" ${(kod||amzEtiketli(p.s,p.s.pazaryeri||pzAd))&&!/Cancelled|Returned|UnSupplied/.test(p.s.durum)?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):amzEtiketli(p.s,p.s.pazaryeri||pzAd)?"Amazon Kolay Gönderi etiketi":"Pazaryeri henüz kargo kodu vermedi"}${esc(pzFisNot(p.s))}">${pzFisYazi(p.s)}</button>`)(String(p.s.kargoTakip||"").trim())}${pzPaketDestek(p.s,pzAd)?`<button class="small${pzPaketAcik(p.s,pzAd)?"":" ghost"}" data-act="pzPaket" data-id="${esc(p.s.paketId)}" type="button" title="${pzPaketAcik(p.s,pzAd)?"Paketle / faturalandır / iptal et":"Paketin durumunu göster"}">📦 Paket durumu</button>`:""}
           ${ty&&!/Cancelled|Returned|UnSupplied/.test(p.s.durum)?(p.s.faturaNo?`<span class="muted" title="Trendyol'daki fatura numarası">🧾 ${esc(p.s.faturaNo)}</span>`:(k=>k&&k.ortam==="canli"?`<span class="muted">🧾 ${esc(k.invoiceId)}</span>`:`<button class="small ghost" data-act="pzFatura" data-id="${esc(p.s.paketId)}" type="button">🧾 ${k?"Test ✓":"Faturalandır"}</button>`)(pzFatKayit(p.s.paketId))):""}
           ${!ty&&!/Cancelled|Returned|UnSupplied/.test(p.s.durum)?(fat=>fat?`<button class="small ghost" type="button" data-act="fGor" data-id="${esc(fat.id)}" title="${esc(fat.no)}">📄 Faturayı gör</button>`:`<button class="small ghost" type="button" data-act="pzFatEkle" data-id="${esc(p.s.paketId)}">➕ Fatura ekle</button>`)(pzSipFatura(p.s)):""}</div></td></tr>`).join("")}
     </tbody></table></div>`:""}</div>`}
@@ -9166,7 +9186,7 @@ function pzGecikenHtml(){
         <td style="font-size:.9rem">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f">${esc(x.adet)}</b> × ${esc(x.ad)}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirEksikDugme(s,k,i)}${pzSatirTedDugme(s,k,i)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
         <td>${pzSonGonderimHtml(s)}<span class="chip sip-durum">${esc(PZ_DURUM[s.durum]||s.durum||"")}</span></td>
         <td class="num"><b>${money(Number(s.toplam)||0)}</b></td>
-        <td><div class="sip-islem"><button class="small" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${String(s.kargoTakip||"").trim()?"":"disabled"} title="${s.kargoTakip?esc("Kargo kodu "+s.kargoTakip):"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu">📦 Paket durumu</button>`}${state.readonly?"":`<button class="small danger" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${esc(PZ_ADLAR[k]||k)}'da iptal et (onay penceresi açılır)">✖ İptal et</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}</div></td></tr>`).join("")}
+        <td><div class="sip-islem"><button class="small${pzFisSinif(s)}" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${String(s.kargoTakip||"").trim()?"":"disabled"} title="${s.kargoTakip?esc("Kargo kodu "+s.kargoTakip):"Pazaryeri henüz kargo kodu vermedi"}${esc(pzFisNot(s))}">${pzFisYazi(s)}</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu">📦 Paket durumu</button>`}${state.readonly?"":`<button class="small danger" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="${esc(PZ_ADLAR[k]||k)}'da iptal et (onay penceresi açılır)">✖ İptal et</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}</div></td></tr>`).join("")}
     </tbody></table></div>`:`<div class="empty">${Object.keys(_anaPz.veri).length?"Geciken sipariş yok 🎉":"Siparişler yükleniyor…"}</div>`}`}
 // v239: sipariş listesi sıralaması (ui.pzSira; boş = yeniden eskiye)
 function pzSipSirala(l,al){const sr=ui.pzSira||"",S=x=>al?al(x):x,tar=x=>Number(S(x).siparisTarihi)||0;
@@ -9206,7 +9226,7 @@ function pzBugunKargoKpi(liste){const gs=new Date();gs.setHours(23,59,59,999);co
         <td style="font-size:.95rem;min-width:340px">${(s.satirlar||[]).map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)}${x.birimFiyat?` <span class="muted">(${money(x.birimFiyat)})</span>`:""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(k)}${pzSatirEksikDugme(s,k,i)}${pzSatirTedDugme(s,k,i)}${pzSatirIptalDugme(s,k,i)}</div></div>`).join("")}</td>
         <td style="white-space:normal;max-width:130px">${pzKargoEtiket(pzKargoAdi(s))}${pzTedDugme(s,k)}</td><td><span class="chip sip-durum ${s.durum==="Delivered"?"satis":iptal?"alis":""}">${esc(PZ_DURUM[s.durum]||s.durum||"")}</span></td>
         <td class="num"><b>${money(Number(s.toplam)||0)}</b>${s.indirim?`<div class="muted" style="font-size:.75rem">indirim ${money(s.indirim)}</div>`:""}</td>
-        <td><div class="sip-islem"><button class="small" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${kod&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu / iptal">📦 Paket durumu</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}${pzIptalDugme(s,k)}</div></td></tr>`}).join("")}
+        <td><div class="sip-islem"><button class="small${pzFisSinif(s)}" type="button" data-act="pzHKargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" ${kod&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):"Pazaryeri henüz kargo kodu vermedi"}${esc(pzFisNot(s))}">${pzFisYazi(s)}</button>${state.readonly?"":`<button class="small ghost" type="button" data-act="pzGecIptal" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin durumu / iptal">📦 Paket durumu</button>`}${pzKargoDegisDugme(s,k)}${pzFaturaDugme(s,k)}${pzIptalDugme(s,k)}</div></td></tr>`}).join("")}
     </tbody></table></div>${syf.html}`:`<div class="empty">${Object.keys(_anaPz.veri).length?"Bu filtrede sipariş yok.":"Siparişler yükleniyor…"}</div>`}`}
 function vPazaryeri(){
   const pzAd=pz.pazaryeri||"trendyol",ty=pzAd==="trendyol";
@@ -9260,7 +9280,7 @@ function vPazaryeri(){
           <td style="font-size:.95rem;min-width:340px">${s.satirlar.map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;margin:4px 0">${pzAdetResim(pzKimlikUrun(x),x.adet,x)}<div><b style="color:#d32f2f;font-size:1.1rem">${esc(x.adet)}</b> × ${esc(x.ad)} <span class="muted">(${money(x.birimFiyat)}${x.kdvOran?" · %"+x.kdvOran:""})</span>${x.barkod?tdKucuk(x.barkod):""}${pzUrunStokHtml(pzKimlikUrun(x),x,s)}${pzEtiket(pzAd)}${pzSatirEksikDugme(s,pzAd,i)}${pzSatirTedDugme(s,pzAd,i)}${pzSatirIptalDugme(s,pzAd,i)}</div></div>`).join("")}</td>
           <td style="white-space:normal;max-width:130px">${pzKargoEtiket(pzKargoAdi(s))}${pzTedDugme(s,pzAd)}</td><td><span class="chip sip-durum ${s.durum==="Delivered"?"satis":/Cancelled|Returned|UnSupplied|UnDelivered/.test(s.durum)?"alis":""}">${esc(PZ_DURUM[s.durum]||s.durum)}</span>${s.teslimTarihi?`<div class="muted" style="font-size:.75rem">${pzTarih(s.teslimTarihi)}</div>`:""}${s.durum==="Delivered"&&ty?`<div><button class="small ghost" data-act="pzFatura" data-id="${esc(s.paketId)}" type="button" title="e-Fatura taslağı (gönderim yalnızca TEST hesabıyla)" style="padding:2px 6px;font-size:.75rem">🧾 ${pzFatKayit(s.paketId)?"Test ✓":"Fatura"}</button></div>`:""}</td>
           <td class="num"><b>${money(s.toplam)}</b>${s.indirim?`<div class="muted" style="font-size:.75rem">indirim ${money(s.indirim)}</div>`:""}</td>
-          <td><div class="sip-islem"><button class="small" type="button" data-act="kargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(pzAd)}" ${(kod||amzEtiketli(s,pzAd))&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):amzEtiketli(s,pzAd)?"Amazon Kolay Gönderi etiketi":"Pazaryeri henüz kargo kodu vermedi"}">🖨 Kargo fişi</button>
+          <td><div class="sip-islem"><button class="small${pzFisSinif(s)}" type="button" data-act="kargoTek" data-id="${esc(s.paketId)}" data-pz="${esc(pzAd)}" ${(kod||amzEtiketli(s,pzAd))&&!iptal?"":"disabled"} title="${kod?esc("Kargo kodu "+kod):amzEtiketli(s,pzAd)?"Amazon Kolay Gönderi etiketi":"Pazaryeri henüz kargo kodu vermedi"}${esc(pzFisNot(s))}">${pzFisYazi(s)}</button>
             ${pzPaketDestek(s,pzAd)?`<button class="small${pzPaketAcik(s,pzAd)?"":" ghost"}" type="button" data-act="pzPaket" data-id="${esc(s.paketId)}" title="${pzPaketAcik(s,pzAd)?"Paketleniyor / Faturalandı bildir ya da siparişi iptal et":"Paketin durumunu göster"}">📦 Paket durumu</button>`:""}${pzKargoDegisDugme(s,pzAd)}
             ${pzFaturaDugme(s,pzAd)}${pzIptalDugme(s,pzAd)}</div></td></tr>`}).join("")}
       </tbody></table></div>${_pzTekSyf.html}`:`<div class="empty">Bu filtrede sipariş yok.</div>`}`}}
