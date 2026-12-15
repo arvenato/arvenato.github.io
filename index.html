@@ -6828,6 +6828,8 @@ async function pzAmzKopyaBirlestir(g,asin){if(!sb||!g||!/^[A-Z0-9]{10}$/.test(St
   if(!_amzKopya[asin]){_amzKopya[asin]=sb.functions.invoke("amazon-seyfi-kopya",{body:{asin}}).then(r=>r.data);_amzKopya[asin].catch(()=>{delete _amzKopya[asin]})}
   const d=await _amzKopya[asin];if(!d||!d.ok||!d.katalog)return g;
   const at={...(g.attributes||{})};for(const [k,v] of Object.entries(d.katalog))if(Array.isArray(v)&&!PZ_KOPYA_ATLA.test(k)&&!(k in at))at[k]=v;
+  // Sunucu "standart" gibi yer tutucu değerleri siliyor ("Boyut gerekli ancak eksik"); boyut için programın kullandığı "Tek Ebat" yazılır
+  if(at.size&&/^(standart|standard|diğer|diger|belirtilmemiş|belirtilmemis|yok|-)$/i.test(String((at.size[0]||{}).value||"").trim()))at.size=[{...at.size[0],value:"Tek Ebat"}];
   return {...g,productType:d.productType||g.productType,attributes:at}}
 function pzKokUrunler(kf){if(!_kokUrun[kf]){const p=ortakHepsi(()=>sb.from("kayitlar").select("id,kod:veri->>kod,barkod:veri->>barkod").eq("firma_id",kf).eq("koleksiyon","urunler"));_kokUrun[kf]=p;p.catch(()=>{delete _kokUrun[kf]})}return _kokUrun[kf]}
 function pzKokIlanHarita(kf,p){const a=kf+"|"+p,c=_kokIlan[a];if(c&&Date.now()-c.zaman<10*60000)return c.p;
