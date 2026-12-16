@@ -3076,7 +3076,7 @@ function urunForm(existing){
       <div class="field"><label for="sKritik">Kritik stok seviyesi</label><input id="sKritik" type="number" step="1" min="0" inputmode="decimal" value="${esc(u.kritik)}" placeholder="Örn. 10"></div>
     </div>
     <div id="sKar" class="muted" style="font-size:.82rem"></div>
-    <div class="field"><label>Görseller <span class="muted" style="font-weight:400">(en fazla 8; ilki ana görsel — pazaryerlerine ürün açarken kullanılır)</span></label>
+    <div class="field"><label>Görseller <span class="muted" style="font-weight:400">(en fazla 8; ilki ana görsel — pazaryerlerine ürün açarken kullanılır; sırayı değiştirmek için görseli tutup sürükleyin)</span></label>
       <div id="sGorsel" style="display:flex;gap:8px;flex-wrap:wrap"></div>
       <div class="filters" style="margin-top:6px"><button class="small primary" data-m="tyGorsel" type="button" title="Bu ürünün görsellerini ve açıklamasını barkoduyla Trendyol'dan alır">🖼 Trendyol'dan çek</button><button class="small" data-m="dosya" type="button">📷 Bilgisayardan ekle</button><input id="sGorselDosya" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
         <input id="sGorselUrl" placeholder="ya da görsel adresi yapıştırın (https://…)" style="flex:1;min-width:180px"><button class="small" data-m="urlEkle" type="button">Adresi ekle</button></div>
@@ -3091,10 +3091,35 @@ function urunForm(existing){
   root=>{
     // Görseller: liste düzenlenir, kaydette ürüne yazılır. Dosyalar Supabase deposuna (urun-gorsel/<firma>/<ürün>/…) yüklenir.
     let gorseller=[...(u.gorseller||[])];const uid=existing?existing.id:api.newId("urunler");let pzGuncelle=()=>{};
-    const gCiz=()=>{pzGuncelle();root.querySelector("#sGorsel").innerHTML=gorseller.length?gorseller.map((g,i)=>`<div style="position:relative;width:84px;text-align:center;font-size:.7rem">
-        <img src="${esc(g)}" alt="" loading="lazy" data-buyut="kart" data-i="${i}" title="Büyütmek için tıklayın" style="cursor:zoom-in;width:84px;height:84px;object-fit:cover;border-radius:8px;border:${i?"1px solid var(--line,#ddd)":"2px solid var(--accent,#17624d)"}">
+    const gCiz=()=>{pzGuncelle();root.querySelector("#sGorsel").innerHTML=gorseller.length?gorseller.map((g,i)=>`<div data-gs="${i}" style="position:relative;width:84px;text-align:center;font-size:.7rem;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px">
+        <img src="${esc(g)}" alt="" loading="lazy" draggable="false" data-buyut="kart" data-i="${i}" title="Büyütmek için tıklayın, sırasını değiştirmek için tutup sürükleyin" style="cursor:zoom-in;width:84px;height:84px;object-fit:cover;border-radius:8px;border:${i?"1px solid var(--line,#ddd)":"2px solid var(--accent,#17624d)"}">
         <div>${i?`<a href="#" data-g="ana" data-i="${i}">ana yap</a> · `:"<b>ana</b> · "}<a href="#" data-g="sil" data-i="${i}" class="neg">kaldır</a></div></div>`).join(""):`<span class="muted" style="font-size:.82rem">Görsel yok.</span>`};
     gCiz();
+    // Görsel sıralama: görseli fareyle tutup sürükleyin (dokunmatikte basılı tutup sürükleyin); bırakılan yere taşınır, ilk sıradaki ana görsel olur.
+    // Liste formda değişir; diğer değişiklikler gibi Kaydet ile ürüne yazılır.
+    {const kap=root.querySelector("#sGorsel");let s=null,sonSurukleme=0;
+      const hedefBul=(x,y)=>{let en=null;for(const el of kap.querySelectorAll("[data-gs]")){if(el===s.el)continue;const r=el.getBoundingClientRect();if(x>=r.left-4&&x<=r.right+4&&y>=r.top-4&&y<=r.bottom+4){en=el;break}}return en};
+      const isaret=el=>{kap.querySelectorAll("[data-gs]").forEach(t=>{t.style.outline="";t.style.outlineOffset=""});if(el){el.style.outline="2px dashed var(--accent,#17624d)";el.style.outlineOffset="2px"}};
+      const basla=()=>{s.aktif=true;const el=s.el;el.style.position="relative";el.style.zIndex="50";el.style.opacity=".85";el.style.cursor="grabbing";el.style.boxShadow="0 6px 18px rgba(0,0,0,.25)";el.style.background="var(--bg,#fff)";document.body.style.cursor="grabbing"};
+      const bitir=birak=>{if(!s)return;clearTimeout(s.zam);const {el,aktif,i}=s;const hedef=aktif&&birak?s.hedef:null;s=null;document.body.style.cursor="";
+        window.removeEventListener("pointermove",hareket);window.removeEventListener("pointerup",yukari);window.removeEventListener("pointercancel",iptal);
+        if(!aktif)return;sonSurukleme=Date.now();el.style.transform="";isaret(null);
+        if(hedef){const j=Number(hedef.dataset.gs);if(j!==i&&j>=0&&j<gorseller.length){gorseller.splice(j,0,...gorseller.splice(i,1))}}gCiz()};
+      const hareket=e=>{if(!s||e.pointerId!==s.id)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+        if(!s.aktif){if(s.dokun){if(Math.hypot(dx,dy)>8){bitir(false)}return}if(Math.hypot(dx,dy)<5)return;basla()}
+        e.preventDefault();s.el.style.transform=`translate(${dx}px,${dy}px)`;s.hedef=hedefBul(e.clientX,e.clientY);isaret(s.hedef)};
+      const yukari=e=>{if(s&&e.pointerId===s.id)bitir(true)};
+      const iptal=e=>{if(s&&e.pointerId===s.id)bitir(false)};
+      kap.addEventListener("pointerdown",e=>{if(s||e.button>0||gorseller.length<2)return;const el=e.target.closest("[data-gs]");if(!el||e.target.closest("a"))return;
+        s={el,i:Number(el.dataset.gs),id:e.pointerId,x:e.clientX,y:e.clientY,aktif:false,hedef:null,dokun:e.pointerType!=="mouse"};
+        // Dokunmatik: sayfa kaydırması bozulmasın diye 350 ms basılı tutunca sürükleme başlar
+        if(s.dokun)s.zam=setTimeout(()=>{if(s&&!s.aktif){basla();if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}},350);
+        window.addEventListener("pointermove",hareket);window.addEventListener("pointerup",yukari);window.addEventListener("pointercancel",iptal)});
+      // Sürükleme sırasında dokunmatikte sayfa kaymasın
+      kap.addEventListener("touchmove",e=>{if(s&&s.aktif)e.preventDefault()},{passive:false});
+      kap.addEventListener("contextmenu",e=>{if(s||Date.now()-sonSurukleme<600)e.preventDefault()});
+      // Sürüklemenin sonundaki tıklama görseli büyütmesin
+      window.addEventListener("click",e=>{if(Date.now()-sonSurukleme<400&&kap.contains(e.target)){e.preventDefault();e.stopPropagation()}},true)}
     // Pazaryeri hazırlığı: formdaki güncel bilgilerle her pazaryeri için eksikler; ürüne özel zorunlu özellikler (pzOz)
     const fv=id=>root.querySelector("#"+id).value.trim();
     // Kâr özeti ve hedef kâra göre önerilen satış fiyatı (giderler ve hedef: Kâr hesabı sekmesindeki ayarlar)
