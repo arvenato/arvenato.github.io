@@ -1177,7 +1177,7 @@ function tukenenHesapla(a30){
   const d3=gunEkle(t,-2),hrk=new Map();
   for(const h of state.stokHareketleri){if(!h.urunId)continue;(hrk.get(h.urunId)||hrk.set(h.urunId,[]).get(h.urunId)).push(h)}
   const tukenen=[];
-  for(const u of state.urunler){if(stokMiktar(u)>0)continue;const l=hrk.get(u.id)||[];
+  for(const u of state.urunler){if(u.arsiv||stokMiktar(u)>0)continue;const l=hrk.get(u.id)||[];
     let s=Number(u.acilis)||0;const yeni=[];for(const h of l){if(String(h.tarih||"")<d3)s+=Number(h.miktar)||0;else yeni.push(h)}
     if(!(s>0)||!yeni.length)continue;
     yeni.sort((a,b)=>String(a.tarih).localeCompare(String(b.tarih))||(a.olusturma||0)-(b.olusturma||0));let tg="";for(const h of yeni){s+=Number(h.miktar)||0;if(s<=0&&!tg)tg=h.tarih;if(s>0)tg=""}
@@ -1194,15 +1194,85 @@ function vTukenenTumu(){
     ?`<button class="small" data-act="sipVerilecek" data-id="${u.id}" type="button" title="Listeden çıkarmak için tıklayın">✓ Listede</button>`
     :`<button class="small primary" data-act="sipVerilecek" data-id="${u.id}" type="button">🛒 Sipariş listesine ekle</button>`;
   // v352: her satırda "Tedarikçilerde ara" (Ürünler listesindekiyle aynı pencere; sepete yalnız 🛒 ile kullanıcı ekler)
+  // v353: "Ürünü arşivle": arşive alır, satışı açık pazaryerlerinde ve öteki firmadaki (Arvenato) bağlı kartta da stoğu 0 yapar (onay penceresiyle)
+  const arsBtn=u=>ro||!(firmaRol==="sahip"&&sb)?"":`<button type="button" class="small" data-act="tukenenArsiv" data-id="${u.id}" title="Ürünü arşive alır; satışı açık pazaryerlerinde stoğu 0 yapar. Öteki firmadaki (ör. Arvenato) bağlı kartta da aynısı yapılır. Önce onay sorulur." style="border:1px solid #c62828;color:#b71c1c;margin-left:6px">🗄️ Ürünü arşivle</button>`;
   const tdBtn=u=>{if(ro)return "";const bk=String(u.barkod||"").split("|")[0].trim(),ara=bk||u.kod||u.ad||"";return ara?`<button type="button" class="small" data-tdara="${esc(ara)}" data-tdad="${esc(u.ad||"")}" data-tadet="1" title="Tedarikçilerin (B2B) sitelerinde arar; çıkan üründe 🛒 ile tedarikçinin sepetine eklersiniz (sipariş verilmez)" style="border:1px solid #1565c0;color:#0d47a1;background:#e3f2fd;margin-left:6px">🔎 Tedarikçilerde ara</button>`:""};
   return `<section class="panel">
     <div class="section-head"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="small" data-act="tukenenGeri" type="button">← Özet</button><h2>⚠️ Son 3 günde tükenen ürünler</h2><span class="muted" style="font-size:.85rem">${l.length.toLocaleString("tr-TR")} ürün · listede ${(l.length-eksik).toLocaleString("tr-TR")}</span></div>
       ${!ro&&eksik?`<button class="small primary" data-act="tukenenHepsiSip" type="button">🛒 Listede olmayan ${eksik} ürünün hepsini ekle</button>`:""}</div>
     ${l.length?`<div class="tscroll"><table><thead><tr><th>Ürün</th><th>Tükendiği gün</th><th class="num">30 günde satılan</th><th class="num">Fiyat</th><th class="num">Stok</th>${ro?"":"<th>Sipariş</th>"}</tr></thead><tbody>
-      ${l.map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div><b style="font-size:.88rem">${esc(x.u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(x.u.barkod||x.u.kod||"")}</div></div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}${ro?"":`<td style="white-space:nowrap">${sipBtn(x.u)}${tdBtn(x.u)}</td>`}</tr>`}).join("")}
+      ${l.map(x=>{const s=stokMiktar(x.u);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${resim(x.u)}<div><b style="font-size:.88rem">${esc(x.u.ad)}</b><div class="muted" style="font-size:.72rem">${esc(x.u.barkod||x.u.kod||"")}</div></div></div></td><td class="date">${x.tg?trDate(x.tg):"—"}</td><td class="num"><b>${fmtMiktar(x.n)}</b></td>${duz(x.u,"satis",money(x.u.satisFiyat),"")}${duz(x.u,"stok",fmtMiktar(s),s<=0?"neg":"")}${ro?"":`<td style="white-space:nowrap">${sipBtn(x.u)}${tdBtn(x.u)}${arsBtn(x.u)}</td>`}</tr>`}).join("")}
     </tbody></table></div>`:`<div class="empty">Son 3 günde tükenen ürün yok.</div>`}
     <div class="muted" style="font-size:.75rem">${ro?"":"Fiyata ya da stoğa çift tıklayarak değiştirebilirsiniz. "}Listeye eklenen ürünler Tedarikçiler ekranındaki "Sipariş verilecekler" listesinde ve Ürünler → Sipariş verilecekler sekmesinde görünür.</div>
   </section>`}
+/* v353: Son 3 günde tükenen ürünler › "🗄️ Ürünü arşivle": ürün bu firmada arşive alınır, satışı açık olan pazaryerlerinde stok 0 yapılır
+   (iş sıranın en önüne), kart "Satışa kapalı" işaretlenir. Aynı ürünün öteki firmalardaki (ör. Arvenato) bağlı kartı da aynı biçimde
+   arşive alınır, o firmanın ilanlarında stok 0 yapılır. Önce onay penceresi hangi firmada hangi pazaryerinin kapanacağını gösterir. */
+async function urunArsivKapatModal(uid){
+  const u=state.urunler.find(x=>x.id===uid);if(!u)return;
+  if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
+  try{pzIlanHazirla()}catch(e){}
+  const kapanacak=(durum,k)=>{const d=durum(k);return d&&!(Number(d[1])===0)};
+  // Bu firma
+  const buListe=PZ_FS_YAZ.filter(k=>pzIlanDurum(u,k)),buKapat=buListe.filter(k=>kapanacak(x=>pzIlanDurum(u,x),k));
+  openModal(`<div class="section-head"><h2>🗄️ Ürünü arşivle</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div><b>${esc(u.ad)}</b><div class="muted" style="font-size:.85rem">${esc(u.barkod||u.kod||"")}</div></div>
+    <div id="uaBilgi"><div class="muted">⏳ Öteki firmalardaki bağlı kartlar ve ilanları okunuyor…</div></div>
+    <div class="err" id="uaErr" role="alert"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="danger" data-m="git" disabled>🗄️ Arşive al ve satışa kapat</button></div>`,
+  async root=>{
+    let plan=null;
+    const satirlar=(liste,kapat,durum)=>liste.length?liste.map(k=>{const d=durum(k);return `<li>${esc(PZ_ADLAR[k]||k)} <span class="muted" style="font-size:.82rem">${kapat.includes(k)?`şu an stok ${esc(String(d&&d[1]!=null?d[1]:"?"))} → <b>0</b>`:"zaten 0, dokunulmaz"}</span></li>`}).join(""):`<li class="muted">Bağlı pazaryerinde ilanı görünmüyor</li>`;
+    const ciz=()=>{const h=[`<div style="margin-top:6px"><b>${esc(state.firma||"Bu firma")}</b> <span class="muted" style="font-size:.82rem">(bu kart)</span><ul style="margin:4px 0 0 18px;padding:0">${satirlar(buListe,buKapat,k=>pzIlanDurum(u,k))}</ul></div>`];
+      for(const o of plan.diger)h.push(`<div style="margin-top:8px"><b>${esc(o.firmaAd)}</b> <span class="muted" style="font-size:.82rem">${esc(o.veri.kod||o.veri.barkod||"")}${o.bag?"":" · aynı barkodlu kart"}</span><ul style="margin:4px 0 0 18px;padding:0">${satirlar(o.liste,o.kapat,o.durum)}</ul></div>`);
+      if(!plan.diger.length)h.push(`<div class="muted" style="font-size:.85rem;margin-top:8px">Öteki firmalarda bu ürünün bağlı kartı bulunamadı; yalnız bu firmada yapılır.</div>`);
+      if(plan.okunamadi.length)h.push(`<div class="err" style="font-size:.82rem">İlanları okunamayan: ${esc(plan.okunamadi.join(", "))} (kart yine arşive alınır ve “Satışa kapalı” işaretlenir)</div>`);
+      const n=buKapat.length+plan.diger.reduce((t,o)=>t+o.kapat.length,0);
+      h.unshift(`<div class="muted" style="font-size:.88rem">Ürün arşive alınır ve <b>Satışa kapalı</b> işaretlenir (sonraki her gönderimde stok 0 gider). Satışı açık ${n?`<b>${n} ilanda</b> stok 0 yapılır; gönderim sıranın en önüne alınır (genelde 1–2 dakika).`:"ilan yok."} Programdaki stok değişmez.</div>`);
+      root.querySelector("#uaBilgi").innerHTML=h.join("");root.querySelector('[data-m="git"]').disabled=false};
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="git"||!plan)return;
+      b.disabled=true;b.textContent="Gönderiliyor…";const uidK=oturum&&oturum.user&&oturum.user.id,zaman=new Date().toISOString();
+      // Bekleyen eski işler: stok işleri iptal, fiyat işlerinin içindeki stok 0'a çekilir (sonradan eski stok gitmesin)
+      const eskiIsler=async(g,urunId,pzl)=>{if(!pzl.length)return;const {data:bek,error}=await sb.from("pz_kuyruk").select("id,govde").eq("firma_id",g).eq("urun_id",urunId).eq("durum","bekliyor").in("pazaryeri",pzl);if(error)throw new Error(sbMesaj(error));
+        for(const r of bek||[]){const gv=r.govde||{};if(gv.islem==="stokGonder")await sb.from("pz_kuyruk").update({durum:"iptal",guncelleme:zaman}).eq("id",r.id);
+          else if(gv.islem==="fiyatGonder"&&gv.stok!=null)await sb.from("pz_kuyruk").update({govde:{...gv,stok:0},guncelleme:zaman}).eq("id",r.id)}};
+      try{let n=0;
+        await eskiIsler(firmaId,u.id,buListe);
+        if(buKapat.length)n+=await pzTIEkle(buKapat.map(k=>{const d=pzIlanDurum(u,k);return {id:u.id,p:k,govde:{islem:"stokGonder",stok:0,alt:pzAltKimlik(u,k),onceki:d?Number(d[1])||0:null,oncelik:true}}}));
+        for(const o of plan.diger){await eskiIsler(o.firma,o.id,o.liste);
+          if(o.kapat.length){const satir=o.kapat.map(p=>{const d=o.durum(p);return {firma_id:o.firma,urun_id:o.id,pazaryeri:p,kod:String(o.veri.kod||o.veri.barkod||""),govde:{islem:"stokGonder",stok:0,alt:o.altKimlik(p),onceki:d?Number(d[1])||0:null,oncelik:true},olusturan:uidK}});
+            const {error}=await sb.from("pz_kuyruk").insert(satir);if(error)throw new Error(o.firmaAd+": "+sbMesaj(error));n+=satir.length}}
+        for(const k of buKapat){const d=pzIlanDurum(u,k);if(d)pzIlanYaz(u,k,[d[0],0,d[2],d[3]])}pzIlanSakla();
+        const ars={arsiv:true,arsivNeden:"tükendi, elle arşive alındı (satışa kapatıldı)",arsivZaman:Date.now(),pzStokKapali:true};
+        for(const o of plan.diger){const {error}=await sb.from("kayitlar").upsert({firma_id:o.firma,koleksiyon:"urunler",id:o.id,veri:{...o.veri,...ars},guncelleme:zaman});if(error)throw new Error(o.firmaAd+" kartı: "+sbMesaj(error))}
+        const {id:_,...rest}=u;await api.setDoc("urunler",u.id,{...rest,...ars});
+        closeModal();toast(`🗄️ Arşive alındı${plan.diger.length?` (${plan.diger.map(o=>o.firmaAd).join(", ")} dahil)`:""}${n?` · ${n} ilanda stok 0 gönderimi sıranın en önüne alındı`:""}`)}
+      catch(err){root.querySelector("#uaErr").textContent="Olmadı: "+(err.message||err);b.disabled=false;b.textContent="🗄️ Arşive al ve satışa kapat"}});
+    try{
+      const kf=u.ortakFirma&&u.ortakUrun?u.ortakFirma:firmaId,kid=u.ortakFirma&&u.ortakUrun?u.ortakUrun:u.id;
+      const [{data:firmalar},{data:uyeler,error:e1}]=await Promise.all([sb.from("firmalar").select("id,ad"),
+        sb.from("kayitlar").select("firma_id,id,veri").eq("koleksiyon","urunler").eq("veri->>ortakFirma",kf).eq("veri->>ortakUrun",kid)]);
+      if(e1)throw new Error(sbMesaj(e1));
+      const fAd=new Map((firmalar||[]).map(f=>[f.id,f.ad]));let kartlar=(uyeler||[]).map(r=>({...r,bag:true}));
+      if(kf!==firmaId){const {data:k,error}=await sb.from("kayitlar").select("firma_id,id,veri").eq("firma_id",kf).eq("koleksiyon","urunler").eq("id",kid).maybeSingle();if(error)throw new Error(sbMesaj(error));if(k)kartlar.push({...k,bag:true})}
+      kartlar=kartlar.filter(r=>!(r.firma_id===firmaId&&r.id===u.id)&&r.veri);
+      // Bağlı kart yoksa: öteki firmalarda aynı barkodlu TEK kart (bağsız aktarılmış olabilir)
+      const bk=String(u.barkod||"").split("|")[0].trim();
+      if(bk)for(const f of firmalar||[]){if(f.id===firmaId||kartlar.some(r=>r.firma_id===f.id))continue;
+        const {data:l}=await sb.from("kayitlar").select("firma_id,id,veri").eq("firma_id",f.id).eq("koleksiyon","urunler").eq("veri->>barkod",bk).limit(2);
+        if(l&&l.length===1)kartlar.push({...l[0],bag:false})}
+      const diger=[],okunamadi=[];
+      for(const r of kartlar){const g=r.firma_id,v=r.veri,ilan={};
+        const [esl]=await Promise.all([sb.from("kayitlar").select("veri").eq("firma_id",g).eq("koleksiyon","ayar").eq("id","pzKodEsleme").maybeSingle().then(x=>(x.data&&x.data.veri)||{},()=>({})),
+          ...PZ_FS_YAZ.map(p=>pzOrtak.al(g,"ilan-"+p).then(s=>{if(s&&s.veri&&s.veri.m)ilan[p]=s.veri.m}))]);
+        if(!Object.keys(ilan).length)okunamadi.push(fAd.get(g)||"öteki firma");
+        const alt=p=>Object.entries(esl[p]||{}).filter(([,id])=>id===r.id).map(([k])=>k);
+        const durum=p=>{const m=ilan[p];if(!m)return null;const b=pzKimlik(v.barkod),k=pzKimlik(v.kod);return (b&&m[b])||(k&&m[k])||alt(p).map(s=>m[s]).find(Boolean)||null};
+        const altKimlik=p=>{const a=alt(p)[0];if(a)return a;if(p==="n11"){const d=durum(p),b=pzKimlik(v.barkod),k=pzKimlik(v.kod);if(d){const s=Object.keys(ilan[p]).find(x=>ilan[p][x]===d&&x!==b&&x!==k);if(s)return s}}return String(v.barkod||"")};
+        const liste=PZ_FS_YAZ.filter(p=>durum(p));diger.push({firma:g,firmaAd:fAd.get(g)||"Öteki firma",id:r.id,veri:v,bag:r.bag,liste,kapat:liste.filter(p=>kapanacak(durum,p)),durum,altKimlik})}
+      plan={diger,okunamadi};ciz()}
+    catch(err){root.querySelector("#uaBilgi").innerHTML=`<div class="err">Öteki firmalar okunamadı: ${esc(err.message||String(err))}. Yine de yalnız bu firmada yapabilirsiniz.</div>`;
+      plan={diger:[],okunamadi:[]};root.querySelector('[data-m="git"]').disabled=false}})}
 function kpi(l,v,s,neg,pos){return `<div class="kpi"><span class="lbl">${l}</span><span class="val ${neg?"neg":pos?"pos":""}">${v}</span><span class="sub">${s||""}</span></div>`}
 function emptyH(){return `<div class="empty">Henüz kayıt yok. ${state.readonly?"":"Sağ üstteki <b>+ Yeni kayıt</b> ile ilk satışınızı veya giderinizi girin."}</div>`}
 function sortH(a,b){return (b.tarih||"").localeCompare(a.tarih||"")||(b.olusturma||0)-(a.olusturma||0)}
@@ -9949,6 +10019,7 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="arsivCikar"){const u=state.urunler.find(x=>x.id===id);if(!u)return;const {id:_,...rest}=u;
     api.setDoc("urunler",u.id,{...rest,arsiv:false,arsivCikis:Date.now()}).then(()=>toast("Arşivden çıkarıldı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
   else if(a==="satisKapat")satisKapatModal(id);
+  else if(a==="tukenenArsiv")urunArsivKapatModal(id);
   else if(a==="arsivAl"){const u=state.urunler.find(x=>x.id===id);if(!u)return;const {id:_,...rest}=u;
     api.setDoc("urunler",u.id,{...rest,arsiv:true,arsivNeden:"elle arşive alındı",arsivZaman:Date.now()}).then(()=>toast("🗄️ Arşive alındı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
   else if(a==="uArsiv")urunTopluArsiv(id==="al");
