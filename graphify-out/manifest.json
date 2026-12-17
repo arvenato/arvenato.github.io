@@ -1,0 +1,38 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1797284791.3489923,
+    "seen": 1797509619.702349,
+    "ast_hash": "3489154a2a597e7a960b1addfd06d32a",
+    "semantic_hash": "3489154a2a597e7a960b1addfd06d32a"
+  },
+  "config.js": {
+    "mtime": 1797284759.6819494,
+    "seen": 1797509619.702355,
+    "ast_hash": "a2be59d92e9b36523e0dbe019dcb50fd",
+    "semantic_hash": "a2be59d92e9b36523e0dbe019dcb50fd"
+  },
+  "schema.sql": {
+    "mtime": 1797284759.6979494,
+    "seen": 1797509619.7023575,
+    "ast_hash": "359d504645b15b7eb5cf5e4ef97184be",
+    "semantic_hash": "359d504645b15b7eb5cf5e4ef97184be"
+  },
+  "sw.js": {
+    "mtime": 1797509369.1176753,
+    "seen": 1797509619.7023587,
+    "ast_hash": "20e7cdaa56544bf748a47b61e5d231d9",
+    "semantic_hash": "20e7cdaa56544bf748a47b61e5d231d9"
+  },
+  "README.md": {
+    "mtime": 1797284759.6819494,
+    "seen": 1797509619.7023602,
+    "ast_hash": "543f6ddc8952aa8db113e7ab2649511e",
+    "semantic_hash": "543f6ddc8952aa8db113e7ab2649511e"
+  },
+  "index.html": {
+    "mtime": 1797509369.1176753,
+    "seen": 1797509619.7023613,
+    "ast_hash": "a19e1489181b76ba8a95d47fd7a52f1d",
+    "semantic_hash": "a19e1489181b76ba8a95d47fd7a52f1d"
+  }
+}
