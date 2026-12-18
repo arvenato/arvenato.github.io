@@ -6130,7 +6130,8 @@ function pzFaturaGovde(f){
   const sim=new Date(),iki=n=>String(n).padStart(2,"0");const issuedAt=`${today()}T${iki(sim.getHours())}:${iki(sim.getMinutes())}:${iki(sim.getSeconds())}`;
   return {autoInvoiceId:true,companyId:0,userId:0,source:"PORTAL",localReferenceId:(f.ref||("TY-"+f.no)).slice(0,127),recipientInfo:alici,
     currencyInfo:f.doviz?{currency:f.doviz.pb,hasExchange:true,calculationRate:f.doviz.kur,sourceCurrency:f.doviz.pb,targetCurrency:"TRY",exchangeDate:today()+"T00:00:00"}:{currency:"TRY"},
-    invoiceInfo:{invoiceType:f.tip==="EFATURA"?"TEMELFATURA":"EARSIVFATURA",invoiceTypeCode:"SATIS"},invoiceLines,issuedAt,
+    /* v357 (2026-12-18): istisna kodlu (301 ihracat) faturada fatura tipi ISTISNA olmalı; SATIS ile e-Faturam "Invoice type code is not suited for tax exemption" (409) veriyordu */
+    invoiceInfo:{invoiceType:f.tip==="EFATURA"?"TEMELFATURA":"EARSIVFATURA",invoiceTypeCode:f.istisna?"ISTISNA":"SATIS"},invoiceLines,issuedAt,
     totalTax:{totalTaxAmount:kdvTop,subTotalTaxes:[...vergiler.entries()].sort((x,y)=>x[0]-y[0]).map(([o,v])=>Object.assign({taxableAmount:v.taxableAmount,taxAmount:v.taxAmount,taxType:"KDV",percent:o,name:"KDV"},o===0?muaf:{}))},
     invoiceTotal:{lineExtensionAmount:matrahTop,taxExclusiveAmount:matrahTop,taxInclusiveAmount:matrahTop+kdvTop,payableAmount:matrahTop+kdvTop,allowanceTotalAmount:0},
     notes:[(f.not||("Trendyol sipariş no: "+f.no)).slice(0,250),...(f.doviz?[("Döviz kuru: 1 "+f.doviz.pb+" = "+String(f.doviz.kur).replace(".",",")+" TL (TCMB) · TL karşılığı: "+(Math.round((matrahTop+kdvTop)*f.doviz.kur)/100).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" TL").slice(0,250)]:[])]}}
