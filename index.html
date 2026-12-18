@@ -2099,7 +2099,12 @@ function efatGecerli(x,efatura){
   return !!x.invoiceId&&Number(x.payableAmount??x.taxInclusiveAmount)>0}
 function efatKayit(x,gelen){
   const ad=gelen?(x.senderTitle||[x.senderName,x.senderSurname].filter(Boolean).join(" ")):(x.receiverTitle||[x.receiverName,x.receiverSurname].filter(Boolean).join(" "));
-  const k=v=>v==null||v===""?NaN:r2(Number(v)/100); // Trendyol tutarları kuruş olarak verir
+  // v356: dövizli (USD vb.) faturada tutarlar döviz kuruşudur → TL'ye çevrilir. Kur önce programın kendi kesim kaydından (ayar/tyfat-*.doviz), yoksa listedeki kur alanından alınır.
+  let kur=1;if(!gelen){const no=String(x.invoiceId||""),ek=state.ayarEk||{};let dk=null;for(const a in ek)if(a.startsWith("tyfat-")&&ek[a]&&ek[a].invoiceId===no&&ek[a].doviz){dk=ek[a].doviz;break}
+    const pb=String(x.currency||x.currencyCode||x.documentCurrencyCode||x.currencyInfo&&x.currencyInfo.currency||"").toUpperCase(),lk=Number(x.calculationRate||x.exchangeRate||x.currencyInfo&&x.currencyInfo.calculationRate)||0;
+    const od=Math.round(Number(x.payableAmount??x.taxInclusiveAmount)||0);
+    if(dk&&Number(dk.kur)>0&&Math.abs(od-Number(dk.kurus))<=1)kur=Number(dk.kur);else if(!dk&&pb&&pb!=="TRY"&&pb!=="TL"&&lk>0)kur=lk}
+  const k=v=>v==null||v===""?NaN:r2(Number(v)*kur/100); // Trendyol tutarları kuruş olarak verir
   return fatTamamla({no:String(x.invoiceId||""),tarih:String(x.issuedAt||x.createdAt||"").slice(0,10),unvan:String(ad||"").trim().slice(0,120),vkn:String((gelen?x.senderTaxId:x.receiverTaxId)||""),net:k(x.taxExcludedPrice),kdv:k(x.taxAmount),toplam:k(x.payableAmount??x.taxInclusiveAmount),vade:"",ettn:x.invoiceUuid||"",tip:x.invoiceTypeCode||""},20)}
 async function efatSenk(elle){
   if(efatSenkCalisiyor||state.readonly||!firmaId||!api||!api.setDoc)return;
@@ -6099,12 +6104,15 @@ const pzKurus=v=>Math.round((Number(v)||0)*100);
 /* v339 (2026-12-14, kullanıcı): Amazon alıcı adı/adresi vermediği için siparişe elle kaydedilen alıcı bilgisi (ayar/pzalici-<sipariş no>) Faturalandır ekranına hazır gelir */
 const pzAlici=s=>((state.ayarEk||{})["pzalici-"+s.paketId])||{};
 function pzFaturaVeri(s){const ihr=s.pazaryeri==="ozon";if(s.pazaryeri==="amazon"){const k=pzAlici(s);if(k.ad)s=Object.assign({},s,{firma:"",faturaAd:k.ad,adres:k.adres||s.adres,il:k.il||s.il,ilce:k.ilce||s.ilce})}
-  const sat=(s.satirlar||[]).filter(x=>Number(x.adet)>0).map(x=>{const u=pzKimlikUrun(x);let kd=Number(x.kdvOran);if(!kd&&!ihr)kd=Number(u&&u.kdvOran)||20;return {ad:String((u&&u.ad)||x.ad||"Ürün").trim(),adet:Number(x.adet),kdv:kd,dahil:pzKurus((Number(x.birimFiyat)||0)*Number(x.adet))}});
-  const ham=sat.reduce((a,b)=>a+b.dahil,0),hedef=pzKurus(pzSatisHedef(s));
+  /* v356 (2026-12-18, kullanıcı: "dolarla keselim"): Ozon siparişi dövizliyse (USD vb.) fatura o para biriminde kesilir; tutarlar döviz kuruşu (sent),
+     kur siparişteki TCMB kuru (s.doviz.kur). Programdaki satış kaydı bu kurla TL'ye çevrilir. */
+  const dv=ihr&&s.doviz&&s.doviz.pb&&s.doviz.pb!=="TRY"&&Number(s.doviz.kur)>0&&(s.satirlar||[]).every(x=>!(Number(x.adet)>0)||Number(x.dovizBirim)>0)?{pb:String(s.doviz.pb),kur:Number(s.doviz.kur)}:null;
+  const sat=(s.satirlar||[]).filter(x=>Number(x.adet)>0).map(x=>{const u=pzKimlikUrun(x);let kd=Number(x.kdvOran);if(!kd&&!ihr)kd=Number(u&&u.kdvOran)||20;return {ad:String((u&&u.ad)||x.ad||"Ürün").trim(),adet:Number(x.adet),kdv:kd,dahil:pzKurus((Number(dv?x.dovizBirim:x.birimFiyat)||0)*Number(x.adet))}});
+  const ham=sat.reduce((a,b)=>a+b.dahil,0),hedef=dv?pzKurus(s.doviz.toplam):pzKurus(pzSatisHedef(s));
   if(hedef>0&&ham>0&&hedef!==ham){let kalan=hedef;sat.forEach((x,i)=>{x.dahil=i===sat.length-1?kalan:Math.round(x.dahil*hedef/ham);kalan-=x.dahil})}
   const vkn=String(s.vergiNo||"").replace(/\D/g,"")||String(s.tckn||"").replace(/\D/g,"")||(ihr?"2222222222":"11111111111");
   return {satirlar:sat.filter(x=>x.dahil>0),alici:{ad:String(s.firma||s.faturaAd||s.musteri||"").trim(),vkn,il:s.il||"",ilce:s.ilce||"",adres:s.adres||"",vergiDairesi:s.vergiDairesi||"",eposta:s.eposta||"",ulkeKod:ihr?"RU":"TR"},
-    tip:!ihr&&/^\d{10}$/.test(vkn)?"EFATURA":"EARSIV",no:s.siparisNo,...(ihr?{ihracat:true,istisna:{taxExemptionReasonCode:301,taxExemptionReason:"11/1-a Mal ihracatı"}}:{}),
+    tip:!ihr&&/^\d{10}$/.test(vkn)?"EFATURA":"EARSIV",no:s.siparisNo,...(ihr?{ihracat:true,istisna:{taxExemptionReasonCode:301,taxExemptionReason:"11/1-a Mal ihracatı"}}:{}),...(dv?{doviz:dv}:{}),
     // v210: diğer pazaryerlerinde referans ve not o pazaryerinin adıyla (Trendyol'da eskisi gibi "TY-<no>")
     ...((p=>p==="trendyol"?{}:{ref:(PZ_FAT_ONEK[p]||p.slice(0,3).toUpperCase())+"-"+s.siparisNo,not:(PZ_ADLAR[p]||p)+" sipariş no: "+s.siparisNo})(s.pazaryeri||"trendyol"))}}
 const PZ_FAT_ONEK={hepsiburada:"HB",n11:"N11",pazarama:"PZR",idefix:"IDX",amazon:"AMZ",shopify:"SHP",bidmay:"BDM",ozon:"OZN"};
@@ -6120,11 +6128,12 @@ function pzFaturaGovde(f){
   if(String(a.vergiDairesi).trim().length>=2)alici.taxOffice=String(a.vergiDairesi).trim();
   const ep=String(a.eposta).trim().toLowerCase();if(/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(ep))alici.email=ep;
   const sim=new Date(),iki=n=>String(n).padStart(2,"0");const issuedAt=`${today()}T${iki(sim.getHours())}:${iki(sim.getMinutes())}:${iki(sim.getSeconds())}`;
-  return {autoInvoiceId:true,companyId:0,userId:0,source:"PORTAL",localReferenceId:(f.ref||("TY-"+f.no)).slice(0,127),recipientInfo:alici,currencyInfo:{currency:"TRY"},
+  return {autoInvoiceId:true,companyId:0,userId:0,source:"PORTAL",localReferenceId:(f.ref||("TY-"+f.no)).slice(0,127),recipientInfo:alici,
+    currencyInfo:f.doviz?{currency:f.doviz.pb,hasExchange:true,calculationRate:f.doviz.kur,sourceCurrency:f.doviz.pb,targetCurrency:"TRY",exchangeDate:today()+"T00:00:00"}:{currency:"TRY"},
     invoiceInfo:{invoiceType:f.tip==="EFATURA"?"TEMELFATURA":"EARSIVFATURA",invoiceTypeCode:"SATIS"},invoiceLines,issuedAt,
     totalTax:{totalTaxAmount:kdvTop,subTotalTaxes:[...vergiler.entries()].sort((x,y)=>x[0]-y[0]).map(([o,v])=>Object.assign({taxableAmount:v.taxableAmount,taxAmount:v.taxAmount,taxType:"KDV",percent:o,name:"KDV"},o===0?muaf:{}))},
     invoiceTotal:{lineExtensionAmount:matrahTop,taxExclusiveAmount:matrahTop,taxInclusiveAmount:matrahTop+kdvTop,payableAmount:matrahTop+kdvTop,allowanceTotalAmount:0},
-    notes:[(f.not||("Trendyol sipariş no: "+f.no)).slice(0,250)]}}
+    notes:[(f.not||("Trendyol sipariş no: "+f.no)).slice(0,250),...(f.doviz?[("Döviz kuru: 1 "+f.doviz.pb+" = "+String(f.doviz.kur).replace(".",",")+" TL (TCMB) · TL karşılığı: "+(Math.round((matrahTop+kdvTop)*f.doviz.kur)/100).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" TL").slice(0,250)]:[])]}}
 function pzFaturaHatasi(y){if(!y)return "Bilinmeyen hata";if(typeof y==="string")return y.slice(0,300);
   if(/prefix-not-found/.test(y.type||""))return "e-Faturam hesabında varsayılan fatura seri ön eki tanımlı değil (portalda e-Arşiv / e-Fatura seri ayarları).";
   if(Array.isArray(y.errors)&&y.errors.length)return y.errors.map(e=>(String(e.field||"").split(".").pop()||"")+": "+(e.defaultMessage||e.message||e.code||"")).join(" · ");
@@ -6538,7 +6547,8 @@ async function pzFaturalandir(s){
   const linkBekle=lnk&&kay&&kay.ortam==="canli"&&!kay.pzGonderildi;
   let f=pzFaturaVeri(s),govde=null,hata="";
   const hesapla=()=>{hata="";try{govde=pzFaturaGovde(f)}catch(e){govde=null;hata=e.message||String(e)}};hesapla();
-  const tl=k=>money(k/100),tum=()=>govde?govde.invoiceTotal.payableAmount:0;
+  const tl=k=>f.doviz?(k/100).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+f.doviz.pb:money(k/100),tum=()=>govde?govde.invoiceTotal.payableAmount:0;
+  const tlKarsi=()=>f.doviz?" (TL karşılığı "+money(Math.round(tum()*f.doviz.kur)/100)+", kur "+String(f.doviz.kur).replace(".",",")+")":"";
   const eksikL=()=>[!f.alici.il&&"il",!f.alici.ilce&&"ilçe",!f.alici.adres&&"adres",!f.alici.ad&&"ad / ünvan",!/^(\d{10}|\d{11})$/.test(f.alici.vkn)&&"VKN (10 hane) / TCKN (11 hane)"].filter(Boolean);
   const engel=linkBekle?"":/Cancelled|Returned|UnSupplied/.test(s.durum)?"Sipariş iptal / iade edilmiş; fatura kesilmez."
     :kay&&kay.ortam==="canli"?`Bu siparişe programdan fatura kesildi: ${kay.invoiceId} (${new Date(kay.zaman).toLocaleString("tr-TR")}).`
@@ -6564,6 +6574,7 @@ async function pzFaturalandir(s){
       <div id="pfEksik"></div></div>
     ${paketle?`<div class="filters" style="align-items:center;font-size:.88rem;gap:8px"><b>📦 Önce Hepsiburada'da paketlenecek:</b><label>Desi <input id="pfDesi" type="number" min="1" max="500" value="${desi0}" style="width:80px"></label><label>Koli <input id="pfKoli" type="number" min="1" max="20" value="1" style="width:70px"></label></div>`:""}
     <div id="pfTablo">${tablo()}</div>
+    ${f.doviz?`<div class="notice" style="font-size:.86rem"><b>Fatura ${esc(f.doviz.pb)} olarak kesilecek:</b> müşterinin Ozon'da ödediği ${esc(tl(pzKurus(s.doviz.toplam)))}. Kur 1 ${esc(f.doviz.pb)} = ${esc(String(f.doviz.kur).replace(".",","))} TL (TCMB); programa satış olarak TL karşılığı ${money(Math.round(tum()*f.doviz.kur)/100)} yazılır.</div>`:""}
     <div class="muted" style="font-size:.82rem">Toplam = müşterinin ödediği ${money(s.toplam)}${Number(s.tyIndirim)?` + ${esc(PA)}'nın karşıladığı indirim ${money(s.tyIndirim)}`:""} = <b>${money(pzSatisHedef(s))}</b>. ${ty?`Fatura kesilince Trendyol'a <b>"Faturalandı"</b> bildirilir ve faturanın PDF'i gönderilir`:hb?`Fatura kesilince PDF'i Hepsiburada'daki pakete <b>fatura linki</b> olarak eklenir`:gen?esc(PZ_FAT_BILDIR[pzK]||""):`Fatura ${esc(PA)}'ya otomatik bildirilmez`}; fatura birkaç dakika içinde e-Faturam'dan programın faturalarına da gelir.</div>`;
   openModal(`<div class="section-head"><h2>🧾 Faturalandır · ${esc(PA)} sipariş ${esc(s.siparisNo)}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     ${engel?`<div class="notice" style="font-size:.88rem"><b>${esc(engel)}</b></div>`:""}
@@ -6620,7 +6631,7 @@ async function pzFaturalandir(s){
         catch(err){er.textContent=err.message||String(err);du.textContent="";b.disabled=false}return}
       if(engel)return;guncelle();if(b.disabled)return;
       let desi=0,koli=0;if(paketle){desi=Math.floor(Number(q("#pfDesi").value));koli=Math.floor(Number(q("#pfKoli").value));if(!(desi>=1&&desi<=500)||!(koli>=1&&koli<=20)){er.textContent="Desi 1–500, koli 1–20 olmalı";return}}
-      if(!confirm(`GERÇEK FATURA KESİLECEK\n\n${PA} sipariş ${s.siparisNo}\nAlıcı: ${f.alici.ad} (${f.alici.vkn})${f.alici.vergiDairesi?" · "+f.alici.vergiDairesi:""}\nTutar: ${tl(tum())}${paketle?`\n\nÖnce Hepsiburada'da paketlenecek (desi ${desi}, ${koli} koli).`:""}${hb?"\nFatura PDF'i Hepsiburada'daki pakete eklenecek.":gen?"\n"+(PZ_FAT_BILDIR[pzK]||"")+".":""}\n\nFatura GİB'e gider ve geri alınamaz (yalnızca iptal / iade faturasıyla düzeltilir). Kesilsin mi?`))return;
+      if(!confirm(`GERÇEK FATURA KESİLECEK\n\n${PA} sipariş ${s.siparisNo}\nAlıcı: ${f.alici.ad} (${f.alici.vkn})${f.alici.vergiDairesi?" · "+f.alici.vergiDairesi:""}\nTutar: ${tl(tum())}${tlKarsi()}${paketle?`\n\nÖnce Hepsiburada'da paketlenecek (desi ${desi}, ${koli} koli).`:""}${hb?"\nFatura PDF'i Hepsiburada'daki pakete eklenecek.":gen?"\n"+(PZ_FAT_BILDIR[pzK]||"")+".":""}\n\nFatura GİB'e gider ve geri alınamaz (yalnızca iptal / iade faturasıyla düzeltilir). Kesilsin mi?`))return;
       er.textContent="";b.disabled=true;root.querySelectorAll("input").forEach(x=>x.disabled=true);
       try{if(paketle){du.textContent="Hepsiburada'da paketleniyor…";const r0=await pzPaketGonder(s,"Picking",{desi,koli});if(r0&&r0.paketNo)s.hbPaketNo=String(r0.paketNo)}
         let tip=f.tip;du.textContent="Mükellef sorgulanıyor…";
@@ -6630,7 +6641,8 @@ async function pzFaturalandir(s){
         const r=await efkIstek("/kes",{tip,ref:f.ref||("TY-"+s.siparisNo),govde:JSON.stringify(g),profil:p},90000);const y=r.yanit||{};
         if(r.ortam!=="canli")throw new Error("Köprü canlı ortamda yanıt vermedi; kayıt yapılmadı.");
         if(!(r.kod>=200&&r.kod<300)||!y.invoiceId)throw new Error("Trendyol e-Faturam faturayı kabul etmedi ("+r.kod+"): "+pzFaturaHatasi(y));
-        const rec={pazaryeri:pzK,siparisNo:s.siparisNo,tip,invoiceId:y.invoiceId,uuid:y.invoiceUuid||"",ortam:"canli",zaman:Date.now(),toplam:g.invoiceTotal.payableAmount/100,kdv:(g.totalTax&&g.totalTax.totalTaxAmount||0)/100,alici:f.alici.ad,vkn:f.alici.vkn};
+        const rec={pazaryeri:pzK,siparisNo:s.siparisNo,tip,invoiceId:y.invoiceId,uuid:y.invoiceUuid||"",ortam:"canli",zaman:Date.now(),toplam:f.doviz?Math.round(g.invoiceTotal.payableAmount*f.doviz.kur)/100:g.invoiceTotal.payableAmount/100,kdv:(g.totalTax&&g.totalTax.totalTaxAmount||0)/100*(f.doviz?f.doviz.kur:1),alici:f.alici.ad,vkn:f.alici.vkn,
+          ...(f.doviz?{doviz:{pb:f.doviz.pb,kur:f.doviz.kur,kurus:g.invoiceTotal.payableAmount}}:{})};
         await api.setDoc("ayar","tyfat-"+paketId,rec);
         du.textContent="Fatura kesildi ("+y.invoiceId+"). "+PA+"'ya bildiriliyor…";let bil="";
         if(ty){try{const h2=await pzTyFaturaBildir(s,rec,du);bil=" · fatura Trendyol'a gönderildi"+(h2?" · "+h2:"")}catch(e2){bil=" · Trendyol'a gönderilemedi: "+(e2.message||e2)+" (siparişteki fatura düğmesinden tekrar deneyin; fatura yeniden kesilmez)"}}
