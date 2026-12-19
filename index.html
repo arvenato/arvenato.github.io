@@ -5851,7 +5851,9 @@ const pzStokDuser=(s,pz)=>PZ_STOK_DUSEN.test(s.durum)||pz==="shopify"&&s.durum==
 // Satış yazılan durumlar: teslim edildi; iade süreci başlamış ama iade henüz tamamlanmamış (Pazarama) siparişte satış durur
 const PZ_SATIS_DURUM=/^(Delivered|ReturnStarted)$/;
 const PZ_GERI_ALINAN=/^(Cancelled|UnSupplied|Returned)$/;
-const pzGun=ms=>{const d=new Date(Number(ms)||Date.now());return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+// v365: gün her zaman Türkiye saatine göre (sunucudaki trGun ile aynı). Saat dilimi farklı bir cihaz gece siparişlerini bir gün önceye yazıyor,
+// sunucu geri düzeltiyordu: aynı kayıtlar sürekli yeniden yazılıyordu.
+const pzGun=ms=>new Date((Number(ms)||Date.now())+3*3600000).toISOString().slice(0,10);
 function pzSiparisBas(){const t=((state.ayarEk||{}).pazaryeriTest||{}).siparisBas;if(t)return {zaman:Number(t),kayitli:true};
   // Önerilen: deneme ürünlerine son stok gönderiminin zamanı (program stoğu o an Trendyol'a eşitlendi)
   const son=state.stokHareketleri.filter(h=>h.aciklama==="Trendyol'a gönderilen stok").reduce((m,h)=>Math.max(m,Number(h.olusturma)||0),0);
