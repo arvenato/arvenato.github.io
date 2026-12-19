@@ -5635,72 +5635,94 @@ document.addEventListener("keydown",e=>{if(!e.target.matches||!e.target.matches(
   if(e.key==="Enter"){e.preventDefault();syOnayla(id)}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();syVazgec(id)}});
 /* v360 (2026-12-19, kullanıcı; GEÇİCİ ekran): "Gerçek barkod ekle" — Stok sayımı'nın ikinci sekmesi (menüde ayrı satır, data-gbmenu).
    Tek kutu: (1) ürünün üstündeki barkod okutulur → ürün adı yazılıp seçilir, ya da (2) önce ürün bulunur → barkod okutulur. Kaydedince sıradakine geçer.
-   Okutulan barkod hiçbir zaman kendiliğinden bir ürüne yazılmaz; ürün her zaman kullanıcının dokunuşuyla seçilir. Yalnız u.gercekBarkod değişir.
+   Okutulan barkod hiçbir zaman kendiliğinden bir ürüne yazılmaz; ürün her zaman kullanıcının dokunuşuyla seçilir.
+   v364: (3) barkoddan sonra gerçek (depo) stok sorulur; girilince ekran sıfırlanıp sıradaki ürüne geçilir. u.gercekBarkod ve u.gercekSayim / gercekZaman değişir.
    Kaldırmak için: data-gbmenu bağlantıları, gbSekme(), vGercekBarkod ve gb* işlevleri. */
-const gbE={firma:null,metin:"",kod:"",uid:"",sonuc:null,baslik:"",bilgi:null,log:[],yaz:false,z:0};
+const gbE={firma:null,metin:"",kod:"",uid:"",sonuc:null,baslik:"",bilgi:null,log:[],yaz:false,z:0,stok:"",adet:"",kayit:null};
 const gbSekme=()=>`<div class="filters" style="gap:8px;margin-bottom:10px"><button type="button" class="${ui.gbAcik?"":"primary"}" data-gb="sekme" data-v="0">📋 Sayım</button><button type="button" class="${ui.gbAcik?"primary":""}" data-gb="sekme" data-v="1">🏷️ Gerçek barkod ekle</button></div>`;
-function gbTemiz(){clearTimeout(gbE.z);Object.assign(gbE,{metin:"",kod:"",uid:"",sonuc:null,baslik:""});const b=document.getElementById("gbKutu");if(b)b.value=""}
+function gbTemiz(){clearTimeout(gbE.z);Object.assign(gbE,{metin:"",kod:"",uid:"",sonuc:null,baslik:"",stok:"",adet:"",kayit:null});for(const id of ["gbKutu","gbStok"]){const b=document.getElementById(id);if(b)b.value=""}}
+// 3. adım: ürünün gerçek stoğu (kayit: az önce yazılan barkodun "Son eklenenler" satırı, yoksa null)
+function gbStokAc(uid,kayit){gbE.stok=uid;gbE.kayit=kayit||null}
 function gbKutuBosalt(){clearTimeout(gbE.z);gbE.metin="";const b=document.getElementById("gbKutu");if(b)b.value=""}
-function gbOdak(){const b=document.getElementById("gbKutu");if(b&&!dokunmatik())b.focus()}
+function gbOdak(){if(gbE.stok){const s=document.getElementById("gbStok");if(s)s.focus();return}const b=document.getElementById("gbKutu");if(b&&!dokunmatik())b.focus()}
 const gbUrun=id=>state.urunler.find(u=>u.id===id);
 function vGercekBarkod(){if(gbE.firma!==firmaId){gbTemiz();Object.assign(gbE,{firma:firmaId,log:[],bilgi:null})}
   return `<section class="section-head"><h2>🏷️ Gerçek barkod ekle</h2></section>
   ${gbSekme()}
   <section class="panel" id="gbKok">${state.readonly?`<div class="notice">Bu firmada kayıt yetkiniz yok.</div>`:`
     <label for="gbKutu" id="gbSoru" style="display:block;font-size:1.15rem;font-weight:700;margin-bottom:6px"></label>
-    <div class="filters" style="gap:8px;align-items:stretch"><input id="gbKutu" type="search" autocomplete="off" value="${esc(gbE.metin)}" style="flex:1;min-width:220px;font-size:1.2rem;padding:12px 14px">
+    <div class="filters" id="gbStokSatir" style="gap:8px;align-items:stretch;display:none"><input id="gbStok" type="text" inputmode="numeric" autocomplete="off" aria-labelledby="gbSoru" placeholder="Adet" value="${esc(gbE.adet)}" style="width:130px;font-size:1.4rem;text-align:center;padding:12px 14px">
+      <button type="button" class="primary" data-gb="stokKaydet" style="padding:12px 22px;font-size:1.05rem">✓ Kaydet, sıradakine geç</button><button type="button" data-gb="atla" style="padding:12px 14px">Atla</button></div>
+    <div class="filters" id="gbKutuSatir" style="gap:8px;align-items:stretch"><input id="gbKutu" type="search" autocomplete="off" value="${esc(gbE.metin)}" style="flex:1;min-width:220px;font-size:1.2rem;padding:12px 14px">
       <button type="button" class="primary" data-gb="kamera" style="padding:12px 18px">📷 Kamerayla okut</button></div>
     <div id="gbAlan" style="display:grid;gap:10px;margin-top:10px"></div>`}
   </section>`}
 function gbKart(u,dugme){const g=uGB(u);return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)">${pzUrunResim(u,64,64)}
     <div style="flex:1;min-width:150px"><b>${esc(u.ad)}</b><div class="muted" style="font-size:.8rem">${esc([u.barkod,u.kod,u.marka].filter(Boolean).join(" · "))}</div>${g?`<div style="font-size:.85rem">Gerçek barkod: <b>${esc(g)}</b></div>`:""}</div>${dugme}</div>`}
 function gbCiz(){const el=document.getElementById("gbAlan");if(!el)return;const u=gbE.uid&&gbUrun(gbE.uid);if(gbE.uid&&!u)gbE.uid="";
-  const soru=u?"2. Şimdi bu ürünün üstündeki barkodu okutun":gbE.kod?"2. Bu hangi ürün? Adını ya da stok kodunu yazın":"1. Ürünün üstündeki barkodu okutun ya da ürünün adını yazın";
+  const st=gbE.stok&&gbUrun(gbE.stok);if(gbE.stok&&!st)gbE.stok="";const sg=st?syGercek(st):null;
+  document.getElementById("gbStokSatir").style.display=st?"":"none";document.getElementById("gbKutuSatir").style.display=st?"none":"";
+  const soru=st?"3. Gerçek stoğu girin: depoda kaç adet var?":u?"2. Şimdi bu ürünün üstündeki barkodu okutun":gbE.kod?"2. Bu hangi ürün? Adını ya da stok kodunu yazın":"1. Ürünün üstündeki barkodu okutun ya da ürünün adını yazın";
   document.getElementById("gbSoru").textContent=soru;document.getElementById("gbKutu").placeholder=u?"Barkodu okutun":gbE.kod?"Ürün adı ya da stok kodu":"Barkod, ürün adı ya da stok kodu";
   const vaz=`<button type="button" data-gb="vaz">✕ Vazgeç</button>`,l=(gbE.sonuc||[]).map(gbUrun).filter(Boolean);
   const dolu=state.urunler.reduce((n,x)=>n+(uGB(x)?1:0),0);
   el.innerHTML=`${gbE.bilgi?`<div role="status" style="font-size:1.05rem;font-weight:700;color:${gbE.bilgi.ok?"var(--in)":"var(--out)"}">${esc(gbE.bilgi.t)}${gbE.bilgi.uid?` <button type="button" class="small" data-gb="sec" data-id="${esc(gbE.bilgi.uid)}">Üstündeki barkod farklı, değiştir</button>`:""}</div>`:""}
-    ${u?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:4px 12px 8px;background:rgba(23,98,77,.06)">${gbKart(u,vaz)}</div>`
+    ${st?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:4px 12px 8px;background:rgba(23,98,77,.06)">${gbKart(st,`<div style="text-align:center;font-size:.85rem">Şimdiki gerçek stok<br><b style="font-size:1.2rem">${sg==null?"sayılmadı":fmtMiktar(sg)}</b></div>`)}</div>`
+      :u?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:4px 12px 8px;background:rgba(23,98,77,.06)">${gbKart(u,vaz)}</div>`
       :gbE.kod?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:10px 12px;background:rgba(23,98,77,.06);display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">Okutulan barkod: <b style="font-family:var(--font-num);font-size:1.15rem">${esc(gbE.kod)}</b></span>${vaz}</div>`:""}
     ${gbE.sonuc?`<div style="border:2px solid #1565c0;border-radius:10px;padding:8px 12px;background:rgba(21,101,192,.05)"><b>${esc(gbE.baslik)}${l.length>30?" (ilk 30)":""}</b>
       ${!l.length&&gbE.metin&&!gbE.kod?`<div style="margin-top:6px"><button type="button" data-gb="barkod">“${esc(gbE.metin)}” bir barkod, bunu kullan</button></div>`:""}
       <div style="max-height:60vh;overflow:auto">${l.slice(0,30).map(x=>gbKart(x,`<button type="button" class="primary" data-gb="sec" data-id="${esc(x.id)}" style="padding:12px 18px">${gbE.kod?"✓ Bu ürüne yaz":"Bu ürünü seç"}</button>`)).join("")}</div></div>`:""}
-    ${gbE.log.length?`<div><b>Son eklenenler</b>${gbE.log.slice(0,20).map((k,i)=>{const x=gbUrun(k.uid);return x?`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1">${esc(x.ad)}<br><b style="font-family:var(--font-num)">${esc(k.kod)}</b></span><button type="button" class="small ghost" data-gb="geri" data-i="${i}">↩ Geri al</button></div>`:""}).join("")}</div>`:""}
-    <div class="muted" style="font-size:.82rem">Gerçek barkodu girilen ürün: ${dolu.toLocaleString("tr-TR")} / ${state.urunler.length.toLocaleString("tr-TR")}. Pazaryeri barkodu ve stok değişmez.</div>`}
+    ${gbE.log.length?`<div><b>Son eklenenler</b>${gbE.log.slice(0,20).map((k,i)=>{const x=gbUrun(k.uid);return x?`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1">${esc(x.ad)}<br><b style="font-family:var(--font-num)">${esc(k.kod||uGB(x)||x.barkod||"")}</b>${k.stok!=null?` · gerçek stok <b>${fmtMiktar(k.stok)}</b>`:""}</span><button type="button" class="small ghost" data-gb="geri" data-i="${i}">↩ Geri al</button></div>`:""}).join("")}</div>`:""}
+    <div class="muted" style="font-size:.82rem">Gerçek barkodu girilen ürün: ${dolu.toLocaleString("tr-TR")} / ${state.urunler.length.toLocaleString("tr-TR")}. Pazaryeri barkodu ve pazaryerlerine giden stok değişmez.</div>`}
 function gbAra(metin){const l=syAdBul(metin);gbE.sonuc=l?l.map(u=>u.id):null;gbE.baslik=l&&l.length?l.length.toLocaleString("tr-TR")+" ürün bulundu":"Ürün bulunamadı. Daha az kelimeyle deneyin."}
 // Enter / okuyucu / kamera
 function gbOku(v){v=String(v||"").trim();clearTimeout(gbE.z);if(!v||gbE.yaz||state.readonly)return;gbE.bilgi=null;const k=pzKimlik(v),harfli=syHarfli(v);
   if(gbE.uid){if(harfli){gbE.uid="";gbE.metin=v;gbAra(v);gbCiz();return}gbKaydet(gbE.uid,v);return}
   const gercek=state.urunler.find(u=>uGB(u)&&pzKimlik(uGB(u))===k),pz=!gercek&&state.urunler.find(u=>pzKimlik(u.barkod)===k),kod=!gercek&&!pz&&state.urunler.find(u=>u.kod&&pzKimlik(u.kod)===k);
   if(kod||(gbE.kod&&(gercek||pz))){gbE.sonuc=[(kod||gercek||pz).id];gbE.baslik="Ürün bulundu";gbKutuBosalt();syBip(true)}
-  else if(gercek||pz){const u=gercek||pz;gbTemiz();gbE.bilgi={ok:true,t:"✓ Bu barkod zaten kayıtlı: "+u.ad+". Bir şey yapmanıza gerek yok, sıradakini okutun.",uid:u.id};syBip(true)}
+  else if(gercek||pz){const u=gercek||pz;gbTemiz();gbStokAc(u.id);gbE.bilgi={ok:true,t:"✓ Bu barkod zaten kayıtlı. Gerçek stoğu girin ya da Atla'ya basın.",uid:u.id};syBip(true)}
   else if(harfli){gbE.metin=v;gbAra(v)}
   else{const y=syUrunBul(v);gbTemiz();gbE.kod=v;if(y){gbE.sonuc=[y.id];gbE.baslik="Bu ürün olabilir. Doğruysa düğmeye basın, değilse adını yazıp arayın."}syBip(true)}
   gbCiz();gbOdak()}
 async function gbKaydet(uid,kod){const x=gbUrun(uid);if(!x||gbE.yaz)return;const eski=uGB(x),k=pzKimlik(kod);
-  if(pzKimlik(eski)===k||(!eski&&pzKimlik(x.barkod)===k)){gbTemiz();gbE.bilgi={ok:true,t:"✓ Bu barkod bu üründe zaten kayıtlı, sıradakine geçebilirsiniz: "+x.ad};gbCiz();gbOdak();return}
+  if(pzKimlik(eski)===k||(!eski&&pzKimlik(x.barkod)===k)){gbTemiz();gbStokAc(uid);gbE.bilgi={ok:true,t:"✓ Bu barkod bu üründe zaten kayıtlı. Gerçek stoğu girin ya da Atla'ya basın."};gbCiz();gbOdak();return}
   if((eski&&!confirm(`Bu üründe başka bir gerçek barkod var:\n${x.ad}\n\nŞu an: ${eski}\nYeni: ${kod}\n\nDeğiştirilsin mi?`))||!gbCakismaSor(uid,kod)){gbKutuBosalt();gbOdak();return}
   gbE.yaz=true;const {id:_,...rest}=x;
-  try{await api.setDoc("urunler",uid,{...rest,gercekBarkod:kod});gbTemiz();gbE.log.unshift({uid,kod,eski});gbE.bilgi={ok:true,t:"✓ Kaydedildi: "+x.ad+" → "+kod+". Sıradakine geçin."};syBip(true)}
+  try{await api.setDoc("urunler",uid,{...rest,gercekBarkod:kod});gbTemiz();const k={uid,kod,eski};gbE.log.unshift(k);gbStokAc(uid,k);gbE.bilgi={ok:true,t:"✓ Gerçek barkod kaydedildi: "+kod};syBip(true)}
   catch(err){gbKutuBosalt();gbE.bilgi={ok:false,t:"❌ Kaydedilemedi: "+errMsg(err)+". Yeniden deneyin."};syBip(false)}
   gbE.yaz=false;gbCiz();gbOdak()}
+// Depoda sayılan adet: eskisinin üstüne eklenmez, yerine yazılır. Barkod okuyucu yanlışlıkla bu kutuya okutursa (6+ hane) kaydedilmez.
+async function gbStokKaydet(){const uid=gbE.stok,x=uid&&gbUrun(uid);if(!x||gbE.yaz||state.readonly)return;const t=String(gbE.adet||"").trim();
+  const red=m=>{gbE.adet="";const b=document.getElementById("gbStok");if(b)b.value="";gbE.bilgi={ok:false,t:m};syBip(false);gbCiz();gbOdak()};
+  if(!t)return red("Depodaki adedi yazın. Stok girmeyecekseniz Atla'ya basın.");
+  if(/^[\w.-]{6,}$/.test(t))return red("Bu bir barkoda benziyor, kaydedilmedi. Önce bu ürünün adedini yazın ya da Atla'ya basın.");
+  if(!/^\d+$/.test(t))return red("Adedi yalnız rakamla yazın (örnek: 12).");
+  gbE.yaz=true;const n=Number(t),z=Date.now(),k0=gbE.kayit,{id:_,...rest}=x;
+  try{await api.setDoc("urunler",uid,{...rest,...(k0&&k0.kod?{gercekBarkod:k0.kod}:{}),gercekSayim:n,gercekZaman:z});sy.yerel.set(uid,{v:n,z});
+    const k=k0||{uid};Object.assign(k,{stok:n,z,eskiSayim:x.gercekSayim??null,eskiZaman:x.gercekZaman??null});if(!k0)gbE.log.unshift(k);
+    gbTemiz();gbE.bilgi={ok:true,t:"✓ Kaydedildi: "+x.ad+" · gerçek stok "+fmtMiktar(n)+". Sıradaki ürüne geçin."};syBip(true)}
+  catch(err){gbE.bilgi={ok:false,t:"❌ Stok kaydedilemedi: "+errMsg(err)+". Yeniden deneyin."};syBip(false)}
+  gbE.yaz=false;gbCiz();gbOdak()}
 async function gbGeriAl(i){const k=gbE.log[i],x=k&&gbUrun(k.uid);if(!x||gbE.yaz)return;
-  if(uGB(x)!==k.kod){gbE.log.splice(i,1);gbE.bilgi={ok:false,t:"Bu ürünün gerçek barkodu sonradan değişmiş, geri alınmadı: "+x.ad};gbCiz();return}
+  const bG=k.kod&&uGB(x)===k.kod,sG=k.stok!=null&&Number(x.gercekZaman)===k.z;
+  if(!bG&&!sG){gbE.log.splice(i,1);gbE.bilgi={ok:false,t:"Bu ürünün bilgisi sonradan değişmiş, geri alınmadı: "+x.ad};gbCiz();return}
   gbE.yaz=true;const {id:_,...rest}=x;
-  try{await api.setDoc("urunler",k.uid,{...rest,gercekBarkod:k.eski});gbE.log.splice(i,1);gbE.bilgi={ok:true,t:"↩ Geri alındı: "+x.ad}}catch(err){gbE.bilgi={ok:false,t:"❌ Geri alınamadı: "+errMsg(err)}}
+  try{await api.setDoc("urunler",k.uid,{...rest,...(bG?{gercekBarkod:k.eski}:{}),...(sG?{gercekSayim:k.eskiSayim,gercekZaman:k.eskiZaman}:{})});if(sG)sy.yerel.delete(k.uid);if(gbE.stok===k.uid)gbTemiz();gbE.log.splice(i,1);gbE.bilgi={ok:true,t:"↩ Geri alındı: "+x.ad}}catch(err){gbE.bilgi={ok:false,t:"❌ Geri alınamadı: "+errMsg(err)}}
   gbE.yaz=false;gbCiz();gbOdak()}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target;if(!t)return;
   const m=t.closest('a[href="#sayim"]');if(m){ui.gbAcik=!!m.dataset.gbmenu;if(view==="sayim"){e.preventDefault();setView()}return}
   const b=t.closest("[data-gb]");if(!b)return;const a=b.dataset.gb;
   if(a==="sekme"){ui.gbAcik=b.dataset.v==="1";setView()}
   else if(a==="kamera")kameraAc(gbOku,{baslik:gbE.kod&&!gbE.uid?"Ürünün barkodunu okut":"Gerçek barkodu okut"});
-  else if(a==="vaz"){gbTemiz();gbE.bilgi=null;gbCiz();gbOdak()}
+  else if(a==="stokKaydet")gbStokKaydet();
+  else if(a==="vaz"||a==="atla"){if(gbE.yaz)return;gbTemiz();gbE.bilgi=null;gbCiz();gbOdak()}
   else if(a==="barkod"){const v=gbE.metin;gbTemiz();gbE.kod=v;gbCiz();gbOdak()}
   else if(a==="geri")gbGeriAl(Number(b.dataset.i));
   else if(a==="sec"){const id=b.dataset.id;if(gbE.kod){gbKaydet(id,gbE.kod);return}gbTemiz();gbE.bilgi=null;gbE.uid=id;gbCiz();gbOdak()}});
-document.addEventListener("input",e=>{if(e.target.id!=="gbKutu")return;gbE.metin=e.target.value;clearTimeout(gbE.z);if(gbE.uid&&!syHarfli(gbE.metin.trim()))return;
+document.addEventListener("input",e=>{if(e.target.id==="gbStok"){gbE.adet=e.target.value;return}if(e.target.id!=="gbKutu")return;gbE.metin=e.target.value;clearTimeout(gbE.z);if(gbE.uid&&!syHarfli(gbE.metin.trim()))return;
   gbE.z=setTimeout(()=>{const v=gbE.metin.trim();if(v){gbE.uid="";gbE.bilgi=null}gbAra(v);gbCiz()},300)});
-document.addEventListener("keydown",e=>{if(e.target.id==="gbKutu"&&e.key==="Enter"&&!e.repeat){e.preventDefault();gbOku(e.target.value)}});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.repeat)return;if(e.target.id==="gbKutu"){e.preventDefault();gbOku(e.target.value)}else if(e.target.id==="gbStok"){e.preventDefault();gbE.adet=e.target.value;gbStokKaydet()}});
 function sayimBagla(){if(document.getElementById("gbKok")){gbCiz();if(!document.getElementById("modalRoot").firstElementChild)setTimeout(gbOdak,0);return}
   const k=document.getElementById("syKok");if(!k)return;syListeCiz();syOnayCiz();
   const b=k.querySelector("#syBarkod"),a=k.querySelector("#syAdet");if(!b)return;
@@ -5823,6 +5845,9 @@ function pzDenemeKodlar(){const ay=(state.ayarEk||{}).pazaryeriTest||{};if(!ay.t
    Başlangıç zamanından önceki siparişler işlenmez: o ana kadarki siparişler Trendyol stoğuna zaten yansımıştı ve
    program stoğu Trendyol'a eşitlenirken hesaba katıldı (yoksa stok iki kez düşerdi). */
 const PZ_STOK_DUSEN=/^(Created|Picking|Invoiced|Shipped|AtCollectionPoint|UnDelivered|Delivered|ReturnStarted)$/;
+/* v364 (kullanıcı 2026-12-19): havaleyle verilen, ödemesi beklenen Shopify siparişi gelir gelmez stoktan düşer. İptal olursa ya da
+   30 gün içinde ödenmezse düşüş kendiliğinden geri alınır. Sunucudaki sunucuStokDuser ile aynı olmalı. */
+const pzStokDuser=(s,pz)=>PZ_STOK_DUSEN.test(s.durum)||pz==="shopify"&&s.durum==="Awaiting"&&Number(s.siparisTarihi)>Date.now()-30*86400000;
 // Satış yazılan durumlar: teslim edildi; iade süreci başlamış ama iade henüz tamamlanmamış (Pazarama) siparişte satış durur
 const PZ_SATIS_DURUM=/^(Delivered|ReturnStarted)$/;
 const PZ_GERI_ALINAN=/^(Cancelled|UnSupplied|Returned)$/;
@@ -5912,7 +5937,7 @@ function pzSiparisPlan(basOzel,listeOzel,hkOzel,pzAdOzel){
     const eslesmeyen=sat.filter(o=>!o.u);const es=sat.filter(o=>o.u);
     const istenen=[];const olus=Number(s.siparisTarihi)||0;
     // Paketli ilanda 1 paket = N adet: stoktan adet × N düşer, birim fiyat N'e bölünür
-    if(PZ_STOK_DUSEN.test(s.durum))for(const o of es){const k=pzPk(o.u,pzAd);istenen.push({col:"stokHareketleri",id:`${O.s}-${s.paketId}-${o.i}`,veri:{urunId:o.u.id,tarih:pzGun(s.siparisTarihi),tip:"Çıkış",miktar:-Number(o.x.adet||0)*k,birimFiyat:r2((Number(o.x.birimFiyat)||0)/k),aciklama:pzIsim+" sipariş "+s.siparisNo,hareketId:"",olusturma:olus}})}
+    if(pzStokDuser(s,pzAd))for(const o of es){const k=pzPk(o.u,pzAd);istenen.push({col:"stokHareketleri",id:`${O.s}-${s.paketId}-${o.i}`,veri:{urunId:o.u.id,tarih:pzGun(s.siparisTarihi),tip:"Çıkış",miktar:-Number(o.x.adet||0)*k,birimFiyat:r2((Number(o.x.birimFiyat)||0)/k),aciklama:pzIsim+" sipariş "+s.siparisNo,hareketId:"",olusturma:olus}})}
     if(PZ_SATIS_DURUM.test(s.durum)&&es.length){
       const G=pzSatisGruplari(s,es);const gr=G.gr;
       const ozet=es.map(o=>(o.x.adet>1?o.x.adet+"× ":"")+(o.u.ad||o.x.ad)).join(", ");
