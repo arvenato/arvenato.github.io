@@ -2749,8 +2749,11 @@ function pzPk(u,p){const k=Math.floor(Number(((u&&u.pzPaket)||{})[p])||1);return
 /* Pazarama'da 75 TL altı ürünler çarpanlı fiyatla satılır (Seyfi kuralı, 2026-12-05 kullanıcı: Arvenato da aynı):
    P<25 ×3 · 25≤P<50 ×2,5 · 50≤P<75 ×2, sonuç ,90'a (tam kısım + 0,90). P≥75 birebir. Yalnız ilan AÇARKEN kullanılır. */
 function pzCarpanliFiyat(P){P=Number(P)||0;if(!(P>0)||P>=75)return P;const k=P<25?3:P<50?2.5:2;return r2(Math.floor(r2(P*k))+0.9)}
-/* v319 (2026-12-10, kullanıcı; v313 kuralı geri eklendi): ARVENATO firması AMAZON fiyatı: programdaki satış fiyatı 100 TL altındaysa +50 TL eklenir (ör. 60 → 110). 100 TL ve üstü birebir. Seyfi firması ve diğer pazaryerleri etkilenmez. BU KURALI SİLMEYİN. */
-const pzAmzEk=(p,f)=>p==="amazon"&&f>0&&f<100&&/arvenato/i.test(state.firma||"")?50:0;
+/* v368 (2026-12-19, kullanıcı): ARVENATO firması AMAZON fiyatı kademeli ek (v319'un tek basamaklı +50 kuralının yerine):
+   P<100 → +75 TL (ör. 60 → 135) · 100≤P<150 → +50 TL (ör. 120 → 170) · 150≤P<200 → +25 TL (ör. 180 → 205) · P≥200 birebir.
+   Ek, pazaryerine giden her fiyat gönderiminde yeniden hesaplanır: programdan fiyat güncellemesi geldiğinde Amazon fiyatı
+   eski (eksiz) hâline DÖNMEZ. Seyfi firması ve diğer pazaryerleri etkilenmez. BU KURALI SİLMEYİN. */
+const pzAmzEk=(p,f)=>{if(p!=="amazon"||!(f>0)||!/arvenato/i.test(state.firma||""))return 0;return f<100?75:f<150?50:f<200?25:0};
 /* v338 (2026-12-14, kullanıcı): ARVENATO firması PAZARAMA fiyatı: eski 75 TL altı çarpan kalktı; programdaki satış fiyatı 100 TL altındaysa +75 TL eklenir (ör. 60 → 135). 100 TL ve üstü birebir. Seyfi etkilenmez. BU KURALI SİLMEYİN. */
 const pzPzrEk=(p,f)=>p==="pazarama"&&f>0&&f<100&&/arvenato/i.test(state.firma||"")?75:0;
 const pzEk=(p,f)=>pzAmzEk(p,f)+pzPzrEk(p,f);
