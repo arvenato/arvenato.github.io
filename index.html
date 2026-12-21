@@ -5809,7 +5809,8 @@ async function sqYukle(zorla){
 function vSorular(){
   if(sq.firma!==firmaId||(!sq.zaman&&!sq.yuk))setTimeout(()=>sqYukle(false),0);
   else if(Date.now()-sq.zaman>120000&&!sq.yuk)setTimeout(()=>sqYukle(false),0);
-  const f=ui.sqF||"bekliyor",pzF=ui.sqPz||"",sahip=firmaRol==="sahip"&&!state.readonly;
+  // v370 (2026-12-21): soru cevaplama personele de açık (kullanıcı isteği); salt okunur hesaplarda kapalı
+  const f=ui.sqF||"bekliyor",pzF=ui.sqPz||"",sahip=!!firmaRol&&!state.readonly;
   const l=(sq.firma===firmaId?sq.liste:[]).filter(q=>(f==="tum"||(f==="bekliyor"?q.durum==="bekliyor":q.durum!=="bekliyor"))&&(!pzF||q.pazaryeri===pzF));
   const say=d=>sq.liste.filter(q=>(!pzF||q.pazaryeri===pzF)&&(d==="tum"||(d==="bekliyor"?q.durum==="bekliyor":q.durum!=="bekliyor"))).length;
   const pzler=[...new Set(sq.liste.map(q=>q.pazaryeri))];
@@ -5842,7 +5843,7 @@ function vSorular(){
   const hata=Object.entries(sq.hata||{}).map(([p,m])=>`<div class="notice" style="font-size:.85rem">⚠️ ${esc(PZ_ADLAR[p]||p)} soruları okunamadı: ${esc(m)}</div>`).join("");
   return `<div class="section-head"><h2>💬 Müşteri soruları</h2><div class="filters">
       <button class="small" type="button" data-act="sqYenile" ${sq.yuk?"disabled":""}>${sq.yuk?"Okunuyor…":"↻ Yenile"}</button></div></div>
-    <div class="muted" style="font-size:.82rem;margin-bottom:8px">Trendyol, Hepsiburada, N11 ve Pazarama'daki son 14 günün soruları. ${sq.zaman?"Son okuma "+pzTarih(sq.zaman)+".":""} ${sahip?"":"<b>Cevap göndermek için firma sahibi olmalısınız.</b>"} İdefix, Amazon ve Shopify'ın soru servisi yok.</div>
+    <div class="muted" style="font-size:.82rem;margin-bottom:8px">Trendyol, Hepsiburada, N11 ve Pazarama'daki son 14 günün soruları. ${sq.zaman?"Son okuma "+pzTarih(sq.zaman)+".":""} ${sahip?"":"<b>Bu hesapla cevap gönderilemez.</b>"} İdefix, Amazon ve Shopify'ın soru servisi yok.</div>
     ${hata}
     <div class="filters" style="margin-bottom:10px;flex-wrap:wrap">
       ${[["bekliyor","Cevap bekleyen"],["cevaplanan","Cevaplanan / kapanan"],["tum","Tümü"]].map(([k,a])=>`<button class="small ${f===k?"primary":"ghost"}" type="button" data-act="sqFiltre" data-id="${k}">${a} (${say(k)})</button>`).join("")}
