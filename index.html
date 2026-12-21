@@ -510,7 +510,7 @@ body.personel .pk-gizli,body.personel #newBtn,body.personel #yedekBtn,body.perso
         <h1 class="logo-baslik"><a href="#ozet" title="Anasayfa" style="display:block"><img src="logo-yatay.png" alt="Arvenato — Anasayfa" width="190" height="40"><span class="gizli">Arvenato Plus</span></a></h1>
       </div>
       <nav class="tabs muh-tabs" id="muhTabs" aria-label="Muhasebe">
-        <a href="#faturalar">Faturalar</a><a href="#cariler">Cariler</a><a href="#bankalar">Bankalar</a><a href="#gelirler">Gelirler</a><a href="#giderler">Giderler</a><a href="#hareketler">Hareketler</a><a href="#rapor">Aylık rapor</a><a href="#odemeler">Kira ve Faturalar</a><a href="#personeller">Personeller</a>
+        <a href="#faturalar">Faturalar</a><a href="#cariler">Cariler</a><a href="#bankalar">Bankalar</a><a href="#gelirler">Gelirler</a><a href="#giderler">Giderler</a><a href="#hareketler">Hareketler</a><a href="#rapor">Aylık rapor</a><a href="#odemeler">Kira ve Faturalar</a><a href="#personeller">Personeller</a><a href="#genelrapor">Genel raporlar</a>
       </nav>
       <button class="firma" id="firmaBtn" type="button">Firma adını girin</button>
       <button class="ghost small" id="yedekBtn" type="button" title="Tüm kayıtları JSON dosyası olarak indir">Yedek al</button>
@@ -556,7 +556,7 @@ body.personel .pk-gizli,body.personel #newBtn,body.personel #yedekBtn,body.perso
 <a href="#pazaryeri"><span class="ik">🛒</span>Pazaryeri</a><a href="#toplama"><span class="ik">🧺</span>Toplama listesi</a><a href="#sorular" id="sqSekmeM"><span class="ik">💬</span>Sorular</a><a href="#faturalar"><span class="ik">📄</span>Faturalar</a>
   <a href="#cariler"><span class="ik">👥</span>Cariler</a><a href="#personeller"><span class="ik">🧑‍💼</span>Personeller</a><a href="#bankalar"><span class="ik">🏦</span>Bankalar</a>
   <a href="#gelirler"><span class="ik">⬇️</span>Gelirler</a><a href="#giderler"><span class="ik">⬆️</span>Giderler</a><a href="#hareketler"><span class="ik">↔️</span>Hareketler</a>
-  <a href="#teklifler"><span class="ik">📝</span>Teklifler</a><a href="#rapor"><span class="ik">📈</span>Aylık rapor</a><a href="#ozet"><span class="ik">📊</span>Özet</a>
+  <a href="#teklifler"><span class="ik">📝</span>Teklifler</a><a href="#rapor"><span class="ik">📈</span>Aylık rapor</a><a href="#genelrapor"><span class="ik">📊</span>Genel raporlar</a><a href="#ozet"><span class="ik">📊</span>Özet</a>
   <a href="#ajanda"><span class="ik">📅</span>Ajanda</a><a href="#kar"><span class="ik">🧮</span>Kâr hesabı</a><a href="#odemeler"><span class="ik">🏠</span>Kira ve Faturalar</a><a href="#siparis" class="sekme-firma-sip"><span class="ik">🛍</span>Firma Siparişleri</a><a href="#" data-alt="yedek"><span class="ik">💾</span>Yedek al</a>
 </div></div>
 
@@ -642,7 +642,7 @@ function donemOzet(filter){
 }
 
 /* ---------- Görünümler ---------- */
-const VIEWS=["ozet","hareketler","gelirler","giderler","stok","teklifler","bankalar","cariler","personeller","rapor","faturalar","ajanda","tedarik","siparis","satis","pazaryeri","kar","odemeler","sorular","sayim","toplama"];
+const VIEWS=["ozet","hareketler","gelirler","giderler","stok","teklifler","bankalar","cariler","personeller","rapor","faturalar","ajanda","tedarik","siparis","satis","pazaryeri","kar","odemeler","sorular","sayim","toplama","genelrapor"];
 let view="ozet";
 /* v233: PERSONEL GÖRÜNÜMÜ — firma_uyeleri.ekranlar (yalnız firma sahibi uye_ekran_ayarla ile değiştirir).
    null = bütün ekranlar (eski davranış); dizi = yalnız bu ekranlar açılır, menüler / sekmeler bunlarla sınırlanır.
@@ -682,7 +682,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")altMenuAc(false)});
    Her sayfanın başlığındaki düğmeler (ör. Trendyol'dan çek, Excel'den aktar) ⋮ menüsüne taşınır; "+" ile başlayan ilk düğme
    sağ alttaki yuvarlak + düğmesi olur. Bilgisayar görünümü değişmez. */
 const mobilMi=()=>!!(window.matchMedia&&matchMedia("(max-width:700px)").matches);
-const VIEW_AD={ozet:"Anasayfa",satis:"Satış",stok:"Ürünler",sayim:"Stok sayımı",tedarik:"Tedarikçiler",pazaryeri:"Pazaryeri",sorular:"Sorular",kar:"Kâr hesabı",toplama:"Toplama listesi",teklifler:"Teklifler",ajanda:"Ajanda",siparis:"Firma siparişleri",faturalar:"Faturalar",cariler:"Cariler",bankalar:"Bankalar",gelirler:"Gelirler",giderler:"Giderler",hareketler:"Hareketler",rapor:"Aylık rapor",odemeler:"Kira ve faturalar",personeller:"Personeller"};
+const VIEW_AD={ozet:"Anasayfa",satis:"Satış",stok:"Ürünler",sayim:"Stok sayımı",tedarik:"Tedarikçiler",pazaryeri:"Pazaryeri",sorular:"Sorular",kar:"Kâr hesabı",toplama:"Toplama listesi",teklifler:"Teklifler",ajanda:"Ajanda",siparis:"Firma siparişleri",faturalar:"Faturalar",cariler:"Cariler",bankalar:"Bankalar",gelirler:"Gelirler",giderler:"Giderler",hareketler:"Hareketler",rapor:"Aylık rapor",odemeler:"Kira ve faturalar",personeller:"Personeller",genelrapor:"Genel raporlar"};
 const M_YENI_KAYIT=["ozet","hareketler","gelirler","giderler"];
 let _mAks=[],_mFab=null,_mSheetFn=[];
 function mobilCerceve(){const m=document.getElementById("main");if(!m)return;m.dataset.view=view;
@@ -854,6 +854,7 @@ function render(){
   else if(view==="kar")html+=vKar();
   else if(view==="toplama")html+=vToplama();
   else if(view==="odemeler")html+=vOdemeler();
+  else if(view==="genelrapor")html+=vGenelRapor();
   else html+=vRapor();
   if(!(tut&&m.contains(tut)&&yerindeGuncelle(m,html,tut)))m.innerHTML=html;
   else if(!_tutEl){const v=tut.dataset.filter?ui[tut.dataset.filter]:(ui.sKol||{})[tut.dataset.kolf]||"";if(typeof v==="string"&&v!==tut.value)tut.value=v}
@@ -4828,6 +4829,258 @@ function vRapor(){
     ${kl.length?kl.map(([k,v])=>`<div class="kanal-row" style="grid-template-columns:170px minmax(0,1fr) auto"><span>${esc(k)}</span><div class="bar"><span style="width:${kmax?Math.max(3,v/kmax*100):0}%;background:var(--out)"></span></div><span class="num">${money(v)}</span></div>`).join(""):`<div class="empty">Bu yıl gider kaydı yok.</div>`}
   </section>`;
 }
+
+/* ---------- Genel raporlar (v372, 2026-12-21) ----------
+   Üst menüde Personeller'in yanında. Yalnız okur, hiçbir kaydı değiştirmez.
+   Satış kaynağı: stok hareketlerindeki "Çıkış" kayıtları (kasa satışı, pazaryeri siparişleri, fatura, teklif, personel alımı). Kanal açıklamadan anlaşılır.
+   Pazaryeri sekmesi sipariş listelerini (bu cihazda kayıtlı, istenirse yeniden okunan), Gelir / gider sekmesi muhasebe kayıtlarını kullanır.
+   Tahmini kâr = satış tutarı − ürün kartındaki alış fiyatı × adet (yalnız alış fiyatı girilmiş ürünler; komisyon / kargo düşülmez). */
+const GR_SEKME=[["ozet","Özet"],["urunler","Ürünler"],["markalar","Markalar"],["kategoriler","Kategoriler"],["kanallar","Satış kanalları"],["zaman","Zaman"],["stok","Stok"],["pazaryeri","Pazaryeri siparişleri"],["finans","Gelir / gider"]];
+const GR_DONEM=[["bugun","Bugün"],["dun","Dün"],["buhafta","Bu hafta"],["gecenhafta","Geçen hafta"],["son7","Son 7 gün"],["buay","Bu ay"],["gecenay","Geçen ay"],["son30","Son 30 gün"],["son90","Son 90 gün"],["buyil","Bu yıl"],["gecenyil","Geçen yıl"],["gun","Gün seç…"],["ay","Ay seç…"],["yil","Yıl seç…"],["aralik","Tarih aralığı…"],["tumu","Tüm zamanlar"]];
+const GR_GUNLER=["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"];
+const grGunFark=(a,b)=>Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000);
+const grHaftaBas=s=>{const d=new Date(s+"T00:00:00");return gunEkle(s,-((d.getDay()+6)%7))};
+const grAySon=k=>{const [Y,M]=k.split("-").map(Number);return k+"-"+String(new Date(Y,M,0).getDate()).padStart(2,"0")};
+const grKanallar=()=>["Mağaza",...PZ_SIRA.map(p=>PZ_ADLAR[p]).filter(Boolean),"Fatura","Teklif","Personel alımı","Diğer çıkış"];
+function grKanal(h){const a=String(h.aciklama||"");if(/^Kasa satışı/.test(a))return "Mağaza";const m=a.match(/^(.+?) sipariş /);if(m&&Object.values(PZ_ADLAR).includes(m[1]))return m[1];
+  if(/^Fatura /.test(a))return "Fatura";if(/^Teklif /.test(a))return "Teklif";if(/^Personel alımı/.test(a))return "Personel alımı";return "Diğer çıkış"}
+function grIlkTarih(){let m=today();for(const h of state.stokHareketleri){if(h.tip!=="Çıkış")continue;const t=String(h.tarih||"");if(t&&t<m)m=t}return m}
+function grDonem(){const t=today(),d=ui.grDonem||"buay",y=t.slice(0,4),ay=t.slice(0,7),hb=grHaftaBas(t);let bas=t,bit=t;
+  if(d==="dun")bas=bit=gunEkle(t,-1);else if(d==="buhafta")bas=hb;else if(d==="gecenhafta"){bas=gunEkle(hb,-7);bit=gunEkle(hb,-1)}
+  else if(d==="son7")bas=gunEkle(t,-6);else if(d==="buay")bas=ay+"-01";else if(d==="gecenay"){const k=ym(gunEkle(ay+"-01",-1));bas=k+"-01";bit=grAySon(k)}
+  else if(d==="son30")bas=gunEkle(t,-29);else if(d==="son90")bas=gunEkle(t,-89);else if(d==="buyil")bas=y+"-01-01";
+  else if(d==="gecenyil"){bas=(Number(y)-1)+"-01-01";bit=(Number(y)-1)+"-12-31"}
+  else if(d==="gun"){bas=bit=/^\d{4}-\d\d-\d\d$/.test(ui.grGun||"")?ui.grGun:t}
+  else if(d==="ay"){const k=/^\d{4}-\d\d$/.test(ui.grAy||"")?ui.grAy:ay;bas=k+"-01";bit=grAySon(k)}
+  else if(d==="yil"){const Y=/^\d{4}$/.test(String(ui.grYil||""))?String(ui.grYil):y;bas=Y+"-01-01";bit=Y+"-12-31"}
+  else if(d==="aralik"){const ok=s=>/^\d{4}-\d\d-\d\d$/.test(s||"");bas=ok(ui.grBas)?ui.grBas:gunEkle(t,-29);bit=ok(ui.grBit)?ui.grBit:t;if(bit<bas)[bas,bit]=[bit,bas]}
+  else if(d==="tumu")bas=grIlkTarih();
+  const n=grGunFark(bas,bit)+1;return {bas,bit,n,onceBas:gunEkle(bas,-n),onceBit:gunEkle(bas,-1)}}
+const _grC=new Map();
+const grPzAdlar=()=>new Set(Object.values(PZ_ADLAR));
+// Kanal süzgeci: "" = hepsi, "__pz" = bütün pazaryerleri, diğerleri tek kanal
+const grKanalUyar=k=>!ui.grKanal||(ui.grKanal==="__pz"?grPzAdlar().has(k):k===ui.grKanal);
+/* Pazaryeri satışları YALNIZ firmanın kendi sipariş arşivinden alınır (programda eşleşmeyen ürünler dahil, iptal / iade hariç).
+   Stok hareketlerindeki pazaryeri çıkışları kullanılmaz: ortak stok yüzünden öteki firmanın siparişleri de orada olabiliyor (2026-12-21 görüldü).
+   kaynak: kanal adı → pazaryeri; eksik: arşivi seçilen dönemin başını kapsamayan pazaryerleri. */
+function grPzKaynak(basMs){const k=new Map(),eksik=[];if(grPz.firma!==firmaId||!grPz.veri)return {k,eksik};
+  for(const [p,d] of Object.entries(grPz.veri)){if(!d.liste)continue;k.set(PZ_ADLAR[p],p);if(!d.ilk||d.ilk>basMs+86400000)eksik.push(PZ_ADLAR[p])}return {k,eksik}}
+function grHesap(bas,bit){const basMs=new Date(bas+"T00:00:00").getTime(),bitMs=new Date(bit+"T00:00:00").getTime()+86400000,PK=grPzKaynak(basMs),kaynak=PK.k;
+  const key=[firmaId,bas,bit,ui.grKanal||"",ui.grMarka||"",ui.grKat||"",ui.grAra||"",grPz.surum||0,[...kaynak.keys()].join(",")].join("|"),c=_grC.get(key);
+  if(c&&c.sh===state.stokHareketleri&&c.ur===state.urunler)return c;if(_grC.size>6)_grC.clear();
+  const uMap=new Map(state.urunler.map(u=>[u.id,u])),ara=_norm(ui.grAra||"").split(" ").filter(Boolean),pzAd=grPzAdlar();
+  const R={sh:state.stokHareketleri,ur:state.urunler,adet:0,ciro:0,maliyet:0,maliyetliCiro:0,islem:0,urun:new Map(),marka:new Map(),kat:new Map(),kanal:new Map(),gun:new Map(),hg:Array(7).fill(0),saat:Array(24).fill(0),saatVar:false,kaynak,eksik:PK.eksik};
+  const ekle=(m,k,adet,ciro,mal,malVar,uid)=>{let o=m.get(k);if(!o){o={ad:k,adet:0,ciro:0,maliyet:0,maliyetliCiro:0,urunler:new Set()};m.set(k,o)}o.adet+=adet;o.ciro+=ciro;if(malVar){o.maliyet+=mal;o.maliyetliCiro+=ciro}if(uid)o.urunler.add(uid)};
+  const isle=(uid,u,adHam,barkodHam,kanal,tr,adet,ciro,z)=>{
+    const marka=u?u.marka||"(Markasız)":"(Programda eşleşmeyen)",kat=u?u.kategori||"(Kategorisiz)":"(Programda eşleşmeyen)";
+    if(ui.grMarka&&marka!==ui.grMarka)return;if(ui.grKat&&kat!==ui.grKat)return;
+    if(ara.length){const s=_norm([u&&u.ad,u&&u.barkod,u&&u.kod,u&&uGB(u),adHam,barkodHam].join(" "));if(!ara.every(w=>s.includes(w)))return}
+    const af=Number(u&&u.alisFiyat)||0,malVar=af>0,mal=adet*af;
+    R.adet+=adet;R.ciro+=ciro;R.islem++;if(malVar){R.maliyet+=mal;R.maliyetliCiro+=ciro}
+    let p=R.urun.get(uid);if(!p){p={id:uid,u,ad:u?u.ad:adHam||"(silinmiş ürün)",barkodHam,marka,kat,adet:0,ciro:0,maliyet:0,maliyetliCiro:0,kanallar:new Set(),son:""};R.urun.set(uid,p)}
+    p.adet+=adet;p.ciro+=ciro;if(malVar){p.maliyet+=mal;p.maliyetliCiro+=ciro}p.kanallar.add(kanal);if(tr>p.son)p.son=tr;
+    ekle(R.marka,marka,adet,ciro,mal,malVar,uid);ekle(R.kat,kat,adet,ciro,mal,malVar,uid);ekle(R.kanal,kanal,adet,ciro,mal,malVar,uid);
+    const g=R.gun.get(tr)||{adet:0,ciro:0};g.adet+=adet;g.ciro+=ciro;R.gun.set(tr,g);
+    R.hg[(new Date(tr+"T00:00:00").getDay()+6)%7]+=ciro;
+    if(z>1e12&&(kanal==="Mağaza"||pzAd.has(kanal))){R.saat[new Date(z).getHours()]+=ciro;R.saatVar=true}};
+  for(const h of state.stokHareketleri){if(h.tip!=="Çıkış")continue;const tr=String(h.tarih||"");if(tr<bas||tr>bit)continue;
+    const adet=-(Number(h.miktar)||0);if(!(adet>0))continue;const kanal=grKanal(h);if(pzAd.has(kanal)||!grKanalUyar(kanal))continue;
+    isle(h.urunId,uMap.get(h.urunId),"","",kanal,tr,adet,adet*(Number(h.birimFiyat)||0),Number(h.olusturma))}
+  for(const [kanal,p] of kaynak){if(!grKanalUyar(kanal))continue;
+    for(const s of grPz.veri[p].liste){const z=Number(s.siparisTarihi);if(!(z>=basMs&&z<bitMs)||PZR_IPTAL.test(s.durum)||PZR_IADE.test(s.durum))continue;const tr=pzGun(z);
+      for(const x of s.satirlar||[]){const n=Number(x.adet)||0;if(!(n>0))continue;const u=pzKimlikUrun(x),k=u?pzPk(u,p):1;
+        isle(u?u.id:"pz:"+(x.barkod||x.stokKodu||x.ad),u,x.ad||"",x.barkod||"",kanal,tr,n*k,n*(Number(x.birimFiyat)||0),z)}}}
+  _grC.set(key,R);return R}const grKar=o=>o.maliyetliCiro>0?o.maliyetliCiro-o.maliyet:null;
+const grMarj=o=>o.maliyetliCiro>0?(o.maliyetliCiro-o.maliyet)/o.maliyetliCiro*100:null;
+const grYuzde=v=>v==null||!isFinite(v)?"—":"%"+v.toLocaleString("tr-TR",{maximumFractionDigits:1});
+const grDegis=(a,b)=>{if(!b)return a?"önceki dönemde satış yok":"";const d=(a-b)/b*100;return (d>=0?"▲ %":"▼ %")+Math.abs(d).toLocaleString("tr-TR",{maximumFractionDigits:1})+" önceki döneme göre"};
+function grKovalar(bas,bit,R){let g=ui.grGrup||"oto";const n=grGunFark(bas,bit)+1;if(g==="oto")g=n<=31?"gun":n<=126?"hafta":n<=1100?"ay":"yil";
+  const anahtar=s=>g==="gun"?s:g==="hafta"?grHaftaBas(s):g==="ay"?s.slice(0,7):s.slice(0,4);
+  const etiket=k=>g==="gun"?trDate(k).slice(0,5):g==="hafta"?trDate(k).slice(0,5):g==="ay"?AYLAR[Number(k.slice(5,7))-1].slice(0,3)+" "+k.slice(2,4):k;
+  const uzun=k=>g==="gun"?trDate(k)+" "+GR_GUNLER[(new Date(k+"T00:00:00").getDay()+6)%7]:g==="hafta"?trDate(k)+" – "+trDate(gunEkle(k,6))+" haftası":g==="ay"?AYLAR[Number(k.slice(5,7))-1]+" "+k.slice(0,4):k+" yılı";
+  const m=new Map();let s=bas,i=0;while(s<=bit&&i<4000){const k=anahtar(s);if(!m.has(k))m.set(k,{k,etiket:etiket(k),uzun:uzun(k),adet:0,ciro:0});s=gunEkle(s,1);i++}
+  for(const [t,v] of R.gun){const o=m.get(anahtar(t));if(o){o.adet+=v.adet;o.ciro+=v.ciro}}
+  return {g,ad:{gun:"Günlük",hafta:"Haftalık",ay:"Aylık",yil:"Yıllık"}[g],liste:[...m.values()]}}
+// Dikey çubuk grafik (tek renk); her çubuğun üstüne gelince tarih ve tutar görünür
+function grGrafik(l,alan,baslik){const n=l.length;if(!n)return "";const W=720,H=230,sol=6,ust=22,alt=26,ph=H-ust-alt,max=Math.max(0,...l.map(x=>x[alan]));
+  if(!(max>0))return `<div class="empty">Bu dönemde satış yok.</div>`;
+  const bw=(W-sol*2)/n,gen=Math.max(1.5,Math.min(40,bw*0.72)),adim=Math.max(1,Math.ceil(n/10)),f=v=>alan==="ciro"?money(r2(v)):fmtMiktar(v);
+  return `<svg class="gr-grafik" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(baslik||"")}" style="width:100%;height:auto;max-height:280px;display:block">
+    <text x="${sol}" y="13" font-size="13" fill="var(--muted)">En yüksek: ${esc(f(max))}</text>
+    <line x1="${sol}" x2="${W-sol}" y1="${ust+ph+.5}" y2="${ust+ph+.5}" stroke="var(--line)"/>
+    ${l.map((x,i)=>{const h=x[alan]>0?Math.max(2,x[alan]/max*ph):0,xx=sol+i*bw+(bw-gen)/2;
+      return `<g><rect x="${(sol+i*bw).toFixed(1)}" y="${ust}" width="${bw.toFixed(1)}" height="${ph+alt}" fill="transparent"><title>${esc(x.uzun)}: ${esc(f(x[alan]))}${alan==="ciro"?" · "+fmtMiktar(x.adet)+" adet":" · "+money(r2(x.ciro))}</title></rect>${h?`<rect x="${xx.toFixed(1)}" y="${(ust+ph-h).toFixed(1)}" width="${gen.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3,gen/2).toFixed(1)}" fill="var(--accent)" pointer-events="none"/>`:""}${i%adim===0?`<text x="${(xx+gen/2).toFixed(1)}" y="${H-8}" font-size="12" text-anchor="middle" fill="var(--muted)" pointer-events="none">${esc(x.etiket)}</text>`:""}</g>`}).join("")}</svg>`}
+const grBarlar=(l,alan,bos)=>{const max=Math.max(0,...l.map(x=>x[alan]));if(!l.length||!(max>0))return `<div class="empty">${bos||"Bu dönemde kayıt yok."}</div>`;
+  return l.map(x=>`<div class="kanal-row" style="grid-template-columns:minmax(80px,170px) minmax(0,1fr) auto;margin:4px 0"><span title="${esc(x.ad)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.ad)}</span><div class="bar"><span style="width:${x[alan]>0?Math.max(1.5,x[alan]/max*100):0}%"></span></div><span class="num">${alan==="ciro"?money(r2(x[alan])):fmtMiktar(x[alan])}${x.ek?` <span class="muted" style="font-size:.78rem">${x.ek}</span>`:""}</span></div>`).join("")};
+const grSirala=(l)=>{const s=ui.grSira||"ciro";return l.sort((a,b)=>s==="adet"?b.adet-a.adet||b.ciro-a.ciro:s==="kar"?(grKar(b)??-1e15)-(grKar(a)??-1e15):s==="marj"?(grMarj(b)??-1e9)-(grMarj(a)??-1e9):s==="ad"?String(a.ad).localeCompare(String(b.ad),"tr"):b.ciro-a.ciro||b.adet-a.adet)};
+const grLimit=()=>{const v=ui.grLimit||"50";return v==="tum"?Infinity:Number(v)||50};
+function grUrunTablo(R,sinir){const l=grSirala([...R.urun.values()]),gos=l.slice(0,sinir==null?grLimit():sinir),top=R.ciro||1;
+  if(!l.length)return `<div class="empty">Bu dönemde ve süzgeçte satış yok.</div>`;
+  return `<div class="tscroll"><table><thead><tr><th class="num">#</th><th>Ürün</th><th>Marka</th><th>Kategori</th><th class="num">Adet</th><th class="num">Ciro</th><th class="num">Pay</th><th class="num">Ort. fiyat</th><th class="num">Tahmini kâr</th><th class="num">Marj</th><th class="num">Stok</th><th>Kanallar</th><th>Son satış</th></tr></thead><tbody>
+    ${gos.map((p,i)=>{const k=grKar(p);return `<tr><td class="num muted">${i+1}</td><td>${esc(p.ad)}${p.u?tdKucuk([p.u.barkod,p.u.kod&&p.u.kod!==p.u.barkod?p.u.kod:""].filter(Boolean).join(" · ")):p.barkodHam?tdKucuk(p.barkodHam):""}</td><td>${esc(p.marka)}</td><td>${esc(p.kat)}</td><td class="num">${fmtMiktar(p.adet)}</td><td class="num"><b>${money(r2(p.ciro))}</b></td><td class="num">${grYuzde(p.ciro/top*100)}</td><td class="num">${money(r2(p.ciro/p.adet))}</td><td class="num ${k<0?"neg":""}">${k==null?"—":money(r2(k))}</td><td class="num">${grYuzde(grMarj(p))}</td><td class="num">${p.u?fmtMiktar(stokMiktar(p.u)):"—"}</td><td style="font-size:.78rem" class="muted">${[...p.kanallar].map(esc).join(", ")}</td><td class="date">${trDate(p.son)}</td></tr>`}).join("")}</tbody></table></div>
+    ${l.length>gos.length?`<div class="muted" style="font-size:.8rem;margin-top:4px">İlk ${gos.length} ürün gösteriliyor (toplam ${l.length.toLocaleString("tr-TR")}). Hepsi için “Gösterilen”den “Hepsi”ni seçin ya da Excel'e aktarın.</div>`:""}`}
+function grGrupTablo(m,tur,R){const l=grSirala([...m.values()]),top=R.ciro||1,ad={marka:"Marka",kat:"Kategori",kanal:"Satış kanalı"}[tur];
+  if(!l.length)return `<div class="empty">Bu dönemde ve süzgeçte satış yok.</div>`;const max=Math.max(...l.map(x=>x.ciro),1);
+  return `<div class="tscroll"><table><thead><tr><th class="num">#</th><th>${ad}</th><th class="num">Ürün çeşidi</th><th class="num">Adet</th><th class="num">Ciro</th><th style="min-width:140px">Pay</th><th class="num">Tahmini kâr</th><th class="num">Marj</th><th></th></tr></thead><tbody>
+    ${l.map((x,i)=>{const k=grKar(x);return `<tr><td class="num muted">${i+1}</td><td><b>${esc(x.ad)}</b></td><td class="num">${x.urunler.size.toLocaleString("tr-TR")}</td><td class="num">${fmtMiktar(x.adet)}</td><td class="num"><b>${money(r2(x.ciro))}</b></td><td><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="flex:1;min-width:50px"><span style="width:${Math.max(1.5,x.ciro/max*100)}%"></span></div><span class="num" style="white-space:nowrap">${grYuzde(x.ciro/top*100)}</span></div></td><td class="num ${k<0?"neg":""}">${k==null?"—":money(r2(k))}</td><td class="num">${grYuzde(grMarj(x))}</td><td><button class="small ghost" type="button" data-gr="detay" data-tur="${tur}" data-v="${esc(x.ad)}">Ürünleri</button></td></tr>`}).join("")}</tbody></table></div>`}
+/* Pazaryeri sipariş arşivi (pz_siparis_arsiv): firmanın bütün cihazlarında aynı geçmiş. Açılışta arşiv + bu cihazdaki kayıtlı listeler birleşir
+   (cihazdaki daha yenidir). "Pazaryerlerinden oku" seçilen dönemi pazaryerlerinden okur ve arşive yazar; '__kapsam__' satırı okunan en eski tarihtir.
+   Yalnız programın kendi veritabanına yazılır; pazaryerlerine hiçbir şey gönderilmez. */
+const grPz={firma:null,veri:null,yuk:"",zaman:0,acildi:false,surum:0};
+const grArsivSat=(f,p,s)=>({firma_id:f,pazaryeri:p,paket_id:String(s.paketId),siparis_tarihi:Math.round(Number(s.siparisTarihi)||0),guncelleme:new Date().toISOString(),
+  veri:{siparisNo:s.siparisNo||"",durum:s.durum||"",toplam:Number(s.toplam)||0,satirlar:(s.satirlar||[]).map(x=>({ad:x.ad||"",barkod:x.barkod||"",stokKodu:x.stokKodu||"",adet:Number(x.adet)||0,birimFiyat:Number(x.birimFiyat)||0}))}});
+async function grArsivYaz(f,p,liste,ilk){const l=liste.filter(s=>s&&s.paketId&&Number(s.siparisTarihi)>0).map(s=>grArsivSat(f,p,s));
+  for(let i=0;i<l.length;i+=500){const {error}=await sb.from("pz_siparis_arsiv").upsert(l.slice(i,i+500));if(error)throw sbHata(error)}
+  if(ilk){const {data}=await sb.from("pz_siparis_arsiv").select("veri").eq("firma_id",f).eq("pazaryeri",p).eq("paket_id","__kapsam__").maybeSingle();
+    const eski=Number(data&&data.veri&&data.veri.ilk)||Infinity;if(ilk<eski){const {error}=await sb.from("pz_siparis_arsiv").upsert({firma_id:f,pazaryeri:p,paket_id:"__kapsam__",siparis_tarihi:0,veri:{ilk:Math.round(ilk)},guncelleme:new Date().toISOString()});if(error)throw sbHata(error)}}
+  return l.length}
+async function grPzAc(){if(grPz.firma===firmaId&&grPz.acildi)return;const f=firmaId;Object.assign(grPz,{firma:f,veri:{},acildi:true,zaman:0,yuk:"Pazaryeri sipariş arşivi okunuyor…"});
+  const m={},ilk={};
+  // Sayfalar (1000 satır) 4'er 4'er paralel okunur; toplam satır sayısı ilk istekte öğrenilir
+  if(sb&&oturum)try{const al=async s=>{const {data,error,count}=await sb.from("pz_siparis_arsiv").select("pazaryeri,paket_id,siparis_tarihi,veri",s===0?{count:"exact"}:undefined).eq("firma_id",f).order("paket_id").order("pazaryeri").range(s,s+999);if(error)throw error;return {data:data||[],count}};
+      let okunan=0;const isle=data=>{for(const r of data){if(r.paket_id==="__kapsam__"){ilk[r.pazaryeri]=Number(r.veri&&r.veri.ilk)||0;continue}(m[r.pazaryeri]=m[r.pazaryeri]||new Map()).set(r.paket_id,{...r.veri,paketId:r.paket_id,siparisTarihi:Number(r.siparis_tarihi)})}
+        okunan+=data.length;grPz.yuk=`Pazaryeri sipariş arşivi okunuyor… (${okunan.toLocaleString("tr-TR")}${top?" / "+top.toLocaleString("tr-TR"):""})`;renderSonra()};
+      const ilkS=await al(0),top=Number(ilkS.count)||0;if(firmaId!==f)return;isle(ilkS.data);
+      const bas=[];for(let s=1000;s<top;s+=1000)bas.push(s);
+      for(let i=0;i<bas.length;i+=4){const l=await Promise.all(bas.slice(i,i+4).map(al));if(firmaId!==f)return;for(const x of l)isle(x.data)}}catch(e){grPz.hata="Arşiv okunamadı: "+(e.message||e)}
+  const yaz={};
+  for(const p of Object.keys(PZ_ADLAR)){try{const d=await pzDepo.al(pzDepoAnahtari(p));if(d&&Array.isArray(d.liste)&&d.liste.length){const mm=m[p]=m[p]||new Map();for(const s of d.liste)if(s.paketId)mm.set(String(s.paketId),s);
+      const di=Number(d.ilk)||0;if(di&&(!ilk[p]||di<ilk[p]))ilk[p]=di;yaz[p]=d.liste;grPz.zaman=Math.max(grPz.zaman,Number(d.zaman)||0)}}catch(e){}}
+  if(firmaId!==f)return;
+  for(const p of Object.keys(m))grPz.veri[p]={liste:[...m[p].values()],ilk:ilk[p]||0};
+  grPz.yuk="";grPz.surum++;if(view==="genelrapor")render();
+  // Bu cihazda kayıtlı siparişler arşive de yazılır (cihaz başına 6 saatte bir): öteki cihazlar da görür
+  const A="arv-arsiv-"+f;let son=0;try{son=Number(localStorage.getItem(A))||0}catch(e){}
+  if(sb&&oturum&&Date.now()-son>6*3600000){try{for(const [p,l] of Object.entries(yaz)){if(firmaId!==f)return;const d=await pzDepo.al(pzDepoAnahtari(p));await grArsivYaz(f,p,l,Number(d&&d.ilk)||0)}localStorage.setItem(A,String(Date.now()))}catch(e){}}}
+async function grPzOku(basMs){if(grPz.yuk)return;if(!sb||!oturum||!firmaId){toast("Bunun için internet ve giriş gerekli");return}
+  const f=firmaId;let bagli=[],n=0;const hata=[];grPz.yuk="Bağlı pazaryerleri okunuyor…";render();
+  try{const {data}=await sb.rpc("pazaryeri_hesap_durum",{p_firma:f});bagli=(data||[]).map(x=>x.pazaryeri)}catch(e){}
+  for(const p of PZ_SIRA.filter(p=>bagli.includes(p))){if(firmaId!==f){grPz.yuk="";return}grPz.yuk=PZ_ADLAR[p]+" siparişleri okunuyor…";render();
+    try{const R=await pzSiparisleriOku(basMs,false,p),l=(R.liste||[]).filter(s=>Number(s.siparisTarihi)>=basMs);grPz.yuk=PZ_ADLAR[p]+" arşive yazılıyor…";render();
+      n+=await grArsivYaz(f,p,l,basMs);const mm=new Map(((grPz.veri[p]||{}).liste||[]).map(s=>[String(s.paketId),s]));for(const s of l)mm.set(String(s.paketId),s);
+      grPz.veri[p]={liste:[...mm.values()],ilk:Math.min(basMs,(grPz.veri[p]||{}).ilk||basMs)}}
+    catch(e){hata.push(PZ_ADLAR[p]);grPz.veri[p]={...(grPz.veri[p]||{liste:[]}),hata:e.message||String(e)}}}
+  grPz.yuk="";pz.yuk="";grPz.zaman=Date.now();grPz.surum++;render();toast(n.toLocaleString("tr-TR")+" sipariş arşive yazıldı"+(hata.length?" · okunamayan: "+hata.join(", "):""))}function grPazaryeri(D){if(grPz.firma!==firmaId||!grPz.acildi)return `<div class="empty">Pazaryeri sipariş arşivi açılıyor…</div>`;
+  const a=new Date(D.bas+"T00:00:00").getTime(),b=new Date(D.bit+"T00:00:00").getTime()+86400000,v=grPz.veri||{};
+  const satir=[],tum=[],eksik=[];for(const [p,d] of Object.entries(v)){if(!grKanalUyar(PZ_ADLAR[p]))continue;const l=(d.liste||[]).filter(s=>{const t=Number(s.siparisTarihi);return t>=a&&t<b});if(d.ilk&&d.ilk>a+86400000)eksik.push(PZ_ADLAR[p]);tum.push(...l.map(s=>({...s,_p:p})));satir.push({p,o:pzRaporOzet(l),hata:d.hata})}
+  const T=pzRaporOzet(tum),yz=(x,y)=>y?grYuzde(x/y*100):"—";
+  const tr=(ad,o,hata)=>`<tr><td><b>${esc(ad)}</b>${hata?`<div class="neg" style="font-size:.75rem">${esc(String(hata).slice(0,120))}</div>`:""}</td><td class="num">${o.siparis.toLocaleString("tr-TR")}</td><td class="num">${o.urun.toLocaleString("tr-TR")}</td><td class="num"><b>${money(r2(o.ciro))}</b></td><td class="num">${o.siparis-o.iptal-o.iade?money(r2(o.ciro/(o.siparis-o.iptal-o.iade))):"—"}</td><td class="num">${o.teslim}</td><td class="num">${o.yolda}</td><td class="num">${o.iptal}</td><td class="num">${o.iade}</td><td class="num">${yz(o.iptal,o.siparis)}</td><td class="num">${yz(o.iade,o.siparis-o.iptal)}</td></tr>`;
+  const ur={};for(const s of tum){if(PZR_IPTAL.test(s.durum)||PZR_IADE.test(s.durum))continue;for(const x of s.satirlar||[]){const k=String(x.barkod||x.ad||"");if(!k)continue;const u=ur[k]=ur[k]||{ad:x.ad,barkod:x.barkod,adet:0,ciro:0,p:new Set()};u.adet+=Number(x.adet)||0;u.ciro+=(Number(x.adet)||0)*(Number(x.birimFiyat)||0);u.p.add(s._p)}}
+  const enCok=Object.values(ur).sort((x,y)=>y.adet-x.adet||y.ciro-x.ciro).slice(0,Math.min(grLimit(),500));
+  const zs=grPz.zaman?new Date(grPz.zaman).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  return `<section class="panel"><div class="filters" style="align-items:center"><button class="small primary" type="button" data-gr="pzOku" data-ms="${a}" ${grPz.yuk?"disabled":""}>↻ Bu dönemi pazaryerlerinden oku</button><button class="small" type="button" data-gr="pzOku" data-ms="${new Date(gunEkle(today(),-182)+"T00:00:00").getTime()}" ${grPz.yuk?"disabled":""}>↻ Son 6 ayı oku</button>${grPz.yuk?`<span class="muted" style="font-size:.85rem">⏳ ${esc(grPz.yuk)}</span>`:zs?`<span class="muted" style="font-size:.82rem">son okuma ${zs}</span>`:""}</div>
+    ${eksik.length?`<div class="notice" style="font-size:.85rem">${esc(eksik.join(", "))} için bu cihazda seçilen dönemin tamamı yok; doğru rakam için <b>↻ Bu dönemi pazaryerlerinden oku</b>'ya basın (uzun dönemlerde birkaç dakika sürebilir).</div>`:""}
+    <section class="kpis">${kpi("Sipariş",T.siparis.toLocaleString("tr-TR"),satir.filter(x=>x.o.siparis).length+" pazaryeri")}${kpi("Ciro (iptal/iade hariç)",money(r2(T.ciro)),T.urun.toLocaleString("tr-TR")+" ürün")}${kpi("Ortalama sepet",T.siparis-T.iptal-T.iade?money(r2(T.ciro/(T.siparis-T.iptal-T.iade))):"—","")}${kpi("İptal / iade",T.iptal+" / "+T.iade,"iade oranı "+yz(T.iade,T.siparis-T.iptal),T.iptal+T.iade>0)}</section>
+    <div class="tscroll"><table><thead><tr><th>Pazaryeri</th><th class="num">Sipariş</th><th class="num">Ürün</th><th class="num">Ciro</th><th class="num">Ort. sepet</th><th class="num">Teslim</th><th class="num">Yolda / hazırlanan</th><th class="num">İptal</th><th class="num">İade</th><th class="num">İptal oranı</th><th class="num">İade oranı</th></tr></thead><tbody>
+      ${satir.filter(x=>x.o.siparis||x.hata).sort((x,y)=>y.o.ciro-x.o.ciro).map(x=>tr(PZ_ADLAR[x.p],x.o,x.hata)).join("")||`<tr><td colspan="11" class="muted">Bu dönemde kayıtlı sipariş yok.</td></tr>`}
+      ${satir.length?`<tr style="border-top:2px solid var(--line)">${tr("Toplam",T,"").replace(/^<tr>/,"").replace(/<\/tr>$/,"")}</tr>`:""}</tbody></table></div></section>
+    <section class="panel"><h2>Pazaryerlerinde en çok satan ürünler</h2><div class="muted" style="font-size:.8rem">Sipariş satırlarından (programda eşleşmemiş ürünler dahil, iptal / iade hariç).</div>
+    <div class="tscroll"><table><thead><tr><th class="num">#</th><th>Ürün</th><th class="num">Adet</th><th class="num">Ciro</th><th>Pazaryerleri</th></tr></thead><tbody>
+      ${enCok.map((u,i)=>`<tr><td class="num muted">${i+1}</td><td>${esc(u.ad||"")}${u.barkod?tdKucuk(u.barkod):""}</td><td class="num">${u.adet.toLocaleString("tr-TR")}</td><td class="num">${money(r2(u.ciro))}</td><td style="font-size:.78rem" class="muted">${[...u.p].map(p=>esc(PZ_ADLAR[p])).join(", ")}</td></tr>`).join("")||`<tr><td colspan="5" class="muted">—</td></tr>`}</tbody></table></div></section>`}
+function grStok(D,R){const u=state.urunler;let stoklu=0,adet=0,degA=0,degS=0,tuk=0,alisYok=0;const sat=new Map();for(const p of R.urun.values())sat.set(p.id,p.adet);
+  const satmayan=[],bitecek=[];
+  for(const x of u){const s=Number(stokMiktar(x))||0;if(s>0){stoklu++;adet+=s;degA+=s*(Number(x.alisFiyat)||0);degS+=s*(Number(x.satisFiyat)||0);if(!(Number(x.alisFiyat)>0))alisYok++}else tuk++;
+    const n=sat.get(x.id)||0;if(s>0&&!n)satmayan.push({u:x,s,deger:s*(Number(x.alisFiyat)||Number(x.satisFiyat)||0)});
+    if(n>0){const gunluk=n/D.n,yeter=s/gunluk;if(yeter<=21)bitecek.push({u:x,s,n,yeter})}}
+  satmayan.sort((a,b)=>b.deger-a.deger);bitecek.sort((a,b)=>a.yeter-b.yeter);const L=Math.min(grLimit(),1000);
+  const uad=x=>esc(x.ad)+tdKucuk([x.barkod,x.marka].filter(Boolean).join(" · "));
+  return `<section class="kpis">${kpi("Ürün kartı",u.length.toLocaleString("tr-TR"),stoklu.toLocaleString("tr-TR")+" ürün stokta")}${kpi("Stoktaki adet",fmtMiktar(adet),tuk.toLocaleString("tr-TR")+" ürünün stoğu yok",false)}${kpi("Stok değeri (alış)",money(r2(degA)),alisYok?alisYok+" stoklu üründe alış fiyatı yok":"")}${kpi("Stok değeri (satış)",money(r2(degS)),"satış fiyatıyla")}</section>
+    <section class="panel"><h2>⏳ Yakında tükenecekler</h2><div class="muted" style="font-size:.8rem">Seçilen dönemdeki satış hızına göre stoğu 21 günden az yetecek ürünler.</div>
+      <div class="tscroll"><table><thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">Dönemde satılan</th><th class="num">Günlük ort.</th><th class="num">Kaç gün yeter</th></tr></thead><tbody>
+      ${bitecek.slice(0,L).map(x=>`<tr><td>${uad(x.u)}</td><td class="num">${fmtMiktar(x.s)}</td><td class="num">${fmtMiktar(x.n)}</td><td class="num">${(x.n/D.n).toLocaleString("tr-TR",{maximumFractionDigits:2})}</td><td class="num ${x.yeter<7?"neg":""}"><b>${Math.floor(x.yeter)}</b></td></tr>`).join("")||`<tr><td colspan="5" class="muted">Yok.</td></tr>`}</tbody></table></div></section>
+    <section class="panel"><h2>💤 Dönemde hiç satmayan stoklu ürünler</h2><div class="muted" style="font-size:.8rem">${satmayan.length.toLocaleString("tr-TR")} ürün · bağlı para (alış fiyatıyla) ${money(r2(satmayan.reduce((t,x)=>t+x.deger,0)))} · bağlı paraya göre sıralı${ui.grKanal||ui.grMarka||ui.grKat||ui.grAra?" · üstteki süzgeçlere uyan satışlara göre":""}</div>
+      <div class="tscroll"><table><thead><tr><th>Ürün</th><th>Kategori</th><th class="num">Stok</th><th class="num">Bağlı para</th><th>Son satış (tüm zamanlar)</th></tr></thead><tbody>
+      ${satmayan.slice(0,L).map(x=>{const z=urunTukenme(x.u);return `<tr><td>${uad(x.u)}</td><td>${esc(x.u.kategori||"")}</td><td class="num">${fmtMiktar(x.s)}</td><td class="num">${money(r2(x.deger))}</td><td class="date">${z?new Date(z).toLocaleDateString("tr-TR"):"—"}</td></tr>`}).join("")||`<tr><td colspan="5" class="muted">Yok.</td></tr>`}</tbody></table></div></section>`}
+function grFinans(D){const o=donemOzet(h=>(h.tarih||"")>=D.bas&&(h.tarih||"")<=D.bit),o0=donemOzet(h=>(h.tarih||"")>=D.onceBas&&(h.tarih||"")<=D.onceBit);
+  const kat={},kan={};for(const h of state.hareketler){const t=h.tarih||"";if(t<D.bas||t>D.bit)continue;if(h.tur==="gider"){const k=h.kategori||"Diğer";kat[k]=(kat[k]||0)+(h.net||0)}if(h.tur==="satis"){const k=h.kanal||"Diğer";kan[k]=(kan[k]||0)+(h.net||0)}}
+  const bl=x=>Object.entries(x).sort((a,b)=>b[1]-a[1]).map(([ad,v])=>({ad,v}));
+  return `<section class="kpis">${kpi("Satış (KDV hariç)",money(r2(o.satisNet)),grDegis(o.satisNet,o0.satisNet))}${kpi("Alış (KDV hariç)",money(r2(o.alisNet)),grDegis(o.alisNet,o0.alisNet))}${kpi("Gider (KDV hariç)",money(r2(o.giderNet)),grDegis(o.giderNet,o0.giderNet))}${kpi("Brüt kâr",money(r2(o.kar)),"satış − alış − gider",o.kar<0,o.kar>0)}</section>
+    <section class="kpis">${kpi("Hesaplanan KDV",money(r2(o.satisKdv)),"")}${kpi("İndirilecek KDV",money(r2(o.alisKdv+o.giderKdv)),"")}${kpi("KDV farkı",money(r2(o.kdvFark)),o.kdvFark>=0?"ödenecek":"devreden")}${kpi("Tahsilat / ödeme",money(r2(o.tahsilat))+" / "+money(r2(o.odeme)),o.adet.toLocaleString("tr-TR")+" kayıt")}</section>
+    <section class="panel"><h2>Satışlar kanala göre (muhasebe kayıtları)</h2>${grBarlar(bl(kan).map(x=>({ad:x.ad,ciro:x.v})),"ciro","Bu dönemde satış kaydı yok.")}</section>
+    <section class="panel"><h2>Gider dağılımı</h2>${grBarlar(bl(kat).map(x=>({ad:x.ad,ciro:x.v})),"ciro","Bu dönemde gider kaydı yok.")}</section>
+    <div class="muted" style="font-size:.8rem">Bu sekme Gelirler / Giderler kayıtlarından hesaplanır (KDV hariç). Diğer sekmeler ürün satışlarından (KDV dahil) hesaplandığı için rakamlar farklı olabilir.</div>`}
+function vGenelRapor(){if(grPz.firma!==firmaId||!grPz.acildi)setTimeout(grPzAc,0);const D=grDonem(),R=grHesap(D.bas,D.bit),sek=GR_SEKME.some(x=>x[0]===ui.grSekme)?ui.grSekme:"ozet",d=ui.grDonem||"buay";
+  const markalar=[...new Set(state.urunler.map(u=>u.marka||"(Markasız)"))].sort((a,b)=>a.localeCompare(b,"tr")),katlar=[...new Set(state.urunler.map(u=>u.kategori||"(Kategorisiz)"))].sort((a,b)=>a.localeCompare(b,"tr"));
+  const yillar=[...new Set([new Date().getFullYear(),...state.stokHareketleri.map(h=>Number(String(h.tarih||"").slice(0,4))).filter(y=>y>2000)])].sort((a,b)=>b-a);
+  const opt=(v,ad,sec)=>`<option value="${esc(v)}" ${v===sec?"selected":""}>${esc(ad)}</option>`;
+  const suzgecVar=ui.grKanal||ui.grMarka||ui.grKat||ui.grAra;
+  const sure=D.n===1?trDate(D.bas):`${trDate(D.bas)} – ${trDate(D.bit)} (${D.n.toLocaleString("tr-TR")} gün)`;
+  const ust=`<section class="panel"><div class="section-head"><h2>📊 Genel raporlar</h2><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" type="button" data-gr="yazdir">🖨 Yazdır</button><button class="small" type="button" data-gr="excel">⬇ Excel'e aktar</button></div></div>
+    <div class="filters" style="align-items:center">
+      <select id="grDonem" data-filter="grDonem" aria-label="Dönem">${GR_DONEM.map(([v,ad])=>opt(v,ad,d)).join("")}</select>
+      ${d==="gun"?`<input type="date" id="grGun" data-filter="grGun" value="${esc(ui.grGun||today())}" aria-label="Gün">`:""}
+      ${d==="ay"?`<input type="month" id="grAy" data-filter="grAy" value="${esc(ui.grAy||ym(today()))}" aria-label="Ay">`:""}
+      ${d==="yil"?`<select id="grYil" data-filter="grYil" aria-label="Yıl">${yillar.map(y=>opt(String(y),String(y),String(ui.grYil||new Date().getFullYear()))).join("")}</select>`:""}
+      ${d==="aralik"?`<input type="date" id="grBas" data-filter="grBas" value="${esc(D.bas)}" aria-label="Başlangıç"><span class="muted">–</span><input type="date" id="grBit" data-filter="grBit" value="${esc(D.bit)}" aria-label="Bitiş">`:""}
+      <select id="grGrup" data-filter="grGrup" aria-label="Gruplama">${[["oto","Gruplama: otomatik"],["gun","Günlük"],["hafta","Haftalık"],["ay","Aylık"],["yil","Yıllık"]].map(([v,ad])=>opt(v,ad,ui.grGrup||"oto")).join("")}</select>
+      <select id="grMarka" data-filter="grMarka" aria-label="Marka" style="max-width:190px">${opt("","Tüm markalar",ui.grMarka||"")}${markalar.map(k=>opt(k,k,ui.grMarka||"")).join("")}</select>
+      <select id="grKat" data-filter="grKat" aria-label="Kategori" style="max-width:190px">${opt("","Tüm kategoriler",ui.grKat||"")}${katlar.map(k=>opt(k,k,ui.grKat||"")).join("")}</select>
+      <input type="search" id="grAra" data-filter="grAra" value="${esc(ui.grAra||"")}" placeholder="Ürün adı, barkod, stok kodu…" aria-label="Ürün ara" style="min-width:200px">
+      <select id="grSira" data-filter="grSira" aria-label="Sıralama">${[["ciro","Sırala: ciro"],["adet","Sırala: adet"],["kar","Sırala: tahmini kâr"],["marj","Sırala: kâr marjı"],["ad","Sırala: ada göre"]].map(([v,ad])=>opt(v,ad,ui.grSira||"ciro")).join("")}</select>
+      <select id="grLimit" data-filter="grLimit" aria-label="Gösterilen">${[["20","İlk 20"],["50","İlk 50"],["100","İlk 100"],["500","İlk 500"],["tum","Hepsi"]].map(([v,ad])=>opt(v,ad,ui.grLimit||"50")).join("")}</select>
+      ${suzgecVar?`<button class="small ghost" type="button" data-gr="temizle">✕ Süzgeçleri temizle</button>`:""}
+    </div>
+    <div class="filters" role="tablist" aria-label="Platform" style="margin-top:6px">${[["","Hepsi"],["__pz","Bütün pazaryerleri"],...grKanallar().map(k=>[k,k])].map(([v,ad])=>`<button class="small ${(ui.grKanal||"")===v?"primary":""}" type="button" role="tab" aria-selected="${(ui.grKanal||"")===v}" data-gr="kanal" data-v="${esc(v)}">${esc(ad)}</button>`).join("")}</div>
+    ${grPz.yuk?`<div class="muted" style="font-size:.82rem">⏳ ${esc(grPz.yuk)}</div>`:""}
+    <div class="muted" style="font-size:.82rem;margin:4px 0 8px">Dönem: <b>${sure}</b>${suzgecVar?" · süzgeç: "+esc([ui.grKanal==="__pz"?"Bütün pazaryerleri":ui.grKanal,ui.grMarka,ui.grKat,ui.grAra&&"“"+ui.grAra+"”"].filter(Boolean).join(", ")):""}</div>
+    <div class="filters" role="tablist">${GR_SEKME.map(([k,ad])=>`<button class="small ${k===sek?"primary":""}" type="button" role="tab" aria-selected="${k===sek}" data-gr="sekme" data-id="${k}">${ad}</button>`).join("")}</div></section>`;
+  let ic="";
+  if(sek==="ozet"){const R0=grHesap(D.onceBas,D.onceBit),K=grKovalar(D.bas,D.bit,R),kar=grKar(R);
+    const kanal=[...R.kanal.values()].sort((a,b)=>b.ciro-a.ciro).map(x=>({...x,ek:grYuzde(x.ciro/(R.ciro||1)*100)}));
+    const ilk=(m,n)=>[...m.values()].sort((a,b)=>b.ciro-a.ciro).slice(0,n);
+    ic=`<section class="kpis">${kpi("Ciro (KDV dahil)",money(r2(R.ciro)),grDegis(R.ciro,R0.ciro),false,false)}${kpi("Satılan ürün",fmtMiktar(R.adet)+" adet",grDegis(R.adet,R0.adet))}${kpi("Farklı ürün",R.urun.size.toLocaleString("tr-TR"),R.islem.toLocaleString("tr-TR")+" satış satırı · günde ort. "+money(r2(R.ciro/D.n)))}${kpi("Tahmini brüt kâr",kar==null?"—":money(r2(kar)),kar==null?"alış fiyatı girilmiş ürün satışı yok":"marj "+grYuzde(grMarj(R))+" · alış fiyatı olanlardan",kar!=null&&kar<0,kar!=null&&kar>0)}</section>
+      <section class="panel"><div class="section-head"><h2>${K.ad} ciro</h2></div>${grGrafik(K.liste,"ciro",K.ad+" ciro")}</section>
+      <section class="panel"><div class="section-head"><h2>🔥 En çok satan 10 ürün</h2><button class="small ghost" type="button" data-gr="sekme" data-id="urunler">Hepsi ›</button></div>${grUrunTablo(R,10)}</section>
+      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+        <section class="panel"><div class="section-head"><h2>🏷️ En çok satan markalar</h2><button class="small ghost" type="button" data-gr="sekme" data-id="markalar">Hepsi ›</button></div>${grBarlar(ilk(R.marka,8),"ciro")}</section>
+        <section class="panel"><div class="section-head"><h2>📂 En çok satan kategoriler</h2><button class="small ghost" type="button" data-gr="sekme" data-id="kategoriler">Hepsi ›</button></div>${grBarlar(ilk(R.kat,8),"ciro")}</section>
+        <section class="panel"><div class="section-head"><h2>🛒 Satış kanalları</h2></div>${grBarlar(kanal,"ciro")}</section>
+        <section class="panel"><div class="section-head"><h2>📅 Haftanın günleri</h2></div>${grBarlar(GR_GUNLER.map((ad,i)=>({ad,ciro:R.hg[i]})),"ciro")}</section>
+      </div>
+      <section class="panel"><h2>👁️ En çok ziyaret alan ürünler</h2><div class="muted" style="font-size:.85rem">Ürün ziyaret / görüntülenme sayılarını Trendyol, Hepsiburada, n11, Amazon ve diğer pazaryerleri entegrasyon bağlantısıyla vermiyor; bu bilgi yalnız her pazaryerinin kendi satıcı panelinde (Trendyol: Raporlar › Ürün performansı, Hepsiburada: Raporlar › Ürün raporları, Shopify: Analizler) görülebiliyor. Programda tutulan en yakın bilgi satış adedidir (Ürünler sekmesi).</div></section>`}
+  else if(sek==="urunler")ic=`<section class="panel"><div class="section-head"><h2>Ürün bazında satışlar</h2><span class="muted" style="font-size:.85rem">${R.urun.size.toLocaleString("tr-TR")} ürün · ${fmtMiktar(R.adet)} adet · ${money(r2(R.ciro))}</span></div>${grUrunTablo(R)}</section>`;
+  else if(sek==="markalar")ic=`<section class="panel"><div class="section-head"><h2>Marka bazında satışlar</h2></div>${grGrupTablo(R.marka,"marka",R)}</section>`;
+  else if(sek==="kategoriler")ic=`<section class="panel"><div class="section-head"><h2>Kategori bazında satışlar</h2></div>${grGrupTablo(R.kat,"kat",R)}</section>`;
+  else if(sek==="kanallar")ic=`<section class="panel"><div class="section-head"><h2>Satış kanalına göre</h2></div>${grGrupTablo(R.kanal,"kanal",R)}<div class="muted" style="font-size:.8rem;margin-top:6px">Mağaza = kasa satışları; pazaryeri adları = programa düşen siparişler; Fatura / Teklif = elle kesilen fatura ve tekliflerden stok çıkışı.</div></section>`;
+  else if(sek==="zaman"){const K=grKovalar(D.bas,D.bit,R);let once=null;const sat=K.liste.map(x=>{const dg=once&&once.ciro?(x.ciro-once.ciro)/once.ciro*100:null;once=x;return {...x,dg}}).reverse();
+    ic=`<section class="panel"><div class="section-head"><h2>${K.ad} ciro</h2></div>${grGrafik(K.liste,"ciro",K.ad+" ciro")}</section>
+      <section class="panel"><div class="section-head"><h2>${K.ad} satılan adet</h2></div>${grGrafik(K.liste,"adet",K.ad+" adet")}</section>
+      <section class="panel"><h2>${K.ad} döküm</h2><div class="tscroll"><table><thead><tr><th>Dönem</th><th class="num">Adet</th><th class="num">Ciro</th><th class="num">Bir öncekine göre</th></tr></thead><tbody>
+        ${sat.map(x=>`<tr><td>${esc(x.uzun)}</td><td class="num">${fmtMiktar(x.adet)}</td><td class="num"><b>${money(r2(x.ciro))}</b></td><td class="num ${x.dg!=null&&x.dg<0?"neg":""}">${x.dg==null?"—":(x.dg>=0?"▲ ":"▼ ")+grYuzde(Math.abs(x.dg))}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td>Toplam</td><td class="num">${fmtMiktar(R.adet)}</td><td class="num">${money(r2(R.ciro))}</td><td></td></tr></tfoot></table></div></section>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+        <section class="panel"><h2>Haftanın günlerine göre ciro</h2>${grBarlar(GR_GUNLER.map((ad,i)=>({ad,ciro:R.hg[i]})),"ciro")}</section>
+        <section class="panel"><h2>Saatlere göre ciro</h2><div class="muted" style="font-size:.78rem">Kasa ve pazaryeri satışları (sipariş saati).</div>${R.saatVar?grBarlar(R.saat.map((v,i)=>({ad:String(i).padStart(2,"0")+":00–"+String(i+1).padStart(2,"0")+":00",ciro:v})).filter(x=>x.ciro>0),"ciro"):`<div class="empty">Saat bilgisi olan satış yok.</div>`}</section>
+      </div>`}
+  else if(sek==="stok")ic=grStok(D,R);
+  else if(sek==="pazaryeri")ic=grPazaryeri(D);
+  else if(sek==="finans")ic=grFinans(D);
+  const not=sek==="pazaryeri"||sek==="finans"?"":`<div class="muted" style="font-size:.78rem;margin-top:6px">Mağaza, fatura, teklif ve personel alımı rakamları programa işlenen satışlardan hesaplanır; tutarlar KDV dahil satış fiyatıdır. Tahmini kâr = satış − ürün kartındaki alış fiyatı (komisyon ve kargo düşülmez). Pazaryeri rakamları firmanın kendi sipariş arşivinden gelir (iptal / iade hariç, programda eşleşmeyen ürünler dahil).${R.eksik.length?` <b>${esc(R.eksik.join(", "))}</b> için arşiv seçilen dönemin başından başlamıyor (o tarihten önce sipariş yok ya da henüz okunmadı; okumak için Pazaryeri siparişleri › “Son 6 ayı oku”).`:""}</div>`;
+  return ust+`<div id="grIcerik" data-baslik="${esc(GR_SEKME.find(x=>x[0]===sek)[1])}" data-donem="${esc(sure)}">${ic}${not}</div>`}
+function grYazdir(){const ic=document.getElementById("grIcerik");if(!ic)return;const k=ic.cloneNode(true);
+  k.querySelectorAll("button,input,select").forEach(e=>e.remove());k.querySelectorAll("table.kart").forEach(t=>t.classList.remove("kart"));k.querySelectorAll("details").forEach(d=>d.open=true);
+  const s=[ui.grKanal==="__pz"?"Bütün pazaryerleri":ui.grKanal,ui.grMarka,ui.grKat,ui.grAra&&"“"+ui.grAra+"”"].filter(Boolean).join(", ");
+  ksEl("posSayfa").textContent=`@media print{@page{size:A4;margin:10mm}#printArea{font-weight:400;font-size:9.5pt;line-height:1.35}#printArea h2{font-size:12pt;margin:6px 0}#printArea table{border-collapse:collapse;width:100%}#printArea th,#printArea td{border:1px solid #999;padding:2px 4px;font-weight:400}#printArea th{background:#eee;font-weight:700;text-align:left}#printArea .num{text-align:right}#printArea .tscroll{overflow:visible!important;max-height:none!important}#printArea .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}#printArea .kpi{border:1px solid #999;border-radius:4px;padding:4px 6px;display:flex;flex-direction:column}#printArea .kpi .val{font-size:12pt;font-weight:700}#printArea .kpi .lbl,#printArea .kpi .sub{font-size:8pt;color:#444}#printArea .panel{break-inside:avoid;margin:8px 0}#printArea .kanal-row{display:grid;gap:6px;align-items:center;margin:2px 0}#printArea .bar{background:#e6e6e6;height:8px;border-radius:3px;overflow:hidden}#printArea .bar span{display:block;height:100%;background:#17624d}#printArea .muted{color:#555}#printArea svg{max-height:200px;width:100%}#printArea .empty{color:#555;padding:4px}}`;
+  ksEl("printArea").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px"><div><b style="font-size:14pt">Genel raporlar · ${esc(ic.dataset.baslik||"")}</b><div>${esc(state.firma||"")} · Dönem: ${esc(ic.dataset.donem||"")}${s?" · Süzgeç: "+esc(s):""}</div></div><span>${new Date().toLocaleString("tr-TR")}</span></div>${k.innerHTML}`;
+  setTimeout(()=>window.print(),80)}
+async function grExcel(){const D=grDonem(),R=grHesap(D.bas,D.bit),K=grKovalar(D.bas,D.bit,R),y=v=>v==null?"":r2(v);
+  const urun=grSirala([...R.urun.values()]).map((p,i)=>({"Sıra":i+1,"Ürün":p.ad,"Barkod":p.u?p.u.barkod||"":p.barkodHam||"","Stok kodu":p.u?p.u.kod||"":"","Marka":p.marka,"Kategori":p.kat,"Adet":r2(p.adet),"Ciro":r2(p.ciro),"Ort. fiyat":r2(p.ciro/p.adet),"Tahmini kâr":y(grKar(p)),"Marj %":y(grMarj(p)),"Stok":p.u?r2(stokMiktar(p.u)):"","Kanallar":[...p.kanallar].join(", "),"Son satış":trDate(p.son)}));
+  const grup=(m,ad)=>grSirala([...m.values()]).map(x=>({[ad]:x.ad,"Ürün çeşidi":x.urunler.size,"Adet":r2(x.adet),"Ciro":r2(x.ciro),"Pay %":R.ciro?r2(x.ciro/R.ciro*100):0,"Tahmini kâr":y(grKar(x)),"Marj %":y(grMarj(x))}));
+  const ozet=[["Firma",state.firma||""],["Dönem",D.n===1?trDate(D.bas):trDate(D.bas)+" – "+trDate(D.bit)],["Süzgeç",[ui.grKanal,ui.grMarka,ui.grKat,ui.grAra].filter(Boolean).join(", ")||"yok"],["Ciro (KDV dahil)",r2(R.ciro)],["Satılan adet",r2(R.adet)],["Farklı ürün",R.urun.size],["Satış satırı",R.islem],["Tahmini brüt kâr",y(grKar(R))],["Marj %",y(grMarj(R))],["Hazırlanma",new Date().toLocaleString("tr-TR")]].map(([a,b])=>({"Bilgi":a,"Değer":b}));
+  const sayfalar=[["Özet",ozet],["Ürünler",urun],["Markalar",grup(R.marka,"Marka")],["Kategoriler",grup(R.kat,"Kategori")],["Kanallar",grup(R.kanal,"Satış kanalı")],[K.ad,K.liste.map(x=>({"Dönem":x.uzun,"Adet":r2(x.adet),"Ciro":r2(x.ciro)}))],["Haftanın günleri",GR_GUNLER.map((ad,i)=>({"Gün":ad,"Ciro":r2(R.hg[i])}))]];
+  try{await loadScript(LIBS.xlsx);const U=window.XLSX.utils,wb=U.book_new();
+    for(const [ad,l] of sayfalar){const ws=U.json_to_sheet(l.length?l:[{"Bilgi":"Bu dönemde kayıt yok"}]);const ks=Object.keys((l[0])||{Bilgi:1});ws["!cols"]=ks.map(k=>({wch:Math.min(50,Math.max(8,k.length+2,...l.slice(0,300).map(r=>String(r[k]??"").length+1)))}));U.book_append_sheet(wb,ws,ad.slice(0,31))}
+    const veri=window.XLSX.write(wb,{bookType:"xlsx",type:"array"});
+    if(await dosyaKaydet("genel-rapor-"+D.bas+"_"+D.bit+".xlsx",new Blob([veri],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})))toast("Rapor Excel dosyasına aktarıldı")}
+  catch(e){toast("Excel dosyası hazırlanamadı: "+(e.message||e))}}
+document.addEventListener("click",e=>{if(view!=="genelrapor")return;const b=e.target.closest&&e.target.closest("[data-gr]");if(!b||!document.getElementById("main").contains(b))return;const a=b.dataset.gr;
+  if(a==="sekme"){ui.grSekme=b.dataset.id;render();window.scrollTo(0,0);return}
+  if(a==="kanal"){ui.grKanal=b.dataset.v||"";render();return}
+  if(a==="temizle"){ui.grKanal="";ui.grMarka="";ui.grKat="";ui.grAra="";render();return}
+  if(a==="detay"){const t=b.dataset.tur,v=b.dataset.v;if(t==="marka")ui.grMarka=v;else if(t==="kat")ui.grKat=v;else ui.grKanal=v;ui.grSekme="urunler";render();window.scrollTo(0,0);return}
+  if(a==="yazdir"){grYazdir();return}
+  if(a==="excel"){grExcel();return}
+  if(a==="pzOku"){grPzOku(Number(b.dataset.ms));return}});
 
 /* ---------- Satış (kasa) ---------- */
 // Barkodlu hızlı satış. Her satış Arvenato muhasebesine işlenir: KDV oranına göre "Satış" kaydı (Gelirler, kasa/banka/açık hesap)
