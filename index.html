@@ -2786,19 +2786,19 @@ async function ortakYukle(){const f=firmaId;if(!f||!sb)return;if(_ortakOkF!==f){
     for(const kf of disKokF)for(const x of await ortakHepsi(()=>sb.from("kayitlar").select(ALAN).eq("koleksiyon","urunler").eq("veri->>ortakFirma",kf)))if(x.ortakUrun&&kokler.has(kf+"|"+x.ortakUrun))uye(kf+"|"+x.ortakUrun,x.firma_id+"|"+x.id);
     // Öteki firmalardaki üyelerin açılış + hareket toplamı (çok üyede firmanın bütün ürün / hareket listesi okunur, azsa parça parça)
     const firmaUye=new Map();for(const s of kokler.values())for(const m of s){const i=m.indexOf("|"),g=m.slice(0,i);if(g===f)continue;(firmaUye.get(g)||firmaUye.set(g,new Set()).get(g)).add(m.slice(i+1))}
-    const mik=new Map(),ac=new Map(),har=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
-    const acEkle=(k,n)=>{ac.set(k,Number(n)||0);ekle(k,n)},harEkle=(g,x)=>{har.set(g+"|"+x.id,[g+"|"+x.urunId,Number(x.miktar)||0]);ekle(g+"|"+x.urunId,x.miktar)};
+    const mik=new Map(),ac=new Map(),har=new Map(),gs=new Map(),ekle=(k,n)=>mik.set(k,(mik.get(k)||0)+(Number(n)||0));
+    const acEkle=(k,n,x)=>{ac.set(k,Number(n)||0);ekle(k,n);if(x)gsYaz(gs,k,x)},harEkle=(g,x)=>{har.set(g+"|"+x.id,[g+"|"+x.urunId,Number(x.miktar)||0,Number(x.ol)||0,x.tip||""]);ekle(g+"|"+x.urunId,x.miktar)};
     for(const [g,ids] of firmaUye){const l=[...ids];
       if(l.length>300){
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler")))if(ids.has(x.id))acEkle(g+"|"+x.id,x.acilis);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri")))if(ids.has(x.urunId))harEkle(g,x);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis,gs:veri->gercekSayim,gz:veri->gercekZaman").eq("firma_id",g).eq("koleksiyon","urunler")))if(ids.has(x.id))acEkle(g+"|"+x.id,x.acilis,x);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar,ol:veri->olusturma,tip:veri->>tip").eq("firma_id",g).eq("koleksiyon","stokHareketleri")))if(ids.has(x.urunId))harEkle(g,x);
         continue}
       for(let i=0;i<l.length;i+=150){const p=l.slice(i,i+150);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))acEkle(g+"|"+x.id,x.acilis);
-        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))harEkle(g,x)}}
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,acilis:veri->acilis,gs:veri->gercekSayim,gz:veri->gercekZaman").eq("firma_id",g).eq("koleksiyon","urunler").in("id",p)))acEkle(g+"|"+x.id,x.acilis,x);
+        for(const x of await ortakHepsi(()=>sb.from("kayitlar").select("id,urunId:veri->>urunId,miktar:veri->miktar,ol:veri->olusturma,tip:veri->>tip").eq("firma_id",g).eq("koleksiyon","stokHareketleri").in("veri->>urunId",p)))harEkle(g,x)}}
     if(f!==firmaId)return;
     const uyeKok=new Map();for(const [k,s] of kokler)for(const m of s)uyeKok.set(m,k);
-    _oD={f,kokler,uyeKok,mik,ac,har};
+    _oD={f,kokler,uyeKok,mik,ac,har,gs,v:1};
     await ortakHesapla();if(f===firmaId){_ortakOk=true;_ortakOkF=f}
     ortakKanal([...firmaUye.keys()])}
   catch(e){console.warn("Ortak stok okunamadı",e);if(f===firmaId)_ortakOk=false}}
@@ -2827,11 +2827,11 @@ function ortakKanal(gs){const anah=firmaId+":"+[...gs].sort().join(",");if(anah=
 function ortakOlay(r,sil){const d=_oD;if(!d||!r||!r.koleksiyon||d.f!==firmaId)return;const g=r.firma_id,v=r.veri||{};
   if(r.koleksiyon==="stokHareketleri"){const k=g+"|"+r.id,e=d.har.get(k);let oldu=false;
     if(e){d.mik.set(e[0],(d.mik.get(e[0])||0)-e[1]);d.har.delete(k);oldu=true}
-    if(!sil){const m=g+"|"+v.urunId;if(d.uyeKok.has(m)){const q=Number(v.miktar)||0;d.har.set(k,[m,q]);d.mik.set(m,(d.mik.get(m)||0)+q);oldu=true}}
-    if(oldu)ortakSonra();return}
+    if(!sil){const m=g+"|"+v.urunId;if(d.uyeKok.has(m)){const q=Number(v.miktar)||0;d.har.set(k,[m,q,Number(v.olusturma)||0,v.tip||""]);d.mik.set(m,(d.mik.get(m)||0)+q);oldu=true}}
+    if(oldu){d.v++;ortakSonra()}return}
   if(r.koleksiyon==="urunler"){const m=g+"|"+r.id;
     if(sil){if(d.uyeKok.has(m))ortakYukleSonra();return}
-    if(d.uyeKok.has(m)){const a=Number(v.acilis)||0,o=d.ac.get(m)||0;if(a!==o){d.ac.set(m,a);d.mik.set(m,(d.mik.get(m)||0)+a-o);ortakSonra()}}
+    if(d.uyeKok.has(m)){if(gsYaz(d.gs,m,{gs:v.gercekSayim,gz:v.gercekZaman})){d.v++;render()}const a=Number(v.acilis)||0,o=d.ac.get(m)||0;if(a!==o){d.ac.set(m,a);d.mik.set(m,(d.mik.get(m)||0)+a-o);ortakSonra()}}
     else if(v.ortakFirma&&v.ortakUrun&&d.kokler.has(v.ortakFirma+"|"+v.ortakUrun))ortakYukleSonra()}}
 /* ---------- BAŞKA FİRMAYA AKTAR (2026-11-29): seçili ürünler başka firmaya kopyalanır (ör. Seyfi → Arvenato) ----------
    Barkod AYNI kalır (pazaryerinde aynı ilana 2. satıcı olarak eklenmek için), stok kodu yeni önekle (SYF… → AR…, diğerleri AR + kod).
@@ -2924,11 +2924,28 @@ function ortakRozet(u){const o=_ortak.get(u.id);if(!o)return "";const ad=o.firma
    Gerçek stok 0'ın altına inmez: depoda mal kalmayınca gelen satışlar yalnız "Stok"tan (tedarikçi stoğu) düşer, pazaryeri satışı kapanmaz.
    Hareketler zaman sırasıyla uygulanır; 0'dayken gelen satış gerçek stoğu değiştirmez, sonraki giriş 0'dan başlayarak ekler. */
 let _gercekK=null,_gercekH=null;
-function gercekStok(u){const z=Number(u.gercekZaman);if(!(z>0)||u.gercekSayim==null||u.gercekSayim==="")return null;
+/* v369 (2026-12-21, kullanıcı: "satıldıkça gerçek stoktan da düşüyor değil mi"): ortak stoklu üründe (Seyfi ↔ Arvenato) depo tektir.
+   Gerçek stok = havuzdaki kartlardan hangisinde EN SON sayım yapıldıysa o adet + o andan sonra havuzdaki BÜTÜN kartların
+   (iki firmanın) satış / giriş / çıkış hareketleri. Önceden yalnız kartın kendi firmasındaki hareketler düşülüyordu:
+   Seyfi'de sayılan ürün Arvenato'da satılınca Seyfi'deki gerçek stok düşmüyordu, Arvenato'da "sayılmadı" görünüyordu. */
+function gsYaz(map,k,x){const s=x.gs,z=Number(x.gz),y=(s!=null&&s!==""&&z>0)?{s:Number(s)||0,z}:null,e=map.get(k)||null;
+  if(JSON.stringify(e)===JSON.stringify(y))return false;if(y)map.set(k,y);else map.delete(k);return true}
+let _gercekDisD=null,_gercekDisV=-1,_gercekDisI=new Map();
+function gercekStok(u){
   if(_gercekK!==state.stokHareketleri){_gercekK=state.stokHareketleri;_gercekH=new Map();
     for(const s of state.stokHareketleri){if(s.tip==="Sayım")continue;const l=_gercekH.get(s.urunId)||[];l.push(s);_gercekH.set(s.urunId,l)}
     for(const l of _gercekH.values())l.sort((a,b)=>(Number(a.olusturma)||0)-(Number(b.olusturma)||0))}
-  let t=Math.max(0,Number(u.gercekSayim)||0);for(const s of (_gercekH.get(u.id)||[]))if((Number(s.olusturma)||0)>z)t=Math.max(0,t+(Number(s.miktar)||0));return r2(t)}
+  const d=_oD,o=_ortak.get(u.id),hav=o&&d&&d.f===firmaId&&d.gs?d.kokler.get(d.uyeKok.get(firmaId+"|"+u.id)):null;
+  let src=null;const aday=(s,z)=>{z=Number(z);if(s!=null&&s!==""&&z>0&&(!src||z>src.z))src={s:Number(s)||0,z}};
+  aday(u.gercekSayim,u.gercekZaman);
+  const yerel=hav?o.yerel.map(id=>state.urunler.find(y=>y.id===id)).filter(Boolean):[];
+  if(hav){for(const x of yerel)aday(x.gercekSayim,x.gercekZaman);for(const m of hav)if(!m.startsWith(firmaId+"|")){const g=d.gs.get(m);if(g)aday(g.s,g.z)}}
+  if(!src)return null;
+  const l=[];for(const x of [u,...yerel])for(const s of (_gercekH.get(x.id)||[]))l.push([Number(s.olusturma)||0,Number(s.miktar)||0]);
+  if(hav){if(_gercekDisD!==d||_gercekDisV!==d.v){_gercekDisD=d;_gercekDisV=d.v;_gercekDisI=new Map();
+      for(const e of d.har.values()){if(e[3]==="Sayım")continue;const a=_gercekDisI.get(e[0]);if(a)a.push([e[2]||0,e[1]]);else _gercekDisI.set(e[0],[[e[2]||0,e[1]]])}}
+    for(const m of hav)if(!m.startsWith(firmaId+"|")){const a=_gercekDisI.get(m);if(a)l.push(...a)}}
+  l.sort((a,b)=>a[0]-b[0]);let t=Math.max(0,src.s);for(const [ol,q] of l)if(ol>src.z)t=Math.max(0,t+q);return r2(t)}
 function stokDurum(u){const m=stokMiktar(u);if(m<=0)return "yok";if(Number(u.kritik)>0&&m<=Number(u.kritik))return "kritik";return "ok"}
 const urunSecim=new Set();let stokListeSon=[],stokSayfaSon=[],stokFiltreSon=null;
 const _ad=(a,b)=>a.ad.localeCompare(b.ad,"tr"),_sayi=(x,k)=>Number(x[k])||0;
