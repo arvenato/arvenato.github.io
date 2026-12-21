@@ -4620,7 +4620,7 @@ function urunEkrani(pid){
     </div>
     ${(Number(p.maas)||0)&&ayUrun>(Number(p.maas)||0)?`<div class="notice"><b>Dikkat:</b> Bu ayki ürün alımları net maaşı aşıyor.</div>`:""}
     ${ro?"":`<div class="panel" style="padding:12px;gap:10px"><b style="font-size:.9rem">Ürün ekle</b>
-      ${state.urunler.length?`<div class="field"><label for="uStok">Stoktan seç (isteğe bağlı)</label><select id="uStok"><option value="">Stokta olmayan / elle gir</option>${state.urunler.slice().sort((a,b)=>a.ad.localeCompare(b.ad,"tr")).map(u=>`<option value="${u.id}">${esc(u.ad)} · stok ${fmtMiktar(stokMiktar(u))}</option>`).join("")}</select></div>`:""}
+      ${state.urunler.length?`<div class="field"><label for="uStokAra">Barkod okut ya da ürün ara</label><input id="uStokAra" type="search" autocomplete="off" placeholder="Barkodu okutun ya da ürün adı / stok kodu yazın"><div class="muted" id="uStokAraBilgi" style="font-size:.76rem"></div></div><div class="field"><label for="uStok">Stoktan seç (isteğe bağlı)</label><select id="uStok"><option value="">Stokta olmayan / elle gir</option>${state.urunler.slice().sort((a,b)=>a.ad.localeCompare(b.ad,"tr")).map(u=>`<option value="${u.id}">${esc(u.ad)} · stok ${fmtMiktar(stokMiktar(u))}</option>`).join("")}</select></div>`:""}
       <div class="field"><label for="uAd">Ürün</label><input id="uAd" placeholder="Örn. Aquacool akıllı boya seti"></div>
       <div class="grid2">
         <div class="field"><label for="uTarih">Tarih</label><input id="uTarih" type="date" value="${today()}"></div>
@@ -4653,6 +4653,28 @@ function urunEkrani(pid){
     if(root.dataset.bound)return;root.dataset.bound="1";
     root.addEventListener("input",calc);
     root.addEventListener("change",e=>{if(e.target.id!=="uStok")return;const u=state.urunler.find(x=>x.id===e.target.value);if(!u)return;root.querySelector("#uAd").value=u.ad;if(u.satisFiyat)root.querySelector("#uFiyat").value=u.satisFiyat;root.querySelector("#uKdv").value=String(u.kdvOran??20);calc()});
+    /* v371 (2026-12-21): "Stoktan seç" listesine barkod okutma / yazarak arama. Liste aramaya göre daralır;
+       barkod, gerçek barkod ya da stok kodu birebir tutarsa (okuyucu Enter gönderir) ürün kendiliğinden seçilir. */
+    {
+      const K=id=>root.querySelector("#"+id);
+      let _sir=null;const sirala=()=>_sir||(_sir=state.urunler.slice().sort((a,b)=>String(a.ad||"").localeCompare(String(b.ad||""),"tr")));
+      const opt=u=>`<option value="${u.id}">${esc(u.ad)} · stok ${fmtMiktar(stokMiktar(u))}</option>`;
+      const bilgi=t=>{const b=root.querySelector("#uStokAraBilgi");if(b)b.textContent=t};
+      const kimlik=s=>String(s||"").trim().toLocaleUpperCase("tr");
+      const birebir=q=>{const k=kimlik(q);if(!k)return null;return state.urunler.find(u=>kimlik(u.barkod)===k||kimlik(uGB(u))===k||kimlik(u.kod)===k)||null};
+      const sec=u=>{const s=K("uStok");if(!s)return;s.innerHTML=`<option value="">Stokta olmayan / elle gir</option>`+opt(u);s.value=u.id;s.dispatchEvent(new Event("change",{bubbles:true}));bilgi("✓ Seçildi: "+u.ad)};
+      const suz=()=>{const a=K("uStokAra"),s=K("uStok");if(!a||!s)return;const q=a.value.trim();
+        if(!q){s.innerHTML=`<option value="">Stokta olmayan / elle gir</option>`+sirala().map(opt).join("");bilgi("");return}
+        const t=birebir(q);if(t){sec(t);return}
+        const w=_norm(q).split(" ").filter(Boolean);
+        const l=sirala().filter(u=>{const n=_norm([u.ad,u.kod,u.barkod,uGB(u)].join(" "));return w.every(x=>n.includes(x))});
+        s.innerHTML=`<option value="">${l.length?"▼ "+l.length.toLocaleString("tr-TR")+" ürün bulundu, seçin":"Bulunamadı · elle gir"}</option>`+l.slice(0,300).map(opt).join("");
+        if(l.length===1){sec(l[0]);return}
+        bilgi(l.length>300?"İlk 300 ürün listelendi; aramayı daraltın.":l.length?"":"Bu barkod / adla ürün bulunamadı.")};
+      let zz=null;
+      root.addEventListener("input",e=>{if(e.target.id!=="uStokAra")return;clearTimeout(zz);zz=setTimeout(suz,200)});
+      root.addEventListener("keydown",e=>{if(e.target.id!=="uStokAra"||e.key!=="Enter")return;e.preventDefault();clearTimeout(zz);suz();e.target.select()});
+    }
     root.addEventListener("click",async e=>{
       const b=e.target.closest("[data-m]");if(!b)return;const a=b.dataset.m;
       if(a==="close")return closeModal();
