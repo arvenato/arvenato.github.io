@@ -4934,33 +4934,47 @@ async function grArsivYaz(f,p,liste,ilk){const l=liste.filter(s=>s&&s.paketId&&N
   if(ilk){const {data}=await sb.from("pz_siparis_arsiv").select("veri").eq("firma_id",f).eq("pazaryeri",p).eq("paket_id","__kapsam__").maybeSingle();
     const eski=Number(data&&data.veri&&data.veri.ilk)||Infinity;if(ilk<eski){const {error}=await sb.from("pz_siparis_arsiv").upsert({firma_id:f,pazaryeri:p,paket_id:"__kapsam__",siparis_tarihi:0,veri:{ilk:Math.round(ilk)},guncelleme:new Date().toISOString()});if(error)throw sbHata(error)}}
   return l.length}
-async function grPzAc(){if(grPz.firma===firmaId&&grPz.acildi)return;const f=firmaId;Object.assign(grPz,{firma:f,veri:{},acildi:true,zaman:0,yuk:"Pazaryeri sipariş arşivi okunuyor…"});
-  const m={},ilk={};
-  // Sayfalar (1000 satır) 4'er 4'er paralel okunur; toplam satır sayısı ilk istekte öğrenilir
-  if(sb&&oturum)try{const al=async s=>{const {data,error,count}=await sb.from("pz_siparis_arsiv").select("pazaryeri,paket_id,siparis_tarihi,veri",s===0?{count:"exact"}:undefined).eq("firma_id",f).order("paket_id").order("pazaryeri").range(s,s+999);if(error)throw error;return {data:data||[],count}};
-      let okunan=0;const isle=data=>{for(const r of data){if(r.paket_id==="__kapsam__"){ilk[r.pazaryeri]=Number(r.veri&&r.veri.ilk)||0;continue}(m[r.pazaryeri]=m[r.pazaryeri]||new Map()).set(r.paket_id,{...r.veri,paketId:r.paket_id,siparisTarihi:Number(r.siparis_tarihi)})}
-        okunan+=data.length;grPz.yuk=`Pazaryeri sipariş arşivi okunuyor… (${okunan.toLocaleString("tr-TR")}${top?" / "+top.toLocaleString("tr-TR"):""})`;renderSonra()};
-      const ilkS=await al(0),top=Number(ilkS.count)||0;if(firmaId!==f)return;isle(ilkS.data);
-      const bas=[];for(let s=1000;s<top;s+=1000)bas.push(s);
-      for(let i=0;i<bas.length;i+=4){const l=await Promise.all(bas.slice(i,i+4).map(al));if(firmaId!==f)return;for(const x of l)isle(x.data)}}catch(e){grPz.hata="Arşiv okunamadı: "+(e.message||e)}
+/* v373 (2026-12-22, kullanıcı: "her girdiğimizde baştan okumasın, yeni gelenleri üzerine eklesin"):
+   Arşiv bu cihazda (IndexedDB "arsiv-<firma>") saklanır. Açılışta önce o gösterilir, sonra sunucudan YALNIZ son okumadan beri
+   eklenen / değişen satırlar (guncelleme ≥ son) okunup üstüne eklenir. İlk açılışta (cihazda arşiv yoksa) bir kez tamamı okunur. */
+const grArsivAnahtar=f=>"arsiv-"+f;
+function grPzYansit(){const v={};for(const p of new Set([...Object.keys(grPz.m||{}),...Object.keys(grPz.cihaz||{})])){const mm=new Map(grPz.m[p]||[]);for(const s of (grPz.cihaz||{})[p]||[])if(s.paketId)mm.set(String(s.paketId),s);
+    const ci=Number(((grPz.cihazIlk||{})[p]))||0,ai=Number(grPz.ilk[p])||0;v[p]={liste:[...mm.values()],ilk:ai&&ci?Math.min(ai,ci):ai||ci,hata:(grPz.veri[p]||{}).hata}}
+  grPz.veri=v;grPz.surum++}
+async function grArsivSakla(f){if(grPz.firma!==f)return;try{const m={};for(const [p,mm] of Object.entries(grPz.m))m[p]=[...mm.values()];await pzDepo.koy(grArsivAnahtar(f),{m,ilk:grPz.ilk,son:grPz.son})}catch(e){}}
+async function grPzYeni(zorla){const f=firmaId;if(!sb||!oturum||grPz.firma!==f||grPz.yeniOkuyor)return;if(!zorla&&Date.now()-(grPz.yeniZaman||0)<60000)return;
+  grPz.yeniOkuyor=true;const ilkSefer=!grPz.son;let n=0,enSon=grPz.son||"";
+  try{for(let s=0;;s+=1000){let q=sb.from("pz_siparis_arsiv").select("pazaryeri,paket_id,siparis_tarihi,veri,guncelleme").eq("firma_id",f);if(grPz.son)q=q.gte("guncelleme",grPz.son);
+      const {data,error}=await q.order("guncelleme").order("paket_id").range(s,s+999);if(error)throw error;if(grPz.firma!==f||firmaId!==f)return;
+      for(const r of data||[]){if(r.guncelleme>enSon)enSon=r.guncelleme;if(r.paket_id==="__kapsam__"){const i=Number(r.veri&&r.veri.ilk)||0;if(i&&(!grPz.ilk[r.pazaryeri]||i<grPz.ilk[r.pazaryeri]))grPz.ilk[r.pazaryeri]=i;continue}
+        (grPz.m[r.pazaryeri]=grPz.m[r.pazaryeri]||new Map()).set(r.paket_id,{...r.veri,paketId:r.paket_id,siparisTarihi:Number(r.siparis_tarihi)})}
+      n+=(data||[]).length;if(ilkSefer){grPz.yuk=`Pazaryeri sipariş arşivi bu cihaza alınıyor (yalnız ilk seferde)… ${n.toLocaleString("tr-TR")}`;renderSonra()}
+      if(!data||data.length<1000)break}
+    grPz.son=enSon;grPz.yeniZaman=Date.now();if(n){grPzYansit();await grArsivSakla(f)}}
+  catch(e){grPz.hata="Arşiv okunamadı: "+(e.message||e)}
+  finally{grPz.yeniOkuyor=false;if(ilkSefer)grPz.yuk="";if(grPz.firma===f&&view==="genelrapor"&&(n||ilkSefer))render()}}
+async function grPzAc(){if(grPz.firma===firmaId&&grPz.acildi){grPzYeni();return}const f=firmaId;
+  Object.assign(grPz,{firma:f,veri:{},acildi:true,zaman:0,yuk:"",m:{},ilk:{},son:"",cihaz:{},cihazIlk:{},yeniZaman:0,hata:""});
+  // 1) Bu cihazda saklanan arşiv: hemen gösterilir
+  try{const d=await pzDepo.al(grArsivAnahtar(f));if(d&&d.m){for(const [p,l] of Object.entries(d.m))grPz.m[p]=new Map((l||[]).map(s=>[String(s.paketId),s]));Object.assign(grPz.ilk,d.ilk||{});grPz.son=d.son||""}}catch(e){}
+  // 2) Bu cihazın pazaryeri sayfasında okunmuş güncel listeler (sipariş durumları en yeni hâliyle)
   const yaz={};
-  for(const p of Object.keys(PZ_ADLAR)){try{const d=await pzDepo.al(pzDepoAnahtari(p));if(d&&Array.isArray(d.liste)&&d.liste.length){const mm=m[p]=m[p]||new Map();for(const s of d.liste)if(s.paketId)mm.set(String(s.paketId),s);
-      const di=Number(d.ilk)||0;if(di&&(!ilk[p]||di<ilk[p]))ilk[p]=di;yaz[p]=d.liste;grPz.zaman=Math.max(grPz.zaman,Number(d.zaman)||0)}}catch(e){}}
-  if(firmaId!==f)return;
-  for(const p of Object.keys(m))grPz.veri[p]={liste:[...m[p].values()],ilk:ilk[p]||0};
-  grPz.yuk="";grPz.surum++;if(view==="genelrapor")render();
-  // Bu cihazda kayıtlı siparişler arşive de yazılır (cihaz başına 6 saatte bir): öteki cihazlar da görür
+  for(const p of Object.keys(PZ_ADLAR)){try{const d=await pzDepo.al(pzDepoAnahtari(p));if(d&&Array.isArray(d.liste)&&d.liste.length){grPz.cihaz[p]=d.liste;grPz.cihazIlk[p]=Number(d.ilk)||0;yaz[p]=d;grPz.zaman=Math.max(grPz.zaman,Number(d.zaman)||0)}}catch(e){}}
+  if(firmaId!==f)return;grPzYansit();if(view==="genelrapor")render();
+  // 3) Sunucudan yalnız yeni gelenler
+  await grPzYeni(true);if(firmaId!==f)return;
+  // 4) Bu cihazdaki son 21 günün siparişleri arşive yazılır (cihaz başına 6 saatte bir): öteki cihazlar da görür
   const A="arv-arsiv-"+f;let son=0;try{son=Number(localStorage.getItem(A))||0}catch(e){}
-  if(sb&&oturum&&Date.now()-son>6*3600000){try{for(const [p,l] of Object.entries(yaz)){if(firmaId!==f)return;const d=await pzDepo.al(pzDepoAnahtari(p));await grArsivYaz(f,p,l,Number(d&&d.ilk)||0)}localStorage.setItem(A,String(Date.now()))}catch(e){}}}
-async function grPzOku(basMs){if(grPz.yuk)return;if(!sb||!oturum||!firmaId){toast("Bunun için internet ve giriş gerekli");return}
+  if(sb&&oturum&&Date.now()-son>6*3600000){const sinir=Date.now()-21*86400000;
+    try{for(const [p,d] of Object.entries(yaz)){if(firmaId!==f)return;await grArsivYaz(f,p,d.liste.filter(s=>Number(s.siparisTarihi)>=sinir),Number(d.ilk)||0)}localStorage.setItem(A,String(Date.now()));grPzYeni(true)}catch(e){}}}async function grPzOku(basMs){if(grPz.yuk)return;if(!sb||!oturum||!firmaId){toast("Bunun için internet ve giriş gerekli");return}
   const f=firmaId;let bagli=[],n=0;const hata=[];grPz.yuk="Bağlı pazaryerleri okunuyor…";render();
   try{const {data}=await sb.rpc("pazaryeri_hesap_durum",{p_firma:f});bagli=(data||[]).map(x=>x.pazaryeri)}catch(e){}
   for(const p of PZ_SIRA.filter(p=>bagli.includes(p))){if(firmaId!==f){grPz.yuk="";return}grPz.yuk=PZ_ADLAR[p]+" siparişleri okunuyor…";render();
     try{const R=await pzSiparisleriOku(basMs,false,p),l=(R.liste||[]).filter(s=>Number(s.siparisTarihi)>=basMs);grPz.yuk=PZ_ADLAR[p]+" arşive yazılıyor…";render();
-      n+=await grArsivYaz(f,p,l,basMs);const mm=new Map(((grPz.veri[p]||{}).liste||[]).map(s=>[String(s.paketId),s]));for(const s of l)mm.set(String(s.paketId),s);
-      grPz.veri[p]={liste:[...mm.values()],ilk:Math.min(basMs,(grPz.veri[p]||{}).ilk||basMs)}}
+      n+=await grArsivYaz(f,p,l,basMs);const mm=grPz.m[p]=grPz.m[p]||new Map();for(const s of l)mm.set(String(s.paketId),s);
+      grPz.ilk[p]=Math.min(basMs,grPz.ilk[p]||basMs);grPzYansit()}
     catch(e){hata.push(PZ_ADLAR[p]);grPz.veri[p]={...(grPz.veri[p]||{liste:[]}),hata:e.message||String(e)}}}
-  grPz.yuk="";pz.yuk="";grPz.zaman=Date.now();grPz.surum++;render();toast(n.toLocaleString("tr-TR")+" sipariş arşive yazıldı"+(hata.length?" · okunamayan: "+hata.join(", "):""))}function grPazaryeri(D){if(grPz.firma!==firmaId||!grPz.acildi)return `<div class="empty">Pazaryeri sipariş arşivi açılıyor…</div>`;
+  grPz.yuk="";pz.yuk="";grPz.zaman=Date.now();grPz.surum++;await grArsivSakla(f);render();toast(n.toLocaleString("tr-TR")+" sipariş arşive yazıldı"+(hata.length?" · okunamayan: "+hata.join(", "):""))}function grPazaryeri(D){if(grPz.firma!==firmaId||!grPz.acildi)return `<div class="empty">Pazaryeri sipariş arşivi açılıyor…</div>`;
   const a=new Date(D.bas+"T00:00:00").getTime(),b=new Date(D.bit+"T00:00:00").getTime()+86400000,v=grPz.veri||{};
   const satir=[],tum=[],eksik=[];for(const [p,d] of Object.entries(v)){if(!grKanalUyar(PZ_ADLAR[p]))continue;const l=(d.liste||[]).filter(s=>{const t=Number(s.siparisTarihi);return t>=a&&t<b});if(d.ilk&&d.ilk>a+86400000)eksik.push(PZ_ADLAR[p]);tum.push(...l.map(s=>({...s,_p:p})));satir.push({p,o:pzRaporOzet(l),hata:d.hata})}
   const T=pzRaporOzet(tum),yz=(x,y)=>y?grYuzde(x/y*100):"—";
@@ -4999,7 +5013,7 @@ function grFinans(D){const o=donemOzet(h=>(h.tarih||"")>=D.bas&&(h.tarih||"")<=D
     <section class="panel"><h2>Satışlar kanala göre (muhasebe kayıtları)</h2>${grBarlar(bl(kan).map(x=>({ad:x.ad,ciro:x.v})),"ciro","Bu dönemde satış kaydı yok.")}</section>
     <section class="panel"><h2>Gider dağılımı</h2>${grBarlar(bl(kat).map(x=>({ad:x.ad,ciro:x.v})),"ciro","Bu dönemde gider kaydı yok.")}</section>
     <div class="muted" style="font-size:.8rem">Bu sekme Gelirler / Giderler kayıtlarından hesaplanır (KDV hariç). Diğer sekmeler ürün satışlarından (KDV dahil) hesaplandığı için rakamlar farklı olabilir.</div>`}
-function vGenelRapor(){if(grPz.firma!==firmaId||!grPz.acildi)setTimeout(grPzAc,0);const D=grDonem(),R=grHesap(D.bas,D.bit),sek=GR_SEKME.some(x=>x[0]===ui.grSekme)?ui.grSekme:"ozet",d=ui.grDonem||"buay";
+function vGenelRapor(){if(grPz.firma!==firmaId||!grPz.acildi||Date.now()-(grPz.yeniZaman||0)>60000)setTimeout(grPzAc,0);const D=grDonem(),R=grHesap(D.bas,D.bit),sek=GR_SEKME.some(x=>x[0]===ui.grSekme)?ui.grSekme:"ozet",d=ui.grDonem||"buay";
   const markalar=[...new Set(state.urunler.map(u=>u.marka||"(Markasız)"))].sort((a,b)=>a.localeCompare(b,"tr")),katlar=[...new Set(state.urunler.map(u=>u.kategori||"(Kategorisiz)"))].sort((a,b)=>a.localeCompare(b,"tr"));
   const yillar=[...new Set([new Date().getFullYear(),...state.stokHareketleri.map(h=>Number(String(h.tarih||"").slice(0,4))).filter(y=>y>2000)])].sort((a,b)=>b-a);
   const opt=(v,ad,sec)=>`<option value="${esc(v)}" ${v===sec?"selected":""}>${esc(ad)}</option>`;
