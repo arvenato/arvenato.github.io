@@ -2142,7 +2142,8 @@ async function efatSenk(elle){
     for(let s=0;s<50;s++){const j=await ist("/giden",{...g,sayfa:s},120000);const a=j.efatura&&j.efatura.kod===200?j.efatura.yanit||{}:null,b=j.earsiv&&j.earsiv.kod===200?j.earsiv.yanit||{}:null;
       if(a)gidenEf.push(...(a.content||[]));if(b)gidenEa.push(...(b.content||[]));if(!((a&&s+1<(a.totalPageCount||1))||(b&&s+1<(b.totalPageCount||1))))break}
     if(firmaId!==f||efatProfil()!==prof)return; // okuma sırasında firma değişti: hiçbir şey kaydedilmez, sonraki turda yeniden alınır
-    const yeni=l=>l.filter(v=>v.no&&v.tarih&&v.toplam>0&&!state.faturalar.some(f=>(v.ettn&&f.ettn===v.ettn)||f.no===v.no));
+    const iptalli=new Set(Object.entries(state.ayarEk||{}).filter(([a,v])=>a.startsWith("tyfat-")&&v&&v.iptal).map(([,v])=>v.uuid));/* v376: iptal edilen iade faturası yeniden alınmaz */
+    const yeni=l=>l.filter(v=>v.no&&v.tarih&&v.toplam>0&&!(v.ettn&&iptalli.has(v.ettn))&&!state.faturalar.some(f=>(v.ettn&&f.ettn===v.ettn)||f.no===v.no));
     const gelen=yeni(gelenHam.filter(x=>efatGecerli(x,true)).map(x=>efatKayit(x,true)));
     // Kesilen faturaların hepsi alınır. Firmalara (10 haneli VKN) kesilenler cariye açık hesap işlenir;
     // şahıslara / nihai tüketiciye (11 haneli TCKN, 11111111111 dahil) kesilenler cari açılmadan "ödendi · banka" satış faturası olarak yazılır.
@@ -9360,7 +9361,8 @@ function pzIptalDugme(s,k){
 /* v323: Siparişin faturası kesildi mi (programdaki satış faturası, e-Fatura kaydı, pazaryerindeki fatura no ya da Faturalandı durumu) + Fatura süzgeci */
 const pzFatKesik=s=>!!(pzSipFatura(s)||s.faturaNo||s.durum==="Invoiced"||(k=>k&&k.ortam==="canli")(pzFatKayit(s.paketId)));
 const pzFatSuz=s=>!ui.pzFat||(ui.pzFat==="var"?pzFatKesik(s):!pzFatKesik(s)&&!/Cancelled|Returned|UnSupplied/.test(String(s.durum||"")));
-function pzFaturaDugme(s,k){const fat=pzSipFatura(s),iptal=/Cancelled|Returned|UnSupplied/.test(String(s.durum||""));
+function pzFaturaDugme(s,k){{const ip=pzFatKayit(s.paketId);if(ip&&ip.iptal)return `<span class="chip" title="İade nedeniyle iptal edildi">🧾 ${esc(ip.invoiceId)} · fatura iptal edildi</span>`}
+  const fat=pzSipFatura(s),iptal=/Cancelled|Returned|UnSupplied/.test(String(s.durum||""));
   const kesildi=(ic,ek,act)=>`<button class="small pz-fat-kesildi" type="button" ${act||""} title="${esc(ek||"")}">🧾 Fatura kesildi${ic?` · ${esc(ic)}`:""}</button>`;
   /* v309: Hepsiburada'da gerçek fatura (firma ayarında açıksa): e-Faturam'dan kesilir, PDF linki pakete eklenir */
   if((k==="hepsiburada"||PZ_FAT_GENEL.includes(k))&&pzFatPz(k)){const kay=pzFatKayit(s.paketId),PA=PZ_ADLAR[k]||k;
@@ -9869,13 +9871,13 @@ const PZ_IADE_DURUM={WaitingInAction:"Onay bekliyor",AwaitingAction:"Onay bekliy
 async function pzIadeYukle(){if(pzIade.yuk||!sb||!firmaId)return;const f=firmaId;pzIade.yuk=true;pzIade.hata="";if(pzIade.firma!==f){pzIade.liste=[];pzIade.firma=f}
   try{const bagli=(_anaPz.firma===f&&_anaPz.bagli)||await pzBagliAl();const ps=PZ_IADE_PZ.filter(k=>(bagli||[]).includes(k)),h=[];
     await Promise.all(ps.map(async k=>{try{const r=await pzCagir({islem:"iadeListe",pazaryeri:k,baslangic:Date.now()-30*86400000,bitis:Date.now()});if(firmaId!==f)return;pzIade.liste=[...pzIade.liste.filter(x=>x.pazaryeri!==k),...(r.iadeler||[])].sort((a,b)=>(b.aksiyon-a.aksiyon)||(Number(b.tarih)-Number(a.tarih)));if(view==="pazaryeri")renderSonra();if(r.not)h.push(PZ_ADLAR[k]+": "+r.not)}catch(e){h.push(PZ_ADLAR[k]+": "+(e.message||e))}}));
-    if(firmaId!==f)return;pzIade.hata=h.join(" · ");pzIade.zaman=Date.now()}
+    if(firmaId!==f)return;pzIade.hata=h.join(" · ");pzIade.zaman=Date.now();await pzIFHazirla().catch(e=>console.warn("pzIF",e))}
   finally{pzIade.yuk=false;if(view==="pazaryeri")renderSonra()}}
 function pzIadeHtml(){if(pzIade.firma!==firmaId||!pzIade.zaman&&!pzIade.yuk)setTimeout(()=>pzIadeYukle(),0);
   const sahip=firmaRol==="sahip"&&!state.readonly,onayVar=!state.readonly,l1=pzIade.liste.filter(x=>pzIade.filtre!=="aksiyon"||x.aksiyon),l=pzOzelFiltre.iade?l1.filter(x=>x.pazaryeri===pzOzelFiltre.iade):l1;
   return `<div class="section-head"><h2 style="color:#d32f2f">↩️ İadeler</h2><div class="filters"><select data-iadefiltre="1" aria-label="İade filtresi"><option value="aksiyon" ${pzIade.filtre==="aksiyon"?"selected":""}>Onay bekleyenler (${pzIade.liste.filter(x=>x.aksiyon).length})</option><option value="tum" ${pzIade.filtre==="tum"?"selected":""}>Son 30 günün bütün iadeleri (${pzIade.liste.length})</option></select><button class="small" type="button" data-act="pzIadeYenile" ${pzIade.yuk?"disabled":""}>${pzIade.yuk?"⏳ Okunuyor…":"↻ Yenile"}</button></div></div>
     <div class="muted" style="font-size:.8rem">Bütün pazaryerlerinin iadeleri. Trendyol ve Hepsiburada'da <b>Onayla</b> iadeyi kabul eder (müşteriye para iadesi yapılır); <b>Reddet</b> pazaryerine ret talebi gönderir. İkisi de geri alınamaz. Diğer pazaryerlerinde onay kendi panelinden verilir. Amazon'da yalnız para iadesi yapılmış olanlar görünür.${sahip?"":" Reddetme yalnız firma sahibi hesabıyla yapılabilir."}</div>
-    ${pzIade.hata?`<div class="err" style="font-size:.82rem">${esc(pzIade.hata)}</div>`:""}
+    ${pzIade.hata?`<div class="err" style="font-size:.82rem">${esc(pzIade.hata)}</div>`:""}${pzIFHtml()}
     ${l1.length?pzOzelFiltreHtml("iade",l1.map(x=>x.pazaryeri)):""}
     ${l.length?`<div class="tscroll"><table><thead><tr><th style="width:170px">İade</th><th style="width:150px">Müşteri</th><th style="min-width:300px">Ürün ve sebep</th><th>Durum</th><th></th></tr></thead><tbody>
       ${l.map(x=>`<tr class="${x.kalemler.length>1?"sip-coklu":""}"><td style="font-size:.8rem;white-space:normal">${pzRozet(x.pazaryeri)} <b>${pzSipNoLink(x.pazaryeri,x.siparisNo)}</b><div class="muted">iade ${esc(x.iadeId)}${x.tarih?" · "+pzTarih(x.tarih):""}</div>${x.kargo||x.kargoTakip?`<div class="muted">🚚 ${esc([x.kargo,x.kargoTakip].filter(Boolean).join(" "))}</div>`:""}</td>
@@ -9884,6 +9886,105 @@ function pzIadeHtml(){if(pzIade.firma!==firmaId||!pzIade.zaman&&!pzIade.yuk)setT
         <td>${x.tur&&x.tur!=="Return"?`<div style="font-size:.78rem;font-weight:700;color:#d32f2f">${esc(PZ_IADE_TUR[x.tur]||x.tur)}</div>`:""}<span class="chip ${x.aksiyon?"alis":""}">${esc((x.durum==="Ozon"&&x.durumYazi)||PZ_IADE_DURUM[x.durum]||x.durumYazi||x.durum||"")}</span>${x.sonTarih&&x.aksiyon?`<div style="font-size:.75rem;color:var(--neg,#c0392b)">${x.pazaryeri==="trendyol"||x.pazaryeri==="idefix"?"otomatik onay":"son gün"} ${pzTarih(x.sonTarih)}</div>`:""}</td>
         <td><div class="sip-islem">${x.aksiyon&&!PZ_IADE_ONAY.includes(x.pazaryeri)&&pzSipPanel(x.pazaryeri,x.siparisNo)?`<a href="${esc(pzSipPanel(x.pazaryeri,x.siparisNo))}" target="_blank" rel="noopener" style="font-size:.8rem;font-weight:700">Panelde onayla ↗</a>`:""}${onayVar&&x.aksiyon&&PZ_IADE_ONAY.includes(x.pazaryeri)?`<button class="small primary" type="button" data-act="pzIadeOnay" data-pz="${esc(x.pazaryeri)}" data-id="${esc(x.iadeId)}">✔ Onayla</button>`:""}${sahip&&x.aksiyon&&PZ_IADE_ONAY.includes(x.pazaryeri)?`<button class="small danger" type="button" data-act="pzIadeRed" data-pz="${esc(x.pazaryeri)}" data-id="${esc(x.iadeId)}">✖ Reddet</button>`:""}</div></td></tr>`).join("")}
     </tbody></table></div>`:`<div class="empty">${pzIade.yuk?"⏳ İadeler okunuyor…":pzIade.filtre==="aksiyon"?"Onay bekleyen iade yok.":"Son 30 günde iade yok."}</div>`}`}
+/* v376 (kullanıcı 2026-12-22: "onaylanan iadelerin faturaları otomatik iptal edilsin"): İADE FATURALARI
+   Pazaryerinde kabul edilmiş iadesi olan ve faturası programdan kesilmiş (ayar/tyfat-<paket>, canlı) siparişler listelenir.
+   UYGUN = e-Arşiv + siparişin tamamı iade + tek paket / tek fatura + kesimden beri 8 gün dolmamış. Diğerleri "elle bakılacak".
+   İptal köprüden (/iptal, sürüm 1.7) e-Faturam'a gider ve GERİ ALINAMAZ. Otomatik iptal ayar/pzIadeFat.oto ile açılır; varsayılan KAPALI.
+   İptal edilen kayıt silinmez (tyfat-….iptal), bu yüzden fatura ikinci kez kesilmez ve e-Faturam'dan yeniden içeri alınmaz. */
+const PZ_IF_SURE=8*86400000-6*3600000; // yasal süre 8 gün; 6 saat pay bırakılır, süre kesim anından sayılır (en erken başlangıç)
+const pzIF={l:[],firma:null,zaman:0,is:false,hata:"",oto:false};
+const pzIFKabul=d=>/^(Accepted|Refunded)$/.test(String(d||""));
+const pzIFAyar=()=>((state.ayarEk||{}).pzIadeFat)||{};
+/* Saf karar: k={kay,kilit}, iadeler=o siparişin iade kayıtları, paketler=arşivdeki paketler, fatSay=siparişteki canlı fatura sayısı */
+function pzIFKarar(k,iadeler,paketler,fatSay,simdi){const y=k.kay,son=Number(y.zaman)+PZ_IF_SURE,o={son},el=n=>({...o,durum:"elle",neden:n});
+  if(y.iptal)return {...o,durum:"iptal",neden:""};
+  const kl=[];for(const x of iadeler)for(const q of x.kalemler||[])if(pzIFKabul(q.durum||x.durum))kl.push({q,x});
+  if(!kl.length)return null;
+  if(k.kilit)return el(k.kilit.durum==="belirsiz"?"İptal sonucu belirsiz: e-Faturam'dan kontrol edilecek":"İptal işlemi sürüyor");
+  if(y.tip!=="EARSIV")return el("e-Fatura: programdan iptal edilemez, muhasebeciye sorun");
+  if(!/^[0-9a-f-]{36}$/i.test(String(y.uuid||"")))return el("Faturanın e-Faturam numarası (ETTN) kayıtlı değil");
+  if(fatSay!==1)return el("Bu siparişe birden fazla fatura kesilmiş");
+  if(paketler.length!==1)return el(paketler.length?"Sipariş birden fazla pakete bölünmüş":"Sipariş arşivde bulunamadı, adet karşılaştırılamadı");
+  const sat=paketler[0].satirlar||[],top=sat.reduce((a,s)=>a+(Number(s.adet)||0),0),iade=kl.reduce((a,{q})=>a+(Number(q.adet)||0),0);
+  if(!(top>0))return el("Siparişteki ürün adedi bilinmiyor");
+  if(iade<top)return el(`Kısmi iade: ${top} üründen ${iade} tanesi iade`);
+  if(iade>top)return el(`İade adedi (${iade}) siparişten (${top}) fazla görünüyor`);
+  if(iadeler.some(x=>x.pazaryeri==="hepsiburada"&&(x.tur&&x.tur!=="Return"||!/refund/i.test(String(x.sonuc||"")))))return el("Hepsiburada talebi: para iadesi ile sonuçlandığı doğrulanamadı");
+  // Yalnız para iadesi bilgisi gelenlerde (Amazon, Shopify) tutar da tam olmalı: kısmi para iadesi tam iade sayılmaz
+  if(kl.some(({q,x})=>(q.durum||x.durum)==="Refunded")){const t=kl.reduce((a,{q})=>a+(Number(q.fiyat)||0),0),h=Number(paketler[0].toplam)||Number(y.toplam)||0;if(!(t>=h*0.99))return el(`Para iadesi (${money(t)}) sipariş tutarından (${money(h)}) az`)}
+  if(simdi>son)return el("8 günlük iptal süresi geçti");
+  return {...o,durum:"uygun",neden:""}}
+async function pzIFHazirla(){if(!sb||!firmaId)return;const f=firmaId,ek=state.ayarEk||{};
+  const ky=Object.entries(ek).filter(([a,v])=>a.startsWith("tyfat-")&&v&&v.ortam==="canli"&&v.siparisNo&&v.pazaryeri).map(([a,v])=>({pid:a.slice(6),kay:v,kilit:ek["tyfati-"+a.slice(6)]||null}));
+  const an=(p,n)=>p+"|"+String(n),gr=new Map();for(const x of pzIade.liste){const a=an(x.pazaryeri,x.siparisNo);if(!gr.has(a))gr.set(a,[]);gr.get(a).push(x)}
+  const l=ky.filter(k=>gr.has(an(k.kay.pazaryeri,k.kay.siparisNo))),nos=[...new Set(l.map(k=>String(k.kay.siparisNo)))],pk=new Map();
+  try{for(let i=0;i<nos.length;i+=100){const {data,error}=await sb.from("pz_siparis_arsiv").select("pazaryeri,paket_id,veri").eq("firma_id",f).in("veri->>siparisNo",nos.slice(i,i+100));if(error)throw error;
+    for(const r of data||[]){const a=an(r.pazaryeri,r.veri.siparisNo);if(!pk.has(a))pk.set(a,[]);pk.get(a).push(r.veri)}}pzIF.hata=""}
+  catch(e){pzIF.hata="Sipariş arşivi okunamadı: "+errMsg(sbHata(e));return}
+  if(firmaId!==f)return;const out=[];
+  for(const k of l){const a=an(k.kay.pazaryeri,k.kay.siparisNo),ia=gr.get(a),n=ky.filter(q=>an(q.kay.pazaryeri,q.kay.siparisNo)===a).length;const r=pzIFKarar(k,ia,pk.get(a)||[],n,Date.now());if(r)out.push({...k,...r,musteri:k.kay.alici||ia[0].musteri||""})}
+  const s={uygun:0,elle:1,iptal:2};pzIF.l=out.sort((x,y)=>s[x.durum]-s[y.durum]||x.son-y.son);pzIF.firma=f;pzIF.zaman=Date.now()}
+function pzIFHtml(){if(pzIF.firma!==firmaId&&!pzIF.hata)return "";const sahip=firmaRol==="sahip"&&!state.readonly,l=pzIF.l.filter(x=>!(x.durum==="elle"&&x.kay.iadeBakildi));
+  if(!l.length&&!pzIF.hata&&efatProfil()!=="arvenato")return "";const uy=l.filter(x=>x.durum==="uygun").length;
+  return `<details ${uy||l.some(x=>x.durum==="elle")?"open":""} style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0"><summary style="cursor:pointer;font-weight:700">🧾 İadesi kabul edilen siparişlerin faturaları (${l.length})</summary>
+    <div class="muted" style="font-size:.8rem;margin:6px 0">Siparişin tamamı iade edildiyse ve e-Arşiv faturası 8 günü doldurmadıysa iptal edilebilir. Kısmi iade, e-Fatura ve süresi geçenler <b>elle bakılacak</b> olarak kalır. İptal GİB'e bildirilir, geri alınamaz.</div>
+    ${sahip&&efatProfil()==="arvenato"?`<label style="display:flex;gap:8px;align-items:center;font-size:.85rem;margin-bottom:6px"><input type="checkbox" data-iadefatoto="1" ${pzIFAyar().oto?"checked":""}> Uygun olanları <b>otomatik iptal et</b> <span class="muted">(köprünün olduğu bilgisayarda program açıkken)</span></label>`:""}
+    ${pzIF.hata?`<div class="err" style="font-size:.82rem">${esc(pzIF.hata)}</div>`:""}
+    ${l.length?`<div class="tscroll"><table><thead><tr><th>Sipariş</th><th>Fatura</th><th class="num">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${l.map(x=>`<tr><td style="font-size:.82rem;white-space:normal">${pzRozet(x.kay.pazaryeri)} <b>${esc(x.kay.siparisNo)}</b><div class="muted">${esc(x.musteri)}</div></td><td style="font-size:.82rem">${esc(x.kay.invoiceId||"")}<div class="muted">${pzTarih(x.kay.zaman)}</div></td><td class="num">${money(x.kay.toplam)}</td>
+      <td style="font-size:.82rem;white-space:normal">${x.durum==="uygun"?`<span class="chip satis">İptal edilebilir</span><div class="muted">son: ${pzTarih(x.son)}</div>`:x.durum==="iptal"?`<span class="chip">Fatura iptal edildi</span><div class="muted">${pzTarih(x.kay.iptal.zaman)}</div>${x.kay.iptal.not?`<div style="color:#b26a00">${esc(x.kay.iptal.not)}</div>`:""}`:`<span class="chip alis">Elle bakılacak</span><div>${esc(x.neden)}</div>`}${x.kay.iptalHata&&x.durum!=="iptal"?`<div style="color:#c0392b">${esc(x.kay.iptalHata)}</div>`:""}</td>
+      <td>${sahip&&x.durum==="uygun"?`<button class="small danger" type="button" data-act="pzIFIptal" data-id="${esc(x.pid)}" ${pzIF.is?"disabled":""}>Faturayı iptal et</button>`:sahip&&x.durum==="elle"?(x.kilit?`<button class="small" type="button" data-act="pzIFSor" data-id="${esc(x.pid)}" ${pzIF.is?"disabled":""}>e-Faturam'dan kontrol et</button>`:`<button class="small" type="button" data-act="pzIFBakildi" data-id="${esc(x.pid)}" title="Muhasebede işlendi; listeden kaldırır">✓ Bakıldı</button>`):""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Faturası kesilmiş, iadesi kabul edilmiş sipariş yok.</div>`}</details>`}
+// e-Faturam'daki e-Arşiv kaydı: bulunamazsa null
+async function pzIFBul(kay,p){const g=t=>{const d=new Date(t+3*3600000);return d.toISOString().slice(0,10)},q={baslangic:g(kay.zaman-86400000),bitis:g(kay.zaman+86400000)};
+  for(let s=0;s<30;s++){const j=await efkIstek("/giden",{...q,sayfa:s,profil:p},120000),e=j.earsiv;if(!e||e.kod!==200)throw new Error("e-Faturam listesi okunamadı ("+(e&&e.kod)+")");
+    const y=e.yanit||{},x=(y.content||[]).find(v=>String(v.invoiceUuid||"").toLowerCase()===String(kay.uuid).toLowerCase());if(x)return x;if(s+1>=(y.totalPageCount||1))break}
+  return null}
+const pzIFIptalMi=x=>!!(x&&(x.externalCancellationType||/CANCEL|IPTAL|İPTAL/i.test(String(x.gibStatus||""))));
+async function pzIFKopru(p){let d=null;try{d=await efkIstek("/durum",{profil:p},4000)}catch(e){throw new Error("e-Fatura köprüsüne ulaşılamadı. Dükkân bilgisayarında açın.")}
+  if(d.profil!==p||!d.kurulu||d.ortam!=="canli")throw new Error("Köprü bu firmanın canlı hesabıyla açılmadı");if(!(parseFloat(d.surum)>=1.7))throw new Error("Köprü eski sürüm ("+d.surum+"); fatura iptali için 1.7 gerekir")}
+// İptal kesinleşince: kayda işlenir, programdaki satış faturası (ve varsa banka hareketi) yedeği kayda alınarak silinir
+async function pzIFBitir(pid,kay,oto){const f=(state.faturalar||[]).find(v=>v.tur==="satis"&&((kay.uuid&&v.ettn===kay.uuid)||(kay.invoiceId&&v.no===kay.invoiceId))),stoklu=!!(f&&(f.stokIds||[]).length);
+  const ipt={zaman:Date.now(),oto:!!oto,fatura:f||null,hareketler:f?(state.hareketler||[]).filter(h=>(f.hareketIds||[]).includes(h.id)):[],not:stoklu?"Programdaki satış faturası stokla bağlı olduğu için silinmedi; elle bakın":""};
+  const rec={...kay,iptal:ipt};delete rec.iptalHata;await api.setDoc("ayar","tyfat-"+pid,rec);await api.del("ayar","tyfati-"+pid);
+  if(f&&!stoklu)try{await faturaKayitlariniSil(f);await api.del("faturalar",f.id)}catch(e){await api.setDoc("ayar","tyfat-"+pid,{...rec,iptal:{...ipt,not:"Fatura iptal edildi ama programdaki satış faturası silinemedi; elle silin"}})}}
+async function pzIFIptalEt(pid,oto){const f0=firmaId,p=efatProfil(),r0=pzIF.l.find(x=>x.pid===pid);if(!r0||r0.durum!=="uygun")throw new Error("Bu fatura iptale uygun değil");if(p!=="arvenato")throw new Error("Fatura iptali yalnız Arvenato hesabında yapılır");
+  if(Date.now()>r0.son)throw new Error("8 günlük süre doldu");await pzIFKopru(p);const kid="tyfati-"+pid,T=()=>sb.from("kayitlar");
+  // 1) Veritabanından son durum (başka cihazda iptal edilmiş olabilir)
+  const {data,error}=await T().select("id,veri").eq("firma_id",f0).eq("koleksiyon","ayar").in("id",["tyfat-"+pid,kid]);if(error)throw new Error("Kayıtlar okunamadı, iptal edilmedi");
+  const kay=((data||[]).find(x=>x.id==="tyfat-"+pid)||{}).veri;if(!kay||kay.iptal||(data||[]).some(x=>x.id===kid)||kay.uuid!==r0.kay.uuid)throw new Error("Kayıt başka bir ekranda değişmiş; yenileyin");
+  // 2) e-Faturam'daki fatura gerçekten bu mu
+  const x=await pzIFBul(kay,p);if(!x)throw new Error("Fatura e-Faturam listesinde bulunamadı, iptal edilmedi");if(pzIFIptalMi(x)){await pzIFBitir(pid,kay,oto);return "e-Faturam'da zaten iptalmiş, kayda işlendi"}
+  if(String(x.invoiceId||"")!==String(kay.invoiceId||""))throw new Error("e-Faturam'daki fatura numarası farklı, iptal edilmedi");
+  if(!kay.doviz&&Math.abs(Math.round(Number(x.payableAmount??x.taxInclusiveAmount)||0)-Math.round(Number(kay.toplam)*100))>1)throw new Error("e-Faturam'daki tutar farklı, iptal edilmedi");
+  if(firmaId!==f0)throw new Error("Firma değişti, iptal edilmedi");
+  // 3) Kilit, sonra iptal
+  const kv={durum:"iptalediliyor",zaman:Date.now(),siparisNo:kay.siparisNo,invoiceId:kay.invoiceId};{const {error}=await T().insert({firma_id:f0,koleksiyon:"ayar",id:kid,veri:kv,guncelleme:new Date().toISOString()});if(error)throw new Error("Kilit alınamadı, iptal edilmedi")}
+  yerelUygula("ayar",kid,kv);let r=null,h="";try{r=await efkIstek("/iptal",{tip:"EARSIV",uuid:kay.uuid,onay:"IPTAL",ref:kay.invoiceId,profil:p},100000)}catch(e){h=String(e&&e.message||e)}
+  const kod=Number(r&&r.kod)||0;
+  if(kod>=200&&kod<300&&r.ortam==="canli"){await pzIFBitir(pid,kay,oto);return "Fatura iptal edildi"}
+  if(kod>=400&&kod<500&&kod!==408){const m="e-Faturam iptali kabul etmedi ("+kod+"): "+pzFaturaHatasi(r.yanit);await api.setDoc("ayar","tyfat-"+pid,{...kay,iptalHata:m.slice(0,300)});await api.del("ayar",kid);throw new Error(m)}
+  await api.setDoc("ayar",kid,{...kv,durum:"belirsiz",hata:(h||"kod "+kod).slice(0,300)});throw new Error("İptal sonucu belirsiz ("+(h||kod)+"). “e-Faturam'dan kontrol et” ile bakın")}
+// Belirsiz kalan iptal: e-Faturam'da iptal görünüyorsa kayda işlenir; görünmüyorsa (en az 10 dk sonra) kilit kalkar, yeniden denenebilir
+async function pzIFSor(pid){const p=efatProfil(),kay=(state.ayarEk||{})["tyfat-"+pid],kv=(state.ayarEk||{})["tyfati-"+pid];if(!kay||!kv||p!=="arvenato")return "Kayıt bulunamadı";await pzIFKopru(p);
+  const x=await pzIFBul(kay,p);if(!x)throw new Error("Fatura e-Faturam listesinde bulunamadı");if(pzIFIptalMi(x)){await pzIFBitir(pid,kay,false);return "Fatura iptal edilmiş, kayda işlendi"}
+  if(Date.now()-Number(kv.zaman)<10*60000)return "e-Faturam'da henüz iptal görünmüyor; 10 dakika sonra tekrar bakın";await api.del("ayar","tyfati-"+pid);return "e-Faturam'da iptal görünmüyor; yeniden deneyebilirsiniz"}
+async function pzIFCalis(is){if(pzIF.is)return;pzIF.is=true;render();try{toast(await is())}catch(e){toast(e.message||String(e))}finally{pzIF.is=false;await pzIFHazirla().catch(()=>{});render()}}
+function pzIFTik(a,pid){const x=pzIF.l.find(q=>q.pid===pid);if(!x||state.readonly||firmaRol!=="sahip")return;
+  if(a==="pzIFIptal"){if(!confirm(`${x.kay.invoiceId} numaralı e-Arşiv fatura İPTAL edilecek.\n\nSipariş: ${PZ_ADLAR[x.kay.pazaryeri]||x.kay.pazaryeri} ${x.kay.siparisNo}\nTutar: ${money(x.kay.toplam)}\n\nİptal GİB'e bildirilir ve GERİ ALINAMAZ. Devam edilsin mi?`))return;pzIFCalis(()=>pzIFIptalEt(pid,false))}
+  else if(a==="pzIFSor")pzIFCalis(()=>pzIFSor(pid));
+  else if(a==="pzIFBakildi")pzIFCalis(async()=>{await api.setDoc("ayar","tyfat-"+pid,{...x.kay,iadeBakildi:Date.now()});return "Listeden kaldırıldı"})}
+document.addEventListener("change",async e=>{const s=e.target.closest&&e.target.closest("[data-iadefatoto]");if(!s)return;
+  if(s.checked&&!confirm("Bundan sonra uygun e-Arşiv faturalar SORMADAN iptal edilir (tam iade, 8 gün içinde). İptal geri alınamaz. Açılsın mı?")){s.checked=false;return}
+  try{await api.setDoc("ayar","pzIadeFat",{...pzIFAyar(),oto:s.checked,zaman:Date.now()});toast(s.checked?"Otomatik iptal açıldı":"Otomatik iptal kapatıldı")}catch(err){toast(errMsg(err))}render()});
+// Otomatik tur: 15 dakikada bir, köprüsü olan bilgisayarda; bir turda en fazla 5 fatura. Bir hata çıkarsa tur durur
+async function pzIFOtoTur(){if(pzIF.oto||pzIF.is||!pzIFAyar().oto||state.readonly||firmaRol!=="sahip"||!api||!firmaId||efatProfil()!=="arvenato")return;
+  const ka="arv-iadefat-kilit-"+firmaId;try{if(Date.now()-(Number(localStorage.getItem(ka))||0)<14*60000)return;localStorage.setItem(ka,String(Date.now()))}catch(e){}
+  pzIF.oto=true;const f0=firmaId;
+  try{try{await pzIFKopru("arvenato")}catch(e){return}
+    if(pzIade.firma!==f0||Date.now()-pzIade.zaman>55*60000)await pzIadeYukle();if(firmaId!==f0||pzIade.yuk)return;await pzIFHazirla();
+    for(const x of pzIF.l.filter(q=>q.durum==="uygun"&&!q.kay.iptalHata).slice(0,5)){if(firmaId!==f0||!pzIFAyar().oto||pzIF.is)break;pzIF.is=true;try{await pzIFIptalEt(x.pid,true);toast("İade faturası iptal edildi: "+x.kay.invoiceId)}catch(e){console.warn("pzIFOto",e);break}finally{pzIF.is=false}}
+    if(firmaId===f0)await pzIFHazirla()}
+  finally{pzIF.oto=false;if(view==="pazaryeri")renderSonra()}}
+if(!window._pzIFZ)window._pzIFZ=setInterval(()=>{pzIFOtoTur().catch(e=>console.warn("pzIFOtoTur",e))},15*60000);
 // v276: müşterinin iade fotoğrafları Trendyol API'sinde yok; yalnız satıcı panelinde görünür → siparişin iade sayfası yeni sekmede açılır
 function pzIadeResimLink(x){if(x.pazaryeri!=="trendyol"||!x.siparisNo)return "";
   return `<a href="https://partner.trendyol.com/orders/claims?orderNumber=%22${encodeURIComponent(x.siparisNo)}%22&page=0" target="_blank" rel="noopener" title="Müşterinin yüklediği resimler Trendyol satıcı panelinde (Görsel 1, 2, 3) görünür" style="margin-top:5px;display:inline-block;padding:3px 10px;border-radius:6px;font-size:.8rem;font-weight:700;color:#f27a1a;border:1px solid color-mix(in srgb,#f27a1a 45%,transparent);text-decoration:none">📷 Müşteri resimleri · Trendyol paneli ↗</a>`}
@@ -10589,6 +10690,7 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="pzGeciken"){pz.sekme="geciken";pz.hata="";render()}
   else if(a==="pzIadeler"){pz.sekme="iadeler";pz.hata="";render()}
   else if(a==="pzIadeYenile"){pzIadeYukle();render()}
+  else if(a==="pzIFIptal"||a==="pzIFSor"||a==="pzIFBakildi")pzIFTik(a,b.dataset.id);
   else if(a==="pzIadeOnay"){pzIadeOnay(b.dataset.pz,b.dataset.id)}
   else if(a==="pzIadeRed"){pzIadeRedModal(b.dataset.pz,b.dataset.id)}
   else if(a==="pzGecIptal"){pzPaketModal(b.dataset.id,b.dataset.pz)}
