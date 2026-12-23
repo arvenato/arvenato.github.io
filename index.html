@@ -3204,7 +3204,7 @@ function vStok(){
     <div id="pzIlanBilgi">${pzIlanBilgi()}</div>
     ${!ro&&urunSecim.size?`<div class="toplu-bar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--accent-soft,rgba(23,98,77,.08));border:1px solid var(--accent,#17624d)">
       <b>${urunSecim.size.toLocaleString("tr-TR")} ürün seçildi</b>${(()=>{const gor=new Set(list.map(u=>u.id));const disarida=[...urunSecim].filter(id=>!gor.has(id)).length;return disarida?` <span class="neg" style="font-size:.85rem">⚠ ${disarida.toLocaleString("tr-TR")} tanesi bu listede görünmüyor (önceki aramadan kalmış)</span> <button class="small" data-act="uSecimListe" type="button">Yalnız bu listedekileri bırak</button>`:""})()}<span style="flex:1"></span>
-      <button class="small" data-act="uToplu" data-id="kategori" type="button">Kategori</button><button class="small" data-act="uToplu" data-id="marka" type="button">Marka</button>
+      <button class="small" data-act="uToplu" data-id="kategori" type="button">Kategori</button><button class="small" data-act="uToplu" data-id="marka" type="button">Marka</button><button class="small" data-act="uToplu" data-id="mensei" type="button" title="Seçili ürünlerin üretildiği ülkeyi değiştirir">Menşei</button>
       <button class="small" data-act="uToplu" data-id="kdv" type="button">KDV</button><button class="small" data-act="uToplu" data-id="birim" type="button">Birim</button>
       <button class="small" data-act="uToplu" data-id="stok" type="button">Stok (ekle / çıkar / eşitle)</button>
       ${firmaRol==="sahip"&&sb?`<button class="small primary" data-act="pzTopluAc" type="button" title="Seçili ürünleri bağlı pazaryerlerinde açar (önce hazır mı tablosu ve onay)">🚀 Pazaryerlerinde aç</button><button class="small primary" data-act="pzTopluGuncelle" type="button" title="Seçili ürünlerin pazaryerinde zaten açık olan ilanlarını programdaki bilgilerle günceller: ad, açıklama, görseller, özellikler, fiyat, stok (önce tablo ve onay)">🔄 Pazaryerlerinde güncelle</button>`:""}
@@ -3254,6 +3254,7 @@ function urunForm(existing){
       <div class="field"><label for="sBirim">Birim</label><select id="sBirim">${BIRIMLER.map(b=>`<option ${u.birim===b?"selected":""}>${b}</option>`).join("")}</select></div>
       <div class="field"><label for="sAcilis">${existing?"Açılış stoku":"Mevcut stok miktarı"}</label><input id="sAcilis" type="number" step="1" inputmode="decimal" value="${esc(u.acilis)}" placeholder="0"></div>
       <div class="field"><label for="sKritik">Kritik stok seviyesi</label><input id="sKritik" type="number" step="1" min="0" inputmode="decimal" value="${esc(u.kritik)}" placeholder="Örn. 10"></div>
+      <div class="field"><label for="sMensei">Menşei (üretildiği ülke)</label><select id="sMensei">${menseiSecenek(existing?u.mensei:MENSEI_YENI,existing&&!u.mensei?"Seçilmedi"+(menseiGiden(u)?" · şu an giden: "+menseiAd(menseiGiden(u)):""):"")}</select></div>
     </div>
     <div id="sKar" class="muted" style="font-size:.82rem"></div>
     <div class="field"><label>Görseller <span class="muted" style="font-weight:400">(en fazla 8; ilki ana görsel — pazaryerlerine ürün açarken kullanılır; sırayı değiştirmek için görseli tutup sürükleyin)</span></label>
@@ -3312,11 +3313,11 @@ function urunForm(existing){
         +`<div style="font-size:.76rem;margin-top:2px">Komisyon, kargo ve hedef kâr “Kâr hesabı” sekmesinden ayarlanır.</div>`;
       const bt=el.querySelector("#sKarUygula");if(bt)bt.onclick=()=>{root.querySelector("#sSatis").value=enY;karCiz()}};
     root.querySelector("#sAlis").addEventListener("input",karCiz);root.querySelector("#sSatis").addEventListener("input",karCiz);root.querySelector("#sKdv").addEventListener("change",karCiz);karCiz();
-    let pzOz=JSON.parse(JSON.stringify(u.pzOzellik||{})),pzAcik="";
+    let pzOz=JSON.parse(JSON.stringify((existing?u:menseiYeni(u)).pzOzellik||{})),pzAcik="";
     // Paket adetleri: 2 ve üstü kaydedilir (1 / boş = tek ürün)
     const pkOku=()=>{const o={};for(const p of ["trendyol","hepsiburada","n11","amazon","pazarama","idefix","shopify"]){const el=root.querySelector("#sPk_"+p);const k=Math.floor(Number(el&&el.value)||0);if(k>1)o[p]=Math.min(k,1000)}return o};
-    const formU=()=>({ad:fv("sAd"),kod:fv("sKod"),barkod:fv("sBarkod"),satisFiyat:Number(fv("sSatis")),kdvOran:Number(fv("sKdv")),miktar:existing?stokMiktar(existing):Number(fv("sAcilis"))||0,gorseller,aciklama:fv("sAcik"),desi:Number(fv("sDesi"))>0?Number(fv("sDesi")):1,kategori:fv("sKat"),marka:fv("sMarka"),pzOzellik:pzOz,pzPaket:pkOku()});
-    const pzDurumHtml=(f,p)=>{const ek=pzHazirlik(f,p);return ek.length?`<span class="neg">Eksik: ${esc(ek.join(", "))}</span>`:`<span style="color:var(--accent,#17624d);font-weight:600">Hazır ✓</span>${pzMenseiBos(f,p)?` <span class="muted" title="Trendyol bazı kategorilerde menşeisiz ürünü kabul etmiyor; Özellikler düğmesinden yazabilirsiniz">· menşei boş, Trendyol geri çevirebilir</span>`:""}`};
+    const formU=()=>({ad:fv("sAd"),kod:fv("sKod"),barkod:fv("sBarkod"),satisFiyat:Number(fv("sSatis")),kdvOran:Number(fv("sKdv")),miktar:existing?stokMiktar(existing):Number(fv("sAcilis"))||0,gorseller,aciklama:fv("sAcik"),desi:Number(fv("sDesi"))>0?Number(fv("sDesi")):1,kategori:fv("sKat"),marka:fv("sMarka"),mensei:fv("sMensei"),pzOzellik:pzOz,pzPaket:pkOku()});
+    const pzDurumHtml=(f,p)=>{const ek=pzHazirlik(f,p);return ek.length?`<span class="neg">Eksik: ${esc(ek.join(", "))}</span>`:`<span style="color:var(--accent,#17624d);font-weight:600">Hazır ✓</span>${pzMenseiBos(f,p)?` <span class="muted" title="Trendyol bazı kategorilerde menşeisiz ürünü kabul etmiyor; yukarıdaki Menşei alanından seçin">· menşei boş, Trendyol geri çevirebilir</span>`:""}`};
     const pzDurum=()=>{const f=formU();for(const p of PZ_ACMA){const d=root.querySelector(`[data-pzdurum="${p}"]`);if(d)d.innerHTML=pzDurumHtml(f,p)}};
     pzGuncelle=pzDurum;
     const pzCiz=()=>{const f=formU();
@@ -3341,7 +3342,7 @@ function urunForm(existing){
       finally{pzTakipVar=false}};
     const pzAcHazirla=async b=>{const alan=root.querySelector("#sPzOn"),u0=state.urunler.find(x=>x.id===existing.id);if(!u0){alan.innerHTML=`<div class="err">Önce ürünü kaydedin.</div>`;return}
       const f=formU(),j=x=>JSON.stringify(x||null);
-      const fark=["ad","kod","barkod","kategori","marka","aciklama"].some(k=>String(f[k]??"").trim()!==String(u0[k]??"").trim())||Number(f.satisFiyat)!==Number(u0.satisFiyat)||Number(f.kdvOran)!==Number(u0.kdvOran)||(Number(f.desi)||1)!==(Number(u0.desi)||1)||j(f.gorseller)!==j(u0.gorseller||[])||j(f.pzOzellik)!==j(u0.pzOzellik||{});
+      const fark=["ad","kod","barkod","kategori","marka","aciklama","mensei"].some(k=>String(f[k]??"").trim()!==String(u0[k]??"").trim())||Number(f.satisFiyat)!==Number(u0.satisFiyat)||Number(f.kdvOran)!==Number(u0.kdvOran)||(Number(f.desi)||1)!==(Number(u0.desi)||1)||j(f.gorseller)!==j(u0.gorseller||[])||j(f.pzOzellik)!==j(u0.pzOzellik||{});
       if(fark){alan.innerHTML=`<div class="err">Kartta kaydedilmemiş değişiklik var. Önce <b>Kaydet</b>'e basıp ürünü yeniden açın.</div>`;return}
       b.disabled=true;alan.innerHTML=`<div class="muted">Hazırlanıyor…</div>`;const uu={...u0,miktar:stokMiktar(u0)},hazir=[],k=pzAcKayit();
       for(const p of PZ_ACMA){let r;try{r=await pzUrunGovde(uu,p)}catch(err){r={ek:[err.message||String(err)],govde:null}}
@@ -3369,9 +3370,9 @@ function urunForm(existing){
     const pzOzYukle=async p=>{const alan=root.querySelector(`[data-pzozalan="${p}"]`);const e=pzEsKat(fv("sKat"),p);if(!alan||!e)return;
       let l;try{l=await pzOzellikler(p,e.id)}catch(err){alan.innerHTML=`<div class="err">${esc(err.message||String(err))}</div>`;return}
       if(pzAcik!==p||!alan.isConnected)return;
-      const z=l.filter(o=>(o.zorunlu||pzMenseiOz(o,p))&&!pzMarkaOz(o)),mev=pzOz[p]||{};alan._oz=z;
+      const z=l.filter(o=>o.zorunlu&&!pzMarkaOz(o)&&!pzMenseiOz(o,p)),mev=pzOz[p]||{};alan._oz=z;
       alan.innerHTML=z.length?`<div class="grid2">${z.map(o=>{const v=(mev[o.id]||{}).deger||"",vs=((e.ozellik||{})[o.id]||{}).deger||"",dl="pdl_"+p+"_"+String(o.id).replace(/\W/g,"");
-        return `<div class="field"><label for="pzi_${p}_${esc(o.id)}">${esc(o.ad)}${o.serbest?' <span class="muted">· serbest</span>':""}${pzMenseiOz(o,p)&&!o.zorunlu?' <span class="muted">· ürünün üretildiği ülke (TR = Türkiye, CN = Çin)</span>':""}</label><input id="pzi_${p}_${esc(o.id)}" data-pzozi="${p}" data-oid="${esc(o.id)}" list="${dl}" value="${esc(v)}" placeholder="${vs?"varsayılan: "+esc(vs):(o.degerler.length?"Listeden seçin":"Değer yazın")}"><datalist id="${dl}">${pzOzSecenek(o,p)}</datalist></div>`}).join("")}</div>`
+        return `<div class="field"><label for="pzi_${p}_${esc(o.id)}">${esc(o.ad)}${o.serbest?' <span class="muted">· serbest</span>':""}</label><input id="pzi_${p}_${esc(o.id)}" data-pzozi="${p}" data-oid="${esc(o.id)}" list="${dl}" value="${esc(v)}" placeholder="${vs?"varsayılan: "+esc(vs):(o.degerler.length?"Listeden seçin":"Değer yazın")}"><datalist id="${dl}">${pzOzSecenek(o,p)}</datalist></div>`}).join("")}</div>`
         :`<div class="muted">Bu kategoride (marka dışında) zorunlu özellik yok.</div>`};
     pzCiz();
     if(existing&&sb&&PZ_ACMA.some(p=>(pzAcKayit()[p]||{}).durum==="gonderildi"))setTimeout(pzAcTakip,1000);
@@ -3382,7 +3383,7 @@ function urunForm(existing){
         else{const d=o.degerler.find(x=>_norm(x.ad)===_norm(v));if(!d&&!o.serbest&&o.degerler.length){delete m[o.id];t.style.borderColor="var(--neg,#c0392b)";t.title="Listedeki değerlerden birini seçin"}else{m[o.id]={ad:o.ad,degerId:d?d.id:"",deger:d?d.ad:v};t.style.borderColor="";t.title=""}}
         if(!Object.keys(m).length)delete pzOz[p]}
       pzDurum()});
-    root.addEventListener("change",e=>{if(e.target.id==="sKat"||e.target.id==="sMarka")pzCiz()});
+    root.addEventListener("change",e=>{if(e.target.id==="sMensei"){pzOz=menseiYaz({pzOzellik:pzOz},e.target.value).pzOzellik;pzDurum()}if(e.target.id==="sKat"||e.target.id==="sMarka")pzCiz()});
     root.querySelector("#sGorselDosya").addEventListener("change",async ev=>{const dosyalar=[...ev.target.files];ev.target.value="";const du=root.querySelector("#sGorselDurum");
       for(const f of dosyalar){if(gorseller.length>=8){du.textContent="En fazla 8 görsel eklenebilir.";break}
         if(!/^image\/(jpeg|png|webp)$/.test(f.type)){du.textContent=f.name+": yalnızca JPG, PNG ya da WEBP";continue}if(f.size>5*1024*1024){du.textContent=f.name+": 5 MB'tan büyük";continue}
@@ -3397,7 +3398,7 @@ function urunForm(existing){
     const pac=e.target.closest("[data-pzac]");if(pac){pzAcHazirla(pac);return}
     if(e.target.closest("[data-pzgun]")){const u0=state.urunler.find(x=>x.id===existing.id);if(!u0)return;
       const f=formU(),j=x=>JSON.stringify(x||null);
-      const fark=["ad","kod","barkod","kategori","marka","aciklama"].some(k=>String(f[k]??"").trim()!==String(u0[k]??"").trim())||Number(f.satisFiyat)!==Number(u0.satisFiyat)||j(f.gorseller)!==j(u0.gorseller||[])||j(f.pzOzellik)!==j(u0.pzOzellik||{});
+      const fark=["ad","kod","barkod","kategori","marka","aciklama","mensei"].some(k=>String(f[k]??"").trim()!==String(u0[k]??"").trim())||Number(f.satisFiyat)!==Number(u0.satisFiyat)||j(f.gorseller)!==j(u0.gorseller||[])||j(f.pzOzellik)!==j(u0.pzOzellik||{});
       if(fark){toast("Kartta kaydedilmemiş değişiklik var: önce Kaydet'e basın");return}
       closeModal();pzTopluGuncelleModal({ids:[u0.id]});return}
     const pev=e.target.closest("[data-acevet]");if(pev){pzAcCalis(pev);return}
@@ -3424,7 +3425,7 @@ function urunForm(existing){
       if(!g("sAd")){er.textContent="Ürün adını girin.";return}
       const kod=g("sKod");if(kod&&state.urunler.some(x=>x.kod===kod&&(!existing||x.id!==existing.id))){er.textContent="Bu stok kodu başka bir üründe kullanılıyor.";return}
       const gbk=g("sGercekBarkod");if(gbk&&gbk!==uGB(existing)&&!gbCakismaSor(existing?existing.id:"",gbk))return;
-      const doc={...(existing?(({id,...r})=>r)(existing):{}),ad:g("sAd"),kod,barkod:g("sBarkod"),gercekBarkod:gbk,kategori:g("sKat"),marka:g("sMarka"),birim:g("sBirim"),alisFiyat:r2(g("sAlis")),satisFiyat:r2(g("sSatis")),kdvOran:Number(g("sKdv")),acilis:r2(g("sAcilis")),kritik:r2(g("sKritik")),gorseller:gorseller.slice(0,8),aciklama:g("sAcik").slice(0,30000),desi:Number(g("sDesi"))>0?r2(g("sDesi")):1,pzOzellik:pzOz,pzPaket:pkOku(),olusturma:existing?(existing.olusturma||Date.now()):Date.now()};
+      const doc={...(existing?(({id,...r})=>r)(existing):{}),ad:g("sAd"),kod,barkod:g("sBarkod"),gercekBarkod:gbk,kategori:g("sKat"),marka:g("sMarka"),birim:g("sBirim"),alisFiyat:r2(g("sAlis")),satisFiyat:r2(g("sSatis")),kdvOran:Number(g("sKdv")),acilis:r2(g("sAcilis")),kritik:r2(g("sKritik")),gorseller:gorseller.slice(0,8),aciklama:g("sAcik").slice(0,30000),desi:Number(g("sDesi"))>0?r2(g("sDesi")):1,...(g("sMensei")?{mensei:g("sMensei")}:{}),pzOzellik:pzOz,pzPaket:pkOku(),olusturma:existing?(existing.olusturma||Date.now()):Date.now()};
       b.disabled=true;try{await api.setDoc("urunler",uid,doc);closeModal();toast("Ürün kaydedildi")}catch(err){er.textContent=errMsg(err);b.disabled=false}}
   })});
 }
@@ -3477,7 +3478,7 @@ function katDuzeltModal(){
 function urunTopluForm(tip){  const sec=state.urunler.filter(u=>urunSecim.has(u.id));if(!sec.length||(tip==="stok"&&ortakBekleUyar(sec.find(ortakBekler))))return;const n=sec.length.toLocaleString("tr-TR");
   const kats=[...new Set(state.urunler.map(x=>x.kategori).filter(Boolean))],markalar=[...new Set(state.urunler.map(x=>x.marka).filter(Boolean))];
   const fiyat=tip==="satis"||tip==="alis";const alan=tip==="satis"?"satisFiyat":tip==="alis"?"alisFiyat":"";
-  const baslik={kategori:"Kategori ata",marka:"Marka ata",kdv:"KDV oranı",birim:"Birim",satis:"Satış fiyatı güncelle",alis:"Alış fiyatı güncelle",kritik:"Kritik stok seviyesi",sil:"Ürünleri sil",barkod:"Barkodu stok kodundan al",stok:"Toplu stok"}[tip];
+  const baslik={kategori:"Kategori ata",marka:"Marka ata",mensei:"Menşei",kdv:"KDV oranı",birim:"Birim",satis:"Satış fiyatı güncelle",alis:"Alış fiyatı güncelle",kritik:"Kritik stok seviyesi",sil:"Ürünleri sil",barkod:"Barkodu stok kodundan al",stok:"Toplu stok"}[tip];
   const stokTip=tip==="stok";let onayAdim=0;
   const hareketli=tip==="sil"?sec.filter(u=>state.stokHareketleri.some(s=>s.urunId===u.id)):[];
   const barkodAday=tip==="barkod"?sec.filter(u=>!String(u.barkod||"").trim()&&/^\d{8,14}$/.test(String(u.kod||"").trim())):[];
@@ -3485,6 +3486,7 @@ function urunTopluForm(tip){  const sec=state.urunler.filter(u=>urunSecim.has(u.
   if(tip==="barkod")govde=`<div class="notice">${barkodAday.length?`Seçilen ${n} üründen <b>${barkodAday.length.toLocaleString("tr-TR")}</b> tanesinin barkodu boş ve stok kodu barkod gibi (8–14 rakam). Bunlarda stok kodu <b>Barkod</b> alanına da yazılacak; stok kodu olduğu gibi kalır.`:"Seçilen ürünlerde barkodu boş ve stok kodu barkod gibi olan ürün yok."}</div>`;
   if(tip==="kategori")govde=`<div class="field"><label for="tpDeger">Kategori</label><input id="tpDeger" list="tpListe" placeholder="Örn. Kalem"><datalist id="tpListe">${kats.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist></div>`;
   else if(tip==="marka")govde=`<div class="field"><label for="tpDeger">Marka</label><input id="tpDeger" list="tpListe" placeholder="Örn. Faber-Castell"><datalist id="tpListe">${markalar.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist></div>`;
+  else if(tip==="mensei")govde=`<div class="field"><label for="tpDeger">Menşei (üretildiği ülke)</label><select id="tpDeger">${menseiSecenek("","Ülke seçin")}</select></div><div class="muted" style="font-size:.85rem">Seçtiğiniz ülke ürün kartlarına yazılır ve bundan sonraki gönderimlerde kullanılır. Trendyol'da zaten açık olan ilanları düzeltmek için ürünleri yeniden seçip <b>🔄 Pazaryerlerinde güncelle</b>'ye basın.</div>`;
   else if(tip==="kdv")govde=`<div class="field"><label for="tpDeger">KDV oranı</label><select id="tpDeger">${KDV_ORAN.map(k=>`<option value="${k}" ${k===20?"selected":""}>%${k}</option>`).join("")}</select></div>`;
   else if(tip==="birim")govde=`<div class="field"><label for="tpDeger">Birim</label><select id="tpDeger">${BIRIMLER.map(b=>`<option>${b}</option>`).join("")}</select></div>`;
   else if(tip==="kritik")govde=`<div class="field"><label for="tpDeger">Kritik stok seviyesi</label><input id="tpDeger" type="number" min="0" step="1" placeholder="Örn. 10"></div>`;
@@ -3515,7 +3517,7 @@ function urunTopluForm(tip){  const sec=state.urunler.filter(u=>urunSecim.has(u.
     root.addEventListener("input",ornek);root.addEventListener("change",ornek);
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="uygula")return;
       const er=root.querySelector("#tpErr"),du=root.querySelector("#tpDurum");const d=g("tpDeger");er.textContent="";
-      if(tip!=="sil"&&tip!=="barkod"&&d===""&&tip!=="kategori"&&tip!=="marka"){er.textContent="Bir değer girin.";return}
+      if(tip!=="sil"&&tip!=="barkod"&&d===""&&tip!=="kategori"&&tip!=="marka"){er.textContent=tip==="mensei"?"Ülkeyi seçin.":"Bir değer girin.";return}
       if((fiyat||stokTip)&&!isFinite(Number(d))){er.textContent="Geçerli bir sayı girin.";return}
       if(stokTip&&(Number(d)<0||!Number.isInteger(Number(d)))){er.textContent="Adet 0 ya da daha büyük tam sayı olmalı.";return}
       // Onay: önce özet ("Evet, uygula"); fiyatta aşırı değişim varsa ikinci kez ("Evet, eminim")
@@ -3548,7 +3550,7 @@ function urunTopluForm(tip){  const sec=state.urunler.filter(u=>urunSecim.has(u.
           urunSecim.clear();renderSonra();closeModal();toast(`${silinecek.length.toLocaleString("tr-TR")} ürün silindi${!hepsi&&hareketli.length?` · ${hareketli.length} ürün hareketi olduğu için silinmedi`:""}`);return}
         const satir=(tip==="barkod"?barkodAday:sec).map(u=>{const {id,miktar:_m,durum:_d,...r}=u;const y={...r};
           if(tip==="barkod")y.barkod=String(u.kod).trim();
-          if(tip==="kategori")y.kategori=d;else if(tip==="marka")y.marka=d;else if(tip==="kdv")y.kdvOran=Number(d);else if(tip==="birim")y.birim=d;else if(tip==="kritik")y.kritik=r2(d);
+          if(tip==="kategori")y.kategori=d;else if(tip==="marka")y.marka=d;else if(tip==="mensei")Object.assign(y,menseiYaz(y,d));else if(tip==="kdv")y.kdvOran=Number(d);else if(tip==="birim")y.birim=d;else if(tip==="kritik")y.kritik=r2(d);
           else if(fiyat)y[alan]=yeniFiyat(Number(u[alan])||0);
           return {col:"urunler",id,veri:y}});
         const fp=fiyat?fiyatPlan():[];
@@ -4291,7 +4293,7 @@ function stokAktarModal(){
       if(map.ad==null||map.ad===""){er.textContent="Ürün adı sütununu seçin.";return}
       const o=plan();const yeniEkle=root.querySelector("#akYeni").checked,stokEs=root.querySelector("#akStok").checked&&map.stok!=null,fiyatG=root.querySelector("#akFiyat").checked;
       const isler=[];
-      if(yeniEkle)o.yeni.forEach(v=>isler.push(async()=>{const id=api.newId("urunler");await api.setDoc("urunler",id,{ad:v.ad,kod:v.kod,barkod:v.barkod||(!v.barkod&&/^\d{8,14}$/.test(v.kod)?v.kod:""),...(v.gercekBarkod?{gercekBarkod:v.gercekBarkod}:{}),kategori:v.kategori,marka:v.marka,birim:"Adet",alisFiyat:v.alisFiyat??0,satisFiyat:v.satisFiyat??0,kdvOran:v.kdvOran??20,kritik:"",acilis:v.stok??0,kaynak:"Excel",olusturma:Date.now()})}));
+      if(yeniEkle)o.yeni.forEach(v=>isler.push(async()=>{const id=api.newId("urunler");await api.setDoc("urunler",id,menseiYeni({ad:v.ad,kod:v.kod,barkod:v.barkod||(!v.barkod&&/^\d{8,14}$/.test(v.kod)?v.kod:""),...(v.gercekBarkod?{gercekBarkod:v.gercekBarkod}:{}),kategori:v.kategori,marka:v.marka,birim:"Adet",alisFiyat:v.alisFiyat??0,satisFiyat:v.satisFiyat??0,kdvOran:v.kdvOran??20,kritik:"",acilis:v.stok??0,kaynak:"Excel",olusturma:Date.now()}))}));
       o.guncel.forEach(({ex,v})=>{const {id,...rest}=ex;const yeni={...rest};let degisti=false;
         if(fiyatG){for(const k of ["satisFiyat","alisFiyat","kdvOran"])if(v[k]!=null&&v[k]!==ex[k]){yeni[k]=v[k];degisti=true}if(v.kategori&&v.kategori!==ex.kategori){yeni.kategori=v.kategori;degisti=true}if(v.marka&&v.marka!==ex.marka){yeni.marka=v.marka;degisti=true}}
         if(v.gercekBarkod&&v.gercekBarkod!==uGB(ex)){yeni.gercekBarkod=v.gercekBarkod;degisti=true}
@@ -5969,7 +5971,7 @@ async function syYeniKaydet(b){const el=document.getElementById("syYeni");if(!el
   if(!(adet>=1&&adet<=100000)){er.textContent="Adet 1 ile 100000 arasında olmalı.";return}
   const var_=syUrunBul(barkod);if(var_){er.textContent="Bu barkod zaten kayıtlı: "+var_.ad;return}
   b.disabled=true;const id=api.newId("urunler");
-  try{await api.setDoc("urunler",id,{ad,kod:"",barkod,kategori:g("syyKat").trim(),marka:g("syyMarka").trim(),birim:"Adet",alisFiyat:alis,satisFiyat:satis,kdvOran:20,kritik:"",acilis:0,kaynak:"Stok sayımı",olusturma:Date.now()});
+  try{await api.setDoc("urunler",id,menseiYeni({ad,kod:"",barkod,kategori:g("syyKat").trim(),marka:g("syyMarka").trim(),birim:"Adet",alisFiyat:alis,satisFiyat:satis,kdvOran:20,kritik:"",acilis:0,kaynak:"Stok sayımı",olusturma:Date.now()}));
     for(let i=0;i<30&&!state.urunler.some(x=>x.id===id);i++)await new Promise(r=>setTimeout(r,100));// kayıt listeye düşsün
     if(!Array.isArray(sy.bek))sy.bek=[];sy.bek.unshift({uid:id,n:adet});el.innerHTML="";syBip(true);syMesaj("✓ Ürün eklendi: "+ad+" · "+fmtMiktar(adet)+" adet onay bekliyor",true);syOnayCiz();
     const bk=document.getElementById("syBarkod");if(bk&&!(window.matchMedia&&matchMedia("(pointer:coarse)").matches))bk.focus()}
@@ -7573,10 +7575,22 @@ async function pzKategoriler(p){if(_pzKatOnb[p])return _pzKatOnb[p];
 async function pzOzellikler(p,id){const k=p+":"+id;if(_pzOzOnb[k])return _pzOzOnb[k];const r=await pzCagir({islem:"kategoriOzellik",pazaryeri:p,kategoriId:id});return _pzOzOnb[k]=r.ozellikler||[]}
 // Bir kategori eşleştirmesinde zorunlu özelliklerden kaçı dolu (Marka özelliği markadan otomatik gelir)
 const pzMarkaOz=o=>/^marka$/i.test(String(o.ad||"").trim());
-// v390: Trendyol bazı kategorilerde menşeiyi "zorunlu değil" bildirip menşeisiz ürünü geri çevirir; kutu her zaman gösterilir. Yasal beyandır: programca doldurulmaz, kategori varsayılanı yapılmaz.
+// v390: Trendyol bazı kategorilerde menşeiyi "zorunlu değil" bildirip menşeisiz ürünü geri çevirir; menşei artık ürün kartının kendi alanıdır (v393, aşağıda).
 const pzMenseiOz=(o,p)=>p==="trendyol"&&String(o.id)==="1192";
 const pzMenseiBos=(u,p)=>{const e=p==="trendyol"?pzEsKat(String(u.kategori||"").trim(),p):null;if(!e)return false;const v={...(e.ozellik||{}),...(((u.pzOzellik||{})[p])||{})}["1192"];return !(v&&(v.degerId||v.deger))};
 const pzUlkeAd=k=>{try{const a=new Intl.DisplayNames(["tr"],{type:"region"}).of(String(k).toUpperCase());return a&&a!==String(k).toUpperCase()?a:""}catch(_){return ""}};
+/* v393 (kullanıcı 2026-12-24: "ürün alanına menşei bölümü ekle, bütün yeni ürünleri varsayılan çin olarak ekle, farklı ülke olduysa ben değiştiririm"):
+   u.mensei = kartta seçilen ülke kodu ("CN"). Trendyol'a 1192 numaralı özellik olarak gider: seçilen ülke pzOzellik.trendyol[1192]'ye de yazılır ve kategori varsayılanından önce gelir.
+   Amazon'a "Orijin Ülke" olarak gider. Kartında seçilmemiş eski ürünlere dokunulmaz. Değer numaraları Trendyol'un listesindendir (2026-12-24; bakılan bütün kategorilerde aynı). */
+const MENSEI_TY=Object.fromEntries("AD10617140 AE10617113 AF10632553 AG10617313 AI10617288 AL10617233 AM10617189 AO10617284 AQ10633870 AR10617263 AS10617216 AT10617203 AU10617346 AW10633897 AZ10617213 BA10617187 BB10617271 BD10617168 BE10617315 BF10617210 BG10617306 BH10617319 BI10617268 BJ10617301 BM10617299 BN10617229 BO10617320 BR10617259 BS10617307 BT10617215 BV10633871 BW10617236 BY10617252 BZ10617120 CA10617180 CC10617159 CD10617204 CF10617336 CG10617165 CH10617276 CI10617256 CK10617228 CL10617190 CM10617326 CN10617300 CO10617184 CR10617192 CU10617282 CV10617285 CX10617303 CY10617135 CZ10617280 DE10617239 DJ10617127 DK10617351 DM10617172 DO10617232 DZ10617332 EC10617178 EE10617297 EG10617327 ER10617277 ES10617202 ET10617253 FI10617250 FJ10617169 FK10617123 FM10617238 FO10617322 FR10617154 GA10617241 GB10617270 GD10617349 GE10617183 GH10617149 GI10617343 GL10617304 GM10617257 GN10617227 GQ10617176 GR10617248 GS10617348 GT10617146 GU10617155 GW10617237 GY10617166 HK10617314 HM10633872 HN10617188 HR10617347 HT10617218 HU10617114 ID10617290 IE10617231 IL10617121 IN10617117 IO10617247 IQ10617294 IR10617265 IS10617198 IT10617317 JM10617264 JO10617161 JP10617163 KE10617199 KG10617152 KH10617246 KI10617266 KK10617206 KM10617207 KN10617245 KP10633876 KR10617212 KW10617122 KY10617240 KZ10619932 LA10617182 LB10617269 LC10617275 LI10617324 LK10617151 LR10617164 LS10617128 LT10617160 LU10617260 LV10617321 LY10617130 MA10617325 MD10617129 ME10617287 MG10617278 MH10617138 MK10617328 ML10617144 MM10617197 MN10617235 MO10617289 MP10617267 MR10617225 MS10617244 MT10617147 MU10617333 MV10617195 MW10617308 MX10617243 MY10617125 MZ10617312 NA10617157 NC10617293 NE10617272 NF10617318 NG10617296 NI10617217 NL10617249 NO10617115 NP10617193 NR10617173 NU10633898 NZ10617200 OM10617258 PA10617145 PE10617223 PF10617142 PG10617330 PH10617179 PK10617335 PL10617167 PM10617292 PN10633873 PS10633899 PT10617141 PW10617329 PY10617291 QA10617219 RO10617254 RS10631416 RU10617224 RW10617337 SA10617132 SB10617222 SC10617136 SD10617310 SE10617133 SG10617119 SH10617230 SI10617340 SK10617221 SL10617323 SM10617124 SN10617186 SO10617205 SR10617283 SS10617156 ST10617316 SV10617311 SY10617234 SZ10617162 TD10617208 TF10617111 TG10617134 TH10617286 TJ10617295 TK10633874 TL10617196 TM10617226 TN10617118 TO10617150 TR10617344 TT10617302 TV10617112 TW10617309 TZ10617191 UA10617214 UG10617281 UM10633877 US10617339 UY10617194 UZ10617341 VA10617171 VC10617153 VE10617181 VG10617251 VI10617350 VN10617131 VU10617211 WF10633875 WS10617201 XC10633868 XK10633867 XL10633869 YE10617334 YT10633896 ZA10617158 ZM10617262 ZW10617185".split(" ").map(s=>[s.slice(0,2),s.slice(2)])),MENSEI_YENI="CN";
+const menseiAd=k=>({XC:"Ceuta",XL:"Melilla"})[k]||pzUlkeAd(k)||k;
+const menseiYaz=(v,k)=>{if(!MENSEI_TY[k])return v;const oz=v.pzOzellik||{};return {...v,mensei:k,pzOzellik:{...oz,trendyol:{...(oz.trendyol||{}),1192:{ad:"Menşei",degerId:MENSEI_TY[k],deger:k}}}}};
+const menseiYeni=v=>menseiYaz(v,v.mensei||MENSEI_YENI);
+// Kartında menşei seçilmemiş ürünün Trendyol'a şu an giden ülkesi (karttaki eski özellik, yoksa kategori varsayılanı)
+const menseiGiden=u=>{const x=(((u.pzOzellik||{}).trendyol||{})["1192"])||(((pzEsKat(String(u.kategori||"").trim(),"trendyol")||{}).ozellik||{})["1192"]);return String((x&&x.deger)||"")};
+let _menListe=null;
+function menseiSecenek(sec,bos){if(!_menListe){const l=Object.keys(MENSEI_TY).map(k=>[k,menseiAd(k)]).sort((a,b)=>a[1].localeCompare(b[1],"tr")),on=["CN","TR"];_menListe=[...on.map(k=>l.find(x=>x[0]===k)),...l.filter(x=>!on.includes(x[0]))]}
+  return (bos?`<option value="">${esc(bos)}</option>`:"")+_menListe.map(([k,a])=>`<option value="${k}" ${k===sec?"selected":""}>${esc(a)} (${k})</option>`).join("")}
 const pzOzSecenek=(o,p)=>o.degerler.slice(0,3000).map(x=>`<option value="${esc(x.ad)}">${pzMenseiOz(o,p)?esc(pzUlkeAd(x.ad)):""}</option>`).join("");
 /* Ürün açmaya hazırlık: bir ürünün bir pazaryerinde açılabilmesi için eksikleri (boş liste = hazır).
    Ürüne özel zorunlu özellik değerleri urun.pzOzellik[pz][attrId]={ad,degerId,deger}; boşsa kategori eşleştirmesindeki varsayılan kullanılır. */
@@ -7623,6 +7637,8 @@ function pzHazirlik(u,p){const ek=[];
   // Ozon: eşleşmeyen marka "Нет бренда" (markasız) gider (2026-12-11 kullanıcı kararı)
   if(!mk)ek.push("marka");else if(PZ_ES_MARKA.includes(p)&&p!=="ozon"&&!pzEsMarka(mk,p))ek.push("marka eşleştirmesi");
   if(e){const oz={...(e.ozellik||{}),...(((u.pzOzellik||{})[p])||{})};
+    // Karttaki menşei zorunlu özellik sayısını doldurmuş göstermesin (Trendyol "isteğe bağlı" bildiriyor); yalnız kategori varsayılanında da varsa sayılır
+    if(p==="trendyol"&&!(e.ozellik||{})["1192"])delete oz["1192"];
     // Amazon: zorunlu alan listesi eşleştirmede saklanır; ürün adından dolanlar (renk, boyut…) eksik sayılmaz
     if(p==="amazon"&&Array.isArray(e.zorunluIds)){pzAmzOto(u,oz,e.zorunluIds.map(id=>({id,ad:id,zorunlu:true})));const eks=e.zorunluIds.filter(id=>!(oz[id]&&(oz[id].degerId||oz[id].deger)));if(eks.length)ek.push(`${eks.length} zorunlu özellik`)}
     else{const dolu=Object.values(oz).filter(x=>x&&(x.degerId||x.deger)).length,z=Number(e.zorunluSay)||0;if(dolu<z)ek.push(`${z-dolu} zorunlu özellik`)}}
@@ -7749,6 +7765,10 @@ async function pzUrunGovde(u,p){
   // Özellikler: kategorinin varsayılanları + ürüne özel değerler; zorunluluk pazaryerinin güncel listesinden denetlenir
   const oz={...((e&&e.ozellik)||{}),...(((u.pzOzellik||{})[p])||{})};let liste=[];
   if(e){try{liste=await pzOzellikler(p,e.id)}catch(err){ek.push("özellik listesi okunamadı: "+(err.message||err))}}
+  // Menşei: Trendyol'da bu alanı olmayan kategoriye gönderilmez; Amazon'da karttaki ülke kategori varsayılanından önce gelir
+  if(p==="trendyol"&&liste.length&&!liste.some(o=>pzMenseiOz(o,p)))delete oz["1192"];
+  if(p==="amazon"&&u.mensei){const o=liste.find(x=>String(x.id)==="country_of_origin"),d=(o&&o.degerler)||[];
+    if(d.length&&!d.some(x=>String(x.id)===u.mensei))delete oz.country_of_origin;else if(o||oz.country_of_origin)oz.country_of_origin={ad:"Orijin Ülke",degerId:u.mensei,deger:menseiAd(u.mensei)}}
   if(p==="amazon")pzAmzOto(u,oz,liste);
   const markaOz=liste.find(pzMarkaOz);
   for(const o of liste.filter(o=>o.zorunlu&&!pzMarkaOz(o))){const v=oz[o.id];if(!v||!(v.degerId||v.deger))ek.push(`“${o.ad}” özelliği`);else if(p==="pazarama"&&!v.degerId)ek.push(`“${o.ad}” listeden seçilmeli`)}
@@ -8281,7 +8301,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
         const {id:_,...rest}=eski;const pzOz=JSON.parse(JSON.stringify(rest.pzOzellik||{}));
         if(!varsayilan&&Object.keys(ozDeg).length)pzOz[p]={...(pzOz[p]||{}),...ozDeg};
         if(menD)pzOz[p]={...(pzOz[p]||{}),1192:{ad:D.mensei.ad,degerId:menD.id,deger:menD.ad}};
-        const doc={...rest,ad:v("#tdAd")||rest.ad,barkod:v("#tdBarkod"),kod:v("#tdKod"),satisFiyat:r2(fiyat),desi,kategori:yeniKat,marka:yeniMk,aciklama:v("#tdAcik"),gorseller,pzOzellik:pzOz};
+        const doc={...rest,ad:v("#tdAd")||rest.ad,barkod:v("#tdBarkod"),kod:v("#tdKod"),satisFiyat:r2(fiyat),desi,kategori:yeniKat,marka:yeniMk,aciklama:v("#tdAcik"),gorseller,...(menD?{mensei:menD.ad}:{}),pzOzellik:pzOz};
         await api.setDoc("urunler",id,doc);
         // 2) Eşleştirmeler (kategori, marka, kategori varsayılan özellikleri)
         const kSec=D.katSec,mSec=D.mkSec;
@@ -8444,7 +8464,7 @@ function pzOzOtoModal(){
           if(d.length===1){v=d[0];kaynak="tek seçenek"}
           else if(is.p!=="amazon"){const vs=d.find(x=>_ES_VARSAY.includes(_norm(x.ad)));if(vs){v=vs;kaynak="“"+vs.ad+"” seçeneği"}}
           if(!v&&d.length&&adlar.length){// ürün adlarında geçen değerler (uzun değer önce: "Açık Mavi" "Mavi"den önce)
-            const aday=d.filter(degerAnlamli).map(x=>({x,k:kelime(x.ad)})).sort((a,b)=>b.k.length-a.k.length),say=new Map(),urunDeger=[];
+            const aday=(pzMenseiOz(o,is.p)?[]:d.filter(degerAnlamli)).map(x=>({x,k:kelime(x.ad)})).sort((a,b)=>b.k.length-a.k.length),say=new Map(),urunDeger=[];
             for(const {u,n} of adlar){const h=aday.find(a=>n.includes(a.k));if(h){say.set(h.x,(say.get(h.x)||0)+1);urunDeger.push({u,v:h.x})}}
             if(say.size){const [enX,enN]=[...say.entries()].sort((a,b)=>b[1]-a[1])[0];
               if(enN>=Math.max(1,Math.ceil(urunler.length*0.3))){v=enX;kaynak=`ürün adlarından (${enN}/${urunler.length} üründe geçiyor)`;urunOz=urunDeger.filter(x=>x.v!==enX)}}}
@@ -10528,7 +10548,7 @@ async function kdgYaz(f,satir){const T=()=>sb.from("kayitlar"),ids=satir.map(s=>
 async function kdgEkle(l,arv,yaz,C=KD_C,deg=null){const f0=firmaId;if(f0!==KDG_SEYFI)throw new Error("Ekleme Seyfi firmasında yapılır");if(l.length>KDG_UST)throw new Error("Bir kerede en fazla "+KDG_UST+" ürün eklenir");
   const kaynakAd=state.firma||"Seyfi",o={n:0,atlanan:0,arv:0,arvVar:0,arvYok:[],ilanli:[],belirsiz:[],hata:[]};yaz("Pazaryeri ilanları kontrol ediliyor…");const ilan=await kdgIlanli(arv?[f0,KDG_ARV]:[f0]);
   const mk=kdgYazilis("marka"),kt=kdgYazilis("kategori"),z=Date.now(),gor=new Set(),satir=[],bkOf=x=>String(deg&&deg.get(x.id)&&deg.get(x.id).barkod||x.barkod||""),atla=x=>{C.sec.delete(x.id);C.k.red.add(x.id);x.durum="var";o.atlanan++};let arvHata=false;
-  for(const x of l){const bk=bkOf(x),b=kdgBk(bk);if(!b){o.hata.push(x.ad+": barkod yok");continue}if(!kdgEklenir(x)||gor.has(b)){atla(x);continue}if(ilan.has(b)){o.ilanli.push(bk+" ("+[...ilan.get(b)].join(", ")+")");C.sec.delete(x.id);C.k.red.add(x.id);continue}gor.add(b);const {_id,_n,...ek}=deg&&deg.get(x.id)||{},veri={...C.kart(x,mk,kt,z+satir.length),...ek};if(_n>1)veri[C.alan]={...veri[C.alan],adet:_n};satir.push({x,b,bk,id:_id||idUret(),veri})}
+  for(const x of l){const bk=bkOf(x),b=kdgBk(bk);if(!b){o.hata.push(x.ad+": barkod yok");continue}if(!kdgEklenir(x)||gor.has(b)){atla(x);continue}if(ilan.has(b)){o.ilanli.push(bk+" ("+[...ilan.get(b)].join(", ")+")");C.sec.delete(x.id);C.k.red.add(x.id);continue}gor.add(b);const {_id,_n,...ek}=deg&&deg.get(x.id)||{},veri=menseiYeni({...C.kart(x,mk,kt,z+satir.length),...ek});if(_n>1)veri[C.alan]={...veri[C.alan],adet:_n};satir.push({x,b,bk,id:_id||idUret(),veri})}
   for(let i=0;i<satir.length;i+=20){if(firmaId!==f0){o.hata.push("Firma değişti, kalanlar eklenmedi");break}yaz(`Ekleniyor… ${o.n} / ${satir.length}`);
     // Dolu barkod denetimi her parçadan hemen önce yapılır (başka cihazda aynı anda eklenmiş olabilir)
     const bk=satir.slice(i,i+20).map(s=>s.bk);let dolu,arvDolu;try{[dolu,arvDolu]=await Promise.all([kdgDolu(f0,bk),arv?kdgDolu(KDG_ARV,bk):new Set()])}catch(e){o.hata.push("Barkodlar denetlenemedi, kalanlar eklenmedi: "+errMsg(e));break}
@@ -10979,7 +10999,8 @@ function kpAc(C,l,tek){const ay=karAyar(),yer=kpYerler(),rich=l.filter(x=>/\bric
   openModal(`<div class="section-head"><h2>${tek?s[0].pk?"Farklı adetle kart ekle":"Kart olarak ekle":l.length+" ürünü kart olarak ekle"}</h2><button class="ghost small" data-m="close" type="button">Vazgeç</button></div>
     <datalist id="kpKatL">${kat.hepsi.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist>${tek?`<div class="kp-urun" data-kpp="0">${panel(s[0],0)}</div>`:""}
     <div class="grid2"><div class="field"><label for="kpKar">Kâr % (alış fiyatına göre)</label><input id="kpKar" type="text" inputmode="decimal" autocomplete="off" value="${esc(v.y)}" placeholder="25"></div>
-      <div class="field"><label for="kpYer">Hangi satış yerinin giderleriyle?</label><select id="kpYer"><option value="hepsi">Hepsi (en yüksek gidere göre)</option>${yer.map(r=>`<option value="${esc(r.k)}" ${v.p===r.k?"selected":""}>Yalnız ${esc(r.ad)}</option>`).join("")}</select></div></div>
+      <div class="field"><label for="kpYer">Hangi satış yerinin giderleriyle?</label><select id="kpYer"><option value="hepsi">Hepsi (en yüksek gidere göre)</option>${yer.map(r=>`<option value="${esc(r.k)}" ${v.p===r.k?"selected":""}>Yalnız ${esc(r.ad)}</option>`).join("")}</select></div>
+      <div class="field"><label for="kpMen">Menşei (üretildiği ülke)${tek?"":" · hepsi için"}</label><select id="kpMen">${menseiSecenek(MENSEI_YENI)}</select></div></div>
     <div class="muted" style="font-size:.8rem">Satış fiyatı = alış + komisyon + kargo + hizmet bedeli + kâr. Giderler <b>Kâr hesabı</b> ekranındaki ayarlarınızdan gelir; Ozon ayrı fiyatlandığı için hesaba katılmaz. ${tek?"Fiyatı elle de yazabilirsiniz.":"Elle yazdığınız fiyat yüzde değişse de kalır; kutuyu boşaltıp çıkarsanız yeniden hesaplanır."}</div>
     <div class="kp-l${tek?"":" kp-cok"}">${s.map(satir).join("")}</div>${tek?`<div id="kpTablo">${tablo(s[0])}</div>`:""}
     <input type="file" id="kpDosya" accept="image/jpeg,image/png,image/webp" multiple hidden>
@@ -11049,7 +11070,7 @@ function kpAc(C,l,tek){const ay=karAyar(),yer=kpYerler(),rich=l.filter(x=>/\bric
           if(pk)return dur((!kpGecerli(pk.barkod)?`Bu, ${C.in} kendi numarası; ürünün barkodu değil.`:pk.carpan===1?"Bu, tek adedin barkodu; paket kartına yazılmaz.":`Bu, ${kdSayi(pk.carpan)} adetlik paketin barkodu; ${q.n>1?kdSayi(q.n)+" adetlik karta":"tek adet kartına"} yazılmaz.`)+" Doğru barkodu okutun ya da kutuyu boş bırakın"+ad,el);
           if(va)return dur("Bu barkod programda var: "+va.ad+ad,el)}
         const kb=kdgBk(bk);if(gor.has(kb)&&(kv||kutuVar(s[gor.get(kb)])))return dur("Aynı barkod iki üründe yazılı"+ad,kutu("barkod",kv?i:gor.get(kb)));gor.set(kb,i);
-        deg.set(q.x.id,{_id:q.kid,_n:q.n,ad:bas,kategori:kt,aciklama:q.aciklama.trim().slice(0,30000),gorseller:q.gorseller.slice(0,8),...(kv?{barkod:bk,kod:bk}:{}),alisFiyat:r2(a||0),satisFiyat:r2(f||0),acilis:st||0})}
+        deg.set(q.x.id,{_id:q.kid,_n:q.n,ad:bas,kategori:kt,mensei:$("#kpMen").value,aciklama:q.aciklama.trim().slice(0,30000),gorseller:q.gorseller.slice(0,8),...(kv?{barkod:bk,kod:bk}:{}),alisFiyat:r2(a||0),satisFiyat:r2(f||0),acilis:st||0})}
       if(kdg.mesgul||C.k.mesgul)return dur(C.ad+" işlemi sürüyor, bitmesini bekleyin");
       const bz=s.filter(q=>q.pk&&q.kl.some(k=>!k.n));if(bz.length&&!onayZ){onayZ=true;return dur((bz.length===1?`“${bz[0].kl.find(k=>!k.n).u.ad.slice(0,80)}” kartının kaç adet sattığı bilinmiyor. Yeni kart onunla aynı adette değilse`:`${kdSayi(bz.length)} üründe programdaki kartın kaç adet sattığı bilinmiyor (turuncu yazanlar). Yeni kartlar onlarla aynı adette değilse`)+" eklemek için düğmeye bir kez daha basın.")}
       const bek=s.filter(q=>q.bd==="bekle").length;if(bek&&!onay){onay=true;return dur(`${tek?"Açıklama ve görseller":kdSayi(bek)+" ürünün açıklaması"} henüz okunuyor. Bekleyin ya da beklemeden eklemek için düğmeye bir kez daha basın.`)}
@@ -12114,7 +12135,7 @@ function yengecAktarModal(liste0,kaynak){
     const er=root.querySelector("#ygErr"),du=root.querySelector("#ygDurum");const yeniE=root.querySelector("#ygYeni").checked,stokE=root.querySelector("#ygStok").checked,fiyatE=root.querySelector("#ygFiyat").checked;
     const satir=[];const simdi=Date.now();const bugun=today();
     // Toplu aktarımda her ürüne ayrı "eklenme" zamanı: kaynaktaki oluşturma tarihi, yoksa listedeki sırası (Son eklenenler sıralaması için)
-    if(yeniE)p.yeni.forEach((v,ix)=>satir.push({col:"urunler",id:idUret(),veri:{ad:v.ad,kod:v.kod,barkod:v.barkod,[K.alan]:v.yengecId,kategori:v.kategori||"",marka:v.marka||"",birim:"Adet",alisFiyat:0,satisFiyat:v.satisFiyat,kdvOran:v.kdvOran,kritik:"",acilis:v.stok,kaynak:K.ad,olusturma:simdi+ix,eklenme:v.eklenme||0}}));
+    if(yeniE)p.yeni.forEach((v,ix)=>satir.push({col:"urunler",id:idUret(),veri:menseiYeni({ad:v.ad,kod:v.kod,barkod:v.barkod,[K.alan]:v.yengecId,kategori:v.kategori||"",marka:v.marka||"",birim:"Adet",alisFiyat:0,satisFiyat:v.satisFiyat,kdvOran:v.kdvOran,kritik:"",acilis:v.stok,kaynak:K.ad,olusturma:simdi+ix,eklenme:v.eklenme||0})}));
     for(const {ex,v,fark} of p.eslesen){const {id,...rest}=ex;const y={...rest};let deg=false;
       if(!ex[K.alan]){y[K.alan]=v.yengecId;deg=true}if(!ex.barkod&&v.barkod){y.barkod=v.barkod;deg=true}
       if(!ex.marka&&v.marka){y.marka=v.marka;deg=true}if(!ex.kategori&&v.kategori){y.kategori=v.kategori;deg=true}
