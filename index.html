@@ -7933,7 +7933,16 @@ function urunListeSecModal(){
    Hepsiburada / Amazon / Pazarama / İdefix'te 75 TL altı ürünlerin fiyatı GÖNDERİLMEZ (orada çarpanlı fiyat kullanılıyor; program çarpanı bilmiyor). */
 const PZ_GUN_CARPANLI=["hepsiburada","amazon","pazarama","idefix"];
 // v278: bu pazaryerlerinin sistemi açılmış ilanın içeriğini (ad, açıklama, görsel) değiştirmeye izin vermiyor; N11'de yalnız açıklama, KDV ve ürün güvenliği bilgileri değişir
-const PZ_ICERIK_YOK=["hepsiburada","idefix","pazarama"],PZ_ICERIK_NOT={n11:"N11'de yalnız açıklama ve KDV değişir (ad, görsel, marka N11'de)",amazon:"Amazon'da ad, açıklama, madde işaretleri ve görseller",shopify:"Shopify'da ad, açıklama, ürün türü ve görseller (fiyat değişmez)"};
+/* v380 (2026-12-23, Salih: "Evet, geliştir"): Hepsiburada'da açık ilanın GÖRSELLERİ güncellenir (ayrı fonksiyon arvenato-hb-guncelle,
+   HB "Ürün Güncelleme Entegrasyonu"). Yalnız görseller gider; HB onayı saatler sürebilir. Ürün sahibi olmadığınız katalog ürününde HB reddeder. */
+const PZ_HB_FONK="arvenato-hb-guncelle";
+async function pzHbCagir(govde){
+  const {data,error}=await sb.functions.invoke(PZ_HB_FONK,{body:Object.assign({firmaId},govde)});
+  if(error){let m=error.message||String(error);try{const j=await error.context.json();if(j&&j.hata)m=j.hata}catch(_){}throw new Error(pzHataSade(m))}
+  if(data&&data.hata)throw new Error(pzHataSade(data.hata));
+  return data;
+}
+const PZ_ICERIK_YOK=["idefix","pazarama"],PZ_ICERIK_NOT={hepsiburada:"Hepsiburada'da yalnız görseller değişir; HB onayı saatler sürebilir",n11:"N11'de yalnız açıklama ve KDV değişir (ad, görsel, marka N11'de)",amazon:"Amazon'da ad, açıklama, madde işaretleri ve görseller",shopify:"Shopify'da ad, açıklama, ürün türü ve görseller (fiyat değişmez)"};
 async function pzTopluGuncelleModal(op){op=op||{};
   if(firmaRol!=="sahip"||state.readonly){toast("Pazaryerindeki ilanları güncellemek için firma sahibi olmalısınız");return}
   const urunler=(op.ids||[...urunSecim]).map(id=>state.urunler.find(u=>u.id===id)).filter(Boolean);
@@ -7981,6 +7990,7 @@ async function pzTopluGuncelleModal(op){op=op||{};
       if(pzIlanDurum(u,p)){h.durum="hazir";
         h.fiyatAtla=PZ_GUN_CARPANLI.includes(p)&&(Number(u.satisFiyat)||0)<75;
         if(ne.has("icerik")&&PZ_ICERIK_YOK.includes(p))h.ek=["bu pazaryeri ilan içeriğini dışarıdan değiştirmeye izin vermiyor (yalnız fiyat / stok)"];
+        else if(ne.has("icerik")&&p==="hepsiburada"){const g=(u.gorseller||[]).filter(x=>/^https:\/\//.test(String(x||""))).slice(0,10);if(g.length)h.govde={hbGorseller:g};else h.ek=["görsel yok (Hepsiburada'da yalnız görseller güncellenir)"]}
         else if(ne.has("icerik")){try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u)},p);h.ek=(r.ek||[]).filter(x=>!/^(satış fiyatı|stok)/.test(x));h.govde=h.ek.length?null:r.govde}catch(err){h.ek=[err.message||String(err)]}}
         if(ne.has("icerik")&&!h.govde&&!(ne.has("fiyat")&&!h.fiyatAtla)&&!ne.has("stok"))h.durum="eksik"}
       hucre.push(h);if(hucre.length%10===0&&root.isConnected)ic.innerHTML=`<div class="muted">Hazırlanıyor… ${hucre.length}/${urunler.length*pzl.length}</div>`}
@@ -7989,14 +7999,14 @@ async function pzTopluGuncelleModal(op){op=op||{};
       <div class="filters" style="align-items:center;margin-top:8px"><span class="muted" style="font-size:.8rem;flex:1">İçerik güncellemesi hemen gönderilir ve sonucu bu pencerede görünür; fiyat / stok sunucudaki gönderim sırasına alınır (Ürünler › 🚀 Pazaryeri gönderimleri).</span><span class="err" id="guErr"></span><button class="primary" type="button" data-m="gonder">🔄 Seçilenleri güncelle</button></div>`;
     const gonderBir=async h=>{const k=h.u.id+"|"+h.p;sonuc[k]=`<span class="muted">içerik gönderiliyor…</span>`;ciz();
       if(h.p==="pazarama"){const bek=sonPzr+11000-Date.now();if(bek>0)await new Promise(r=>setTimeout(r,bek));sonPzr=Date.now()}
-      try{const r=await pzCagir({islem:"urunGuncelle",pazaryeri:h.p,kod:h.u.kod||h.u.barkod,govde:h.govde});kimlik[k]=String(r.id||"");sd[k]="gonderildi";sonuc[k]=`<span class="muted">⏳ içerik gönderildi, sonuç bekleniyor</span>`}
+      try{const r=h.p==="hepsiburada"?await pzHbCagir({islem:"urunGuncelle",kod:h.u.kod||h.u.barkod,gorseller:h.govde.hbGorseller}):await pzCagir({islem:"urunGuncelle",pazaryeri:h.p,kod:h.u.kod||h.u.barkod,govde:h.govde});kimlik[k]=String(r.id||"");sd[k]="gonderildi";sonuc[k]=`<span class="muted">⏳ ${h.p==="hepsiburada"?`${(h.govde.hbGorseller||[]).length} görsel gönderildi, Hepsiburada onayı bekleniyor`:"içerik gönderildi, sonuç bekleniyor"}</span>`}
       catch(err){sd[k]="hata";sonuc[k]=`<span class="neg">✕ içerik: ${esc(String(err.message||err).slice(0,250))}</span>`}
       ciz()};
     const takip=async()=>{if(takipVar)return;takipVar=true;
       try{for(let tur=0;tur<15;tur++){await new Promise(r=>setTimeout(r,20000));
         const bek=Object.keys(sd).filter(k=>sd[k]==="gonderildi"&&kimlik[k]);if(!bek.length)break;
         for(const k of bek){const [id,p]=k.split("|"),u=urunler.find(x=>x.id===id);
-          try{const r=await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u.kod||u.barkod,id:kimlik[k]});
+          try{const r=p==="hepsiburada"?await pzHbCagir({islem:"urunSonuc",id:kimlik[k]}):await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u.kod||u.barkod,id:kimlik[k]});
             if(r.durum==="tamam"){sd[k]="tamam";sonuc[k]=`<span style="color:var(--accent,#17624d);font-weight:600">✓ içerik güncellendi</span>`}
             else if(r.durum==="hata"){sd[k]="red";sonuc[k]=`<span class="neg">✕ reddedildi: ${esc(String(r.mesaj||"").slice(0,250))}</span>`}}
           catch(err){/* sonraki turda */}}
