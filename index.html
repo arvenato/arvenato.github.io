@@ -168,6 +168,15 @@ h2{font-family:var(--font-display);font-size:1.15rem;margin:0;text-wrap:balance}
 .u-sik td{font-size:.86rem}.u-sik td .small{min-height:28px;padding:3px 7px;font-size:.76rem}
 .u-sik td input:not([type=checkbox]),.u-sik th input:not([type=checkbox]){padding:4px 6px;font-size:.78rem}
 .u-sik .chip{padding:1px 6px;font-size:.7rem}
+/* v386: Kadıoğlu tablosu sıkı görünüm (Bizim fiyat kaydırmadan görünsün) */
+.kd-sik th,.kd-sik td{padding:6px 5px}.kd-sik th{white-space:normal;vertical-align:bottom;line-height:1.2;letter-spacing:.01em;font-size:.68rem}.kd-sik td{font-size:.84rem}
+.kd-sik th.num{white-space:normal;font-family:var(--font-body)}.kd-sik td.num .muted{font-family:var(--font-body)}
+.kd-sik th input:not([type=checkbox]){width:50px;padding:3px 5px;font-size:.72rem;text-align:right;font-family:var(--font-body)}.kd-sik th button{padding:2px 4px;font-size:.66rem;font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0;min-width:50px;font-family:var(--font-body)}
+.kd-sik td.kd-ad{white-space:normal;min-width:200px}.kd-sd,.kd-sk{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
+@media (min-width:701px){.kd-sik td.kd-adg{min-width:250px}}
+@media (min-width:701px) and (max-width:1700px){.kd-biz .kd-sd{flex-direction:column;align-items:flex-end}}
+@media (min-width:701px) and (max-width:1500px){.kd-sik th,.kd-sik td{padding:5px 4px}.kd-sik td.kd-adg{min-width:210px}.kd-sd,.kd-sk{flex-direction:column;align-items:flex-end}.kd-sik td img{width:34px!important;height:34px!important;min-width:34px!important}.kd-sik td{font-size:.8rem}}
+.kd-duz{cursor:cell;touch-action:manipulation}.kd-duz b,.kd-duz span{text-decoration:underline dotted;text-underline-offset:3px}.kd-duz:hover{background:var(--accent-soft)}
 table{width:100%;border-collapse:collapse;font-size:.88rem}
 th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -4026,7 +4035,11 @@ function gercekBarkodDuzenle(uid){const u=state.urunler.find(x=>x.id===uid);if(!
       b.disabled=true;const {id:_,...rest}=x;
       try{await api.setDoc("urunler",uid,{...rest,gercekBarkod:v});closeModal();toast(v?"Gerçek barkod kaydedildi: "+v:"Gerçek barkod silindi")}
       catch(err){b.disabled=false;root.querySelector("#gbErr").textContent=errMsg(err)}})})}
-function hizliDuzenle(uid,alan,onDeger){
+/* v386: kural=true (Kadıoğlu sayfası): SEYFİ'de 75 TL altı fiyat Hepsiburada / Pazarama / İdefix'e çarpanlı (×3 / ×2,5 / ×2, ,90) gider, Amazon'a 200 TL altı gönderilmez
+   (Arvenato'dan gelen fiyatın Seyfi yolu ortak_fiyat_kuyruk_kok ile aynı). Arvenato'nun Amazon / Pazarama ekleri zaten pzPF'te. */
+const pzKuralAtla=(p,f)=>p==="amazon"&&f<200&&!/arvenato/i.test(state.firma||"");
+const pzKuralF=(p,f)=>["hepsiburada","pazarama","idefix"].includes(p)&&!/arvenato/i.test(state.firma||"")?pzCarpanliFiyat(f):f;
+function hizliDuzenle(uid,alan,onDeger,kural){
   if(alan==="gercekBarkod")return gercekBarkodDuzenle(uid);
   const u=state.urunler.find(x=>x.id===uid);if(!u)return;
   if(alan==="stok"&&ortakBekleUyar(u))return;
@@ -4036,7 +4049,10 @@ function hizliDuzenle(uid,alan,onDeger){
   const deneme=pzDenemeKodlar().some(k=>pzKimlik(k)===pzKimlik(u.kod)||pzKimlik(k)===pzKimlik(u.barkod));
   let yeni=null,adim=1;
   // Ürünün ilanı olan (yazılabilen) pazaryerleri: satış fiyatı / stok değişince bunlara da gönderilir (gönderim sırası)
-  const kapaliU=stokMu&&satisTamKapali(u),listeli=alan!=="alis"&&!gercekMu&&!kapaliU&&firmaRol==="sahip"&&!state.readonly&&sb?PZ_FS_YAZ.filter(k=>pzIlanDurum(u,k)):[];let pzGonder=true;
+  const kapaliU=stokMu&&satisTamKapali(u),listeli=alan!=="alis"&&!gercekMu&&!kapaliU&&firmaRol==="sahip"&&!state.readonly&&sb?(kural===true?PZ_TEK_YAZ:PZ_FS_YAZ).filter(k=>pzIlanDurum(u,k)):[];let pzGonder=true;
+  const kF=kural===true&&alan==="satis",gidenL=()=>kF?listeli.filter(k=>!pzKuralAtla(k,yeni)):listeli;
+  const kuralYazi=()=>{if(!kF)return "";const fl=gidenL().map(k=>[k,pzPF(u,k,pzKuralF(k,yeni))]).filter(([k,f])=>Math.abs(f-yeni)>=0.005),at=listeli.filter(k=>pzKuralAtla(k,yeni));
+    return (fl.length?`<div class="notice" style="font-size:.85rem"><b>Fiyat kuralınıza göre farklı gidecek:</b> ${esc(fl.map(([k,f])=>PZ_ADLAR[k]+" "+money(f)).join(", "))}</div>`:"")+(at.length?`<div class="notice" style="font-size:.85rem">Amazon'a gönderilmez (200 TL altı kuralı).</div>`:"")+(gidenL().includes("ozon")?`<div class="notice" style="font-size:.85rem">Ozon'a ayarlarınızdaki çarpan ve ek tutarla, güncel kurdan çevrilip gider.</div>`:"")};
   const ciz=root=>{const f=root.querySelector("#hdGovde");
     if(adim===1)f.innerHTML=`<div class="field"><label for="hdDeger">${gercekMu?"Depoda sayılan adet":"Yeni "+ad.toLocaleLowerCase("tr")}${adetMu?" ("+esc(u.birim||"Adet")+")":" (₺, KDV dahil)"}</label>
         <input id="hdDeger" type="number" ${adetMu?'step="1"':'step="0.01" min="0"'} inputmode="decimal" value="${esc(String(onDeger!=null&&yeni==null?onDeger:yeni!=null?yeni:eski))}"></div>
@@ -4048,7 +4064,7 @@ function hizliDuzenle(uid,alan,onDeger){
       const asiri=!stokMu&&eski>0&&(yeni<eski*0.5||yeni>eski*2);
       const degisim=adetMu?`${fark>0?"+":""}${fmtMiktar(fark)}`:(oran!=null?`%${(Math.abs(oran-1)*100).toLocaleString("tr-TR",{maximumFractionDigits:1})} ${yeni>=eski?"artış":"düşüş"}`:"");
       f.innerHTML=`<table><tbody><tr><td>${ad}</td><td class="num">${goster(eski)} → <b>${goster(yeni)}</b></td></tr>${degisim?`<tr><td>Değişim</td><td class="num">${degisim}</td></tr>`:""}</tbody></table>
-        ${listeli.length?`<label class="notice" style="font-size:.85rem;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="hdPz" ${pzGonder?"checked":""} style="margin-top:3px"> <span><b>Pazaryerlerine de gönder:</b> ${esc(listeli.map(k=>PZ_ADLAR[k]).join(", "))}. ${stokMu?"Yeni stok":"Yeni fiyat (üstü çizili fiyat da)"} gönderim sırasına alınır; sonucu Fiyat / Stok farkı raporunda görünür.</span></label>`:""}
+        ${gidenL().length?`<label class="notice" style="font-size:.85rem;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="hdPz" ${pzGonder?"checked":""} style="margin-top:3px"> <span><b>Pazaryerlerine de gönder:</b> ${esc(gidenL().map(k=>PZ_ADLAR[k]).join(", "))}. ${stokMu?"Yeni stok":"Yeni fiyat (üstü çizili fiyat da)"} gönderim sırasına alınır; sonucu Fiyat / Stok farkı raporunda görünür.</span></label>`:""}${kuralYazi()}
         ${alan==="satis"&&pzFiyatGider(u)&&!listeli.length?`<div class="notice" style="font-size:.85rem"><b>Pazaryerlerine de gidecek:</b> yeni fiyat bağlı bütün pazaryerlerine gönderilir; üstü çizili (piyasa) fiyat da satış fiyatı da bu fiyat olur.</div>`:""}
         ${adim===3?`<div class="notice" style="border-color:var(--neg,#b42318)"><b>İkinci onay:</b> fiyat ${yeni<eski?"yarısından daha fazla düşüyor":"iki katından fazla artıyor"} (${goster(eski)} → ${goster(yeni)}). Yanlış yazılmadığından emin olun.</div>`
           :asiri?`<div class="notice"><b>Dikkat:</b> fiyat ${yeni<eski?"yarısından fazla düşüyor":"iki katından fazla artıyor"}; onaydan sonra bir kez daha sorulacak.</div>`:""}
@@ -4079,12 +4095,12 @@ function hizliDuzenle(uid,alan,onDeger){
           else if(gercekMu){const x=state.urunler.find(y=>y.id===uid)||u;const {id:_,...rest}=x;await api.setDoc("urunler",uid,{...rest,gercekSayim:yeni,gercekZaman:Date.now()})}
           else{const x=state.urunler.find(y=>y.id===uid)||u;const {id:_,...rest}=x;await api.setDoc("urunler",uid,{...rest,[alan==="alis"?"alisFiyat":"satisFiyat"]:yeni})}
           closeModal();
-          if(listeli.length&&pzGonder){
-            const is=listeli.map(k=>stokMu?{u,p:k,islem:"stokGonder",stok:Math.max(0,Math.floor(yeni))}:{u,p:k,islem:"fiyatGonder",satis:yeni,buyuk:true});
+          if(gidenL().length&&pzGonder){
+            const is=gidenL().map(k=>stokMu?{u,p:k,islem:"stokGonder",stok:Math.max(0,Math.floor(yeni))}:{u,p:k,islem:"fiyatGonder",satis:kF?pzKuralF(k,yeni):yeni,buyuk:true});
             try{const n=await pzFsSiraya(is);toast(ad+" güncellendi: "+(stokMu?fmtMiktar(yeni):money(yeni))+" · "+n+" pazaryeri gönderimi sıraya alındı")}
             catch(err){toast(ad+" kaydedildi ama pazaryerlerine gönderilemedi: "+(err.message||err))}}
           else{toast(ad+" güncellendi: "+(adetMu?fmtMiktar(yeni):money(yeni)));
-            if(alan==="satis"&&pzFiyatGider(u))pzFiyatGonder(u,yeni,asiri).catch(err=>toast("Fiyat pazaryerlerine gönderilemedi: "+(err.message||err)))}}
+            if(alan==="satis"&&!(kF&&listeli.length)&&pzFiyatGider(u))pzFiyatGonder(u,yeni,asiri).catch(err=>toast("Fiyat pazaryerlerine gönderilemedi: "+(err.message||err)))}}
         catch(err){b.disabled=false;const er=root.querySelector("#hdErr");if(er)er.textContent=errMsg(err)}})})}
 function stokHareketForm(uid,tip){
   const u=state.urunler.find(x=>x.id===uid);if(!u)return;
@@ -8866,7 +8882,7 @@ const PZ_KISA={trendyol:"TY",n11:"N11",pazarama:"PZR",idefix:"İDX",shopify:"SHP
 const PZ_ILAN_RENK={trendyol:"#f27a1a",n11:"#6a2c91",pazarama:"#1a56c4",idefix:"#d0103a",shopify:"#5e8e3e",amazon:"#232f3e",hepsiburada:"#ff6000",ozon:"#005bff",bidmay:"#7a4a00"};
 let pzIlan={firma:null,veri:{}},pzIlanIs=null;
 function pzIlanHazirla(){if(pzIlan.firma===firmaId)return;const f=firmaId;pzIlan={firma:f,veri:{}};
-  pzDepo.al("ilan-"+f).then(v=>{if(v&&pzIlan.firma===f&&Object.keys(v).length){pzIlan.veri=v;render();setTimeout(()=>{if(pzIlan.firma===f)pzIlanYeni(true)},8000)}}).then(()=>pzIlanOrtakCek(f)).then(()=>pzGidenCek(true)).then(()=>{setTimeout(pzGidenUygula,15000)}).catch(()=>{})}
+  pzDepo.al("ilan-"+f).then(v=>{if(v&&pzIlan.firma===f&&Object.keys(v).length){pzIlan.veri=v;render();setTimeout(()=>{if(pzIlan.firma===f)pzIlanYeni(true)},8000)}}).then(()=>pzIlanOrtakCek(f)).then(()=>{if(pzIlan.firma===f)pzIlan.tamam=true}).then(()=>pzGidenCek(true)).then(()=>{setTimeout(pzGidenUygula,15000)}).catch(()=>{})}
 // Ortak kopya: başka bir bilgisayarda daha yeni okunan / güncellenen pazaryerlerinin ilan durumları alınır
 async function pzIlanOrtakCek(f){if(pzIlanIs||!sb||!f||pzIlan.firma!==f)return;const l=await pzOrtak.zamanlar(f,"ilan-");if(!l||pzIlan.firma!==f)return;let n=0;
   for(const r of l){const p=String(r.anahtar).slice(5),y=pzIlan.veri[p];if(!PZ_ILAN.includes(p)||(y&&(y.degis||y.zaman||0)>=Number(r.zaman)))continue;
@@ -10506,7 +10522,7 @@ async function kdgEkle(l,arv,yaz){const f0=firmaId;if(f0!==KDG_SEYFI)throw new E
     if(r.hata){o.hata.push("Seyfi: "+r.hata);if(r.belirsiz)o.belirsiz=p.filter(s=>!r.var.has(s.id)).map(s=>s.x.barkod);break}if(arvHata)break}
   if(o.n&&firmaId===f0)renderSonra();if(o.arv&&firmaId===f0)try{ortakYukle()}catch(e){}
   return o}
-/* ---------- KADIOĞLU SAYFASI (#kadioglu, v381–v385) ----------
+/* ---------- KADIOĞLU SAYFASI (#kadioglu, v381–v386) ----------
    Kullanıcı 2026-12-23: "xml listesini ayrı bir sayfa aç, ürünleri ilk seferde çeksin, stok yenile butonu ekle, yeni ürün ve stok geldikçe o sayfada güncellensin,
    kart eklemeyi oradan yapayım, Kadıoğlu'nda gözüken iskontoları da göster (nakit, kart, vadeli)".
    Liste bir kez okunup saklanır (bu cihaz: pzDepo; bütün cihazlar: ortak_onbellek, Seyfi firması). Üç kayıt:
@@ -10708,7 +10724,7 @@ function kdSuz(){const [sA,sU]=kdAralik(),a=_norm(ui.kdAra),dg=KD_DEG[ui.kdDeg],
   // Bizim stoğa göre: programda olmayan (ya da ortak stoğu henüz okunmayan) ürünler iki yönde de sonda kalır
   if(ui.kdSira==="bizC"||ui.kdSira==="bizA"){const m=new Map(l.map(x=>[x,x.u&&!ortakBekler(x.u)?stokMiktar(x.u):null])),y=ui.kdSira==="bizC"?-1:1;return l.sort((p,q)=>{const a=m.get(p),b=m.get(q);return a===null||b===null?(a===null)-(b===null):(a-b)*y})}
   return s?l.sort(s):l}
-const kdSiraDug=(az,cok,ad)=>`<div style="display:flex;gap:4px;justify-content:flex-end;margin-top:4px">${[[az,"Az→Çok","azdan çoğa"],[cok,"Çok→Az","çoktan aza"]].map(([k,y,t])=>{const sec=ui.kdSira===k;return `<button type="button" data-act="kdSiraB" data-id="${k}" aria-pressed="${sec}" title="${ad}: ${t} sırala${sec?" (yeniden basınca kalkar)":""}" style="padding:3px 7px;font-size:.72rem;font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0;${sec?"background:#1b7f3b;border-color:#1b7f3b;color:#fff":""}">${y}</button>`}).join("")}</div>`;
+const kdSiraDug=(az,cok,ad)=>`<div class="kd-sd">${[[az,"Az→Çok","azdan çoğa"],[cok,"Çok→Az","çoktan aza"]].map(([k,y,t])=>{const sec=ui.kdSira===k;return `<button type="button" data-act="kdSiraB" data-id="${k}" aria-pressed="${sec}" title="${ad}: ${t} sırala${sec?" (yeniden basınca kalkar)":""}" style="${sec?"background:#1b7f3b;border-color:#1b7f3b;color:#fff":""}">${y}</button>`}).join("")}</div>`;
 function kdStokHtml(x){const e=kdSon(x.sZ,30)?`<div style="font-size:.74rem;color:${x.stok>x.eStok?"#1b7f3b":"#c0392b"}" title="${kdSaat(x.sZ)}">${x.stok>x.eStok?"▲":"▼"} önce ${fmtMiktar(x.eStok)}</div>`:"";return (x.yok?`<span class="neg">Tükendi</span>`:`<b>${fmtMiktar(x.stok)}</b>`)+e}
 // Programda var mı: ✓ var, ✗ yok, ? barkodu olmadığı için bilinemiyor
 const kdIsaret=d=>d==="var"||d==="paket"?`<b style="color:#1b7f3b;font-size:1.15rem;line-height:1" title="Programda var">✓</b>`:d==="yeni"?`<b style="color:#c0392b;font-size:1.15rem;line-height:1" title="Programda yok">✗</b>`:`<b class="muted" style="font-size:1.05rem;line-height:1" title="Barkodu olmadığı için programda olup olmadığı bilinemiyor">?</b>`;
@@ -10716,20 +10732,37 @@ const kdIsaret=d=>d==="var"||d==="paket"?`<b style="color:#1b7f3b;font-size:1.15
    gerçek sayfalarla doğrulandı); bayi bilgisi ya da XML adresi içermez. Site giriş istiyorsa girişten sonra aynı ürüne döner. */
 const kdLink=x=>/^\d{1,12}$/.test(String(x.id))?"https://www.kirtasiyem.com.tr/urun/"+x.id:"";
 const kdAdHtml=x=>{const l=kdLink(x),b=`<b style="font-size:.88rem">${esc(x.ad)}</b>`;return l?`<a href="${l}" target="_blank" rel="noopener noreferrer" title="Kadıoğlu sitesinde aç" style="color:inherit;text-decoration:underline dotted;text-underline-offset:3px">${b}</a>`:b};
-// Programda olan üründe bizim stoğumuz (ortak stok) ve satış fiyatımız; olmayanda "—" (yalnız gösterim)
+// Programda olan üründe bizim stoğumuz (ortak stok) ve satış fiyatımız; olmayanda "—"
 const kdBizStok=x=>{if(!x.u)return `<span class="muted">—</span>`;if(ortakBekler(x.u))return `<span class="muted" title="Ortak stok okunuyor">⏳</span>`;const s=stokMiktar(x.u);return `<b${s<=0?' class="neg"':""}>${fmtMiktar(s)}</b>`};
 const kdBizFiyat=x=>x.u&&Number(x.u.satisFiyat)>0?`<b>${money(x.u.satisFiyat)}</b>`:`<span class="muted"${x.u?' title="Satış fiyatı girilmemiş"':""}>—</span>`;
+/* v386 (kullanıcı 2026-12-23: "bizim stok ve fiyatlara çift tıklayıp değiştirebilelim … heryerde kalıcı değişsin pazaryerlerine de iletilsin"):
+   Ürünler ekranındaki onaylı pencere (hizliDuzenle) açılır. Kart / stok hareketi kalıcı yazılır, bu firmanın ilanlı pazaryerlerine gönderim sırasına girer;
+   öteki firmanın kartı ve pazaryerleri veritabanı tetikleyicisi + ortak stokla kendiliğinden güncellenir. Yalnız firma sahibi (pazaryerine gönderim sahibe açık). Ozon ve Bidmay da dahildir.
+   Pencere, pazaryeri ilan listesi okunmadan AÇILMAZ: ilanlar bilinmeden kaydedilen fiyat pazaryerlerine sessizce gitmiyordu. */
+const kdDuzOz=(x,alan)=>!kdSahip()||!x.u?`class="num"`:x.u.arsiv?`class="num" title="Ürün arşivde; değiştirmek için önce arşivden çıkarın"`:`class="num kd-duz" data-kdduz="${alan}" data-uid="${esc(x.u.id)}" title="Çift tıklayın: ${alan==="stok"?"stoğumuzu":"satış fiyatımızı"} değiştir (pazaryerlerine de gönderilir)"`;
+const kdIlanHazir=()=>pzIlan.firma===firmaId&&pzIlan.tamam===true;
+let _kdDuzIs=false;
+async function kdDuz(uid,alan){if(_kdDuzIs||!kdSahip())return;const f=firmaId,u=state.urunler.find(y=>y.id===uid);if(!u||u.arsiv)return;_kdDuzIs=true;
+  try{pzIlanHazirla();if(!kdIlanHazir()){toast("Pazaryeri ilanları okunuyor, pencere birazdan açılacak…");for(let i=0;i<100&&!kdIlanHazir()&&firmaId===f&&view==="kadioglu";i++)await new Promise(r=>setTimeout(r,200))}
+    if(firmaId!==f||view!=="kadioglu"||modalRoot.firstElementChild)return;
+    if(!kdIlanHazir()||!Object.keys(pzIlan.veri).length){toast("Pazaryeri ilan listesi okunamadı. Fiyat ve stok pazaryerlerine gitmeyeceği için pencere açılmadı; biraz sonra yeniden deneyin.");return}
+    hizliDuzenle(uid,alan,null,true)}finally{_kdDuzIs=false}}
+// Bilgisayarda çift tıklama, telefonda çift dokunma (aynı kutuya yarım saniye içinde iki dokunuş)
+let _kdDok={k:"",z:0};
+document.addEventListener("dblclick",e=>{const d=e.target.closest&&e.target.closest("[data-kdduz]");if(!d)return;e.preventDefault();try{window.getSelection().removeAllRanges()}catch(x){}kdDuz(d.dataset.uid,d.dataset.kdduz)});
+document.addEventListener("click",e=>{const d=e.pointerType==="touch"&&e.target.closest&&e.target.closest("[data-kdduz]");if(!d)return;const k=d.dataset.kdduz+":"+d.dataset.uid,z=Date.now();
+  if(_kdDok.k===k&&z-_kdDok.z<500){_kdDok={k:"",z:0};kdDuz(d.dataset.uid,d.dataset.kdduz)}else _kdDok={k,z}});
 function kdSatir(x,ekler){const pk=kdPaketler(x),kucuk='class="muted" style="font-size:.75rem"';
   return `<tr data-kdid="${esc(x.id)}"${kdgSec.has(x.id)?' style="background:rgba(23,98,77,.07)"':""}>${ekler?`<td>${kdgEklenir(x)?`<input type="checkbox" data-kdsec="${esc(x.id)}" ${kdgSec.has(x.id)?"checked":""} aria-label="${esc(x.ad)} işaretle" style="width:18px;height:18px">`:""}</td>`:""}
-    <td style="min-width:60px">${/^https:\/\//i.test(x.resim)?`<img src="${esc(x.resim)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" style="width:52px;height:52px;min-width:52px;max-width:none;object-fit:contain">`:""}</td>
-    <td style="white-space:normal;min-width:${ekler&&!kdDar()?320:200}px">${kdSon(x.ilk,30)?`<span class="chip satis">Yeni</span> `:""}${kdAdHtml(x)}<div style="display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-top:4px"><span class="muted" style="font-size:.75rem;white-space:nowrap">Kadı kodu ${esc(x.kod)}</span>${ekler&&kdgEklenir(x)?`<button class="primary" type="button" data-act="kdEkleTek" data-id="${esc(x.id)}" ${kdg.mesgul?"disabled":""} title="Yalnız bu ürünü kart olarak ekler" style="padding:7px 14px;font-size:.88rem;font-weight:700;white-space:nowrap;background:#1b7f3b;border-color:#1b7f3b;color:#fff">+ Kart olarak ekle</button>`:""}</div></td>
-    <td><div style="white-space:nowrap">${x.barkod?`<b style="font-family:var(--font-num);font-size:.98rem;letter-spacing:.02em">${esc(x.barkod)}</b>`:`<span class="muted">Adet barkodu yok</span>`}${kdPaketBk(x).map(b=>`<div ${kucuk}>${esc(kdBirim(b.ad))}: <span style="font-family:var(--font-num)">${esc(b.barkod)}</span></div>`).join("")}</div></td>
+    <td>${/^https:\/\//i.test(x.resim)?`<img src="${esc(x.resim)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" style="width:42px;height:42px;min-width:42px;max-width:none;object-fit:contain">`:""}</td>
+    <td class="kd-ad${ekler?" kd-adg":""}">${kdSon(x.ilk,30)?`<span class="chip satis">Yeni</span> `:""}${kdAdHtml(x)}<div style="display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-top:4px"><span class="muted" style="font-size:.75rem;white-space:nowrap">Kadı kodu ${esc(x.kod)}</span>${ekler&&kdgEklenir(x)?`<button class="primary" type="button" data-act="kdEkleTek" data-id="${esc(x.id)}" ${kdg.mesgul?"disabled":""} title="Yalnız bu ürünü kart olarak ekler" style="padding:6px 10px;font-size:.84rem;font-weight:700;white-space:nowrap;background:#1b7f3b;border-color:#1b7f3b;color:#fff">+ Kart olarak ekle</button>`:""}</div></td>
+    <td><div style="white-space:nowrap">${x.barkod?`<b style="font-family:var(--font-num);font-size:.92rem">${esc(x.barkod)}</b>`:`<span class="muted">Adet barkodu yok</span>`}${kdPaketBk(x).map(b=>`<div ${kucuk}>${esc(kdBirim(b.ad))}: <span style="font-family:var(--font-num)">${esc(b.barkod)}</span></div>`).join("")}</div></td>
     <td style="font-size:.82rem"><div style="white-space:nowrap">${pk.map((p,i)=>i?`<div>${esc(p)}</div>`:`<b>${esc(p)}</b>`).join("")}<div ${kucuk} data-kdenaz="1">${esc(kdEnAz(x))}</div></div></td>
-    <td style="font-size:.82rem;white-space:normal;min-width:80px">${esc(x.marka||"—")}</td>
-    <td style="font-size:.82rem;white-space:normal;min-width:130px"><div>${esc(x.ust||"—")}${x.alt&&x.alt!==x.ust?`<div ${kucuk}>${esc(x.alt)}</div>`:""}</div></td>
+    <td style="font-size:.82rem;white-space:normal;min-width:66px">${esc(x.marka||"—")}</td>
+    <td style="font-size:.82rem;white-space:normal;min-width:92px"><div>${esc(x.ust||"—")}${x.alt&&x.alt!==x.ust?`<div ${kucuk}>${esc(x.alt)}</div>`:""}</div></td>
     <td class="num">${money(kdF(x,x.fiyat))}${kdSon(x.fZ,30)?`<div style="font-size:.74rem;color:${x.fiyat<x.eFiyat?"#1b7f3b":"#c0392b"}" title="${kdSaat(x.fZ)}">${x.fiyat<x.eFiyat?"▼":"▲"} önce ${money(kdF(x,x.eFiyat))}</div>`:""}</td>
-    ${["F","N","T","K"].map(k=>`<td class="num" data-kdi="${k}">${kdIskHtml(x,k)}</td>`).join("")}<td class="num">%${esc(x.kdv)}</td><td class="num">${kdStokHtml(x)}</td><td class="num">${kdBizStok(x)}</td><td class="num">${kdBizFiyat(x)}</td>
-    <td style="font-size:.8rem;white-space:normal;min-width:150px"><div style="display:flex;gap:6px;align-items:flex-start">${kdIsaret(x.durum)}<div>${x.u?`${x.durum==="paket"?`<span style="color:#b26a00">paket barkodu</span> `:""}${esc(x.u.ad)}${x.u.arsiv?" (arşivde)":""}<div class="muted">alış ${Number(x.u.alisFiyat)?money(x.u.alisFiyat):"—"}</div>`:`<span class="muted">${esc(KDG_AD[x.durum])}</span>`}</div></div></td></tr>`}
+    ${["F","N","T","K"].map(k=>`<td class="num" data-kdi="${k}">${kdIskHtml(x,k)}</td>`).join("")}<td class="num">%${esc(x.kdv)}</td><td class="num">${kdStokHtml(x)}</td><td ${kdDuzOz(x,"stok")}>${kdBizStok(x)}</td><td ${kdDuzOz(x,"satis")}>${kdBizFiyat(x)}</td>
+    <td style="font-size:.8rem;white-space:normal;min-width:130px"><div style="display:flex;gap:6px;align-items:flex-start">${kdIsaret(x.durum)}<div>${x.u?`${x.durum==="paket"?`<span style="color:#b26a00">paket barkodu</span> `:""}${esc(x.u.ad)}${x.u.arsiv?" (arşivde)":""}<div class="muted">alış ${Number(x.u.alisFiyat)?money(x.u.alisFiyat):"—"}</div>`:`<span class="muted">${esc(KDG_AD[x.durum])}</span>`}</div></div></td></tr>`}
 /* Toplu seçim: sayfadakiler, süzgeçteki bütün ürünler (bir kerede en fazla KDG_UST) ya da tek tek */
 function kdSecSayfa(sec){for(const x of kdK.gor){if(!kdgEklenir(x))continue;if(!sec){kdgSec.delete(x.id);continue}if(kdgSec.has(x.id))continue;if(kdgSec.size>=KDG_UST){toast(`Bir kerede en fazla ${KDG_UST} ürün seçilir`);break}kdgSec.add(x.id)}render()}
 function kdSecHepsi(){let kalan=0;for(const x of kdSuz()){if(!kdgEklenir(x)||kdgSec.has(x.id)||kdK.red.has(x.id))continue;if(kdgSec.size>=KDG_UST){kalan++;continue}kdgSec.add(x.id)}render();toast(kalan?`${kdgSec.size} ürün seçildi (bir kerede en fazla ${KDG_UST}). Bunları ekledikten sonra kalan ${kdSayi(kalan)} ürün için yeniden basın`:`${kdgSec.size} ürün seçildi`)}
@@ -10770,8 +10803,8 @@ function vKadioglu(){kdKul();const bas=`<section class="section-head"><h2>Kadıo
       <select id="fKdBoy" data-filter="kdBoy" aria-label="Sayfada gösterilecek ürün">${op(KD_BOYLAR.map(b=>[b,"Sayfada "+b+" ürün"]),ui.kdBoy)}</select></div>
     <div class="filters" style="margin:4px 0;align-items:center"><b>${kdSayi(l.length)} ürün${kdAralikYazi()}</b><button class="small" type="button" data-act="kdCsv" ${l.length?"":"disabled"}>⬇ Excel için indir</button>
       ${ekler?`${kdSecim(hep)}<label style="font-size:.85rem"><input type="checkbox" data-kdarv="1" ${kdg.arv===false?"":"checked"}> Arvenato'ya da bağlı kart aç</label>`:firmaId===KDG_ARV?`<span class="muted" style="font-size:.82rem">Kart eklemek için Seyfi firmasına geçin</span>`:""}</div>
-    ${p.length||bos?`${nav}<div class="tscroll" id="kdTablo"><table><thead><tr>${ekler?`<th><input type="checkbox" data-kdsecs="1" aria-label="Sayfadakilerin hepsini seç" title="Sayfadakilerin hepsini seç" style="width:18px;height:18px"></th>`:""}<th></th><th>Ürün</th><th>Barkod</th><th>Satış / paket</th><th>Marka</th><th>Kategori</th><th class="num">Liste</th>${["F","N","T","K"].map(k=>`<th class="num">${KD_ISK[k]}</th>`).join("")}<th class="num">KDV</th><th class="num">Kadıoğlu stok${dar?"":`<div style="display:flex;gap:4px;justify-content:flex-end;margin-top:4px">${kdStokKutu("width:62px;padding:3px 6px;font-size:.78rem;text-align:right")}</div>${kdSiraDug("stokA","stokC","Kadıoğlu stoğu")}`}</th><th class="num">Bizim stok${dar?"":kdSiraDug("bizA","bizC","Bizim stok")}</th><th class="num" title="Programdaki satış fiyatımız (KDV dahil)">Bizim fiyat</th><th>Programda</th></tr></thead><tbody>${bos?`<tr><td colspan="${ekler?17:16}" class="muted" style="text-align:center;padding:24px">Bu stok aralığında ürün yok.</td></tr>`:p.map(x=>kdSatir(x,ekler)).join("")}</tbody></table></div>${nav}${ekler&&p.length>10?`<div class="filters" style="margin:4px 0;align-items:center">${kdSecim(hep)}</div>`:""}`:`<div class="empty">Bu süzgeçte ürün yok.</div>`}
-    <div class="muted" style="font-size:.78rem;margin-top:6px">Fiyat ve iskontolar bayi hesabınıza özeldir (${ui.kdKdv==="1"?"KDV dahil":"KDV hariç"}). Nakit ve kart iskontoları, fatura iskontolu fiyatın üstüne uygulanır. Kadıoğlu stoğu yaklaşık olabilir. <b>Bizim fiyat</b> programdaki satış fiyatımızdır, KDV dahildir. Ürün adına basınca Kadıoğlu sayfası yeni sekmede açılır. Bu sayfadaki stok ve fiyatlar ürün kartlarına kendiliğinden işlenmez.</div></section>`}
+    ${p.length||bos?`${nav}<div class="tscroll kd-sik" id="kdTablo"><table><thead><tr>${ekler?`<th><input type="checkbox" data-kdsecs="1" aria-label="Sayfadakilerin hepsini seç" title="Sayfadakilerin hepsini seç" style="width:18px;height:18px"></th>`:""}<th></th><th>Ürün</th><th>Barkod</th><th>Satış / paket</th><th>Marka</th><th>Kategori</th><th class="num">Liste</th>${["F","N","T","K"].map(k=>`<th class="num">${KD_ISK[k]}</th>`).join("")}<th class="num">KDV</th><th class="num">Kadıoğlu stok${dar?"":`<div class="kd-sk">${kdStokKutu("")}</div>${kdSiraDug("stokA","stokC","Kadıoğlu stoğu")}`}</th><th class="num kd-biz">Bizim stok${dar?"":kdSiraDug("bizA","bizC","Bizim stok")}</th><th class="num" title="Programdaki satış fiyatımız (KDV dahil)">Bizim fiyat</th><th>Programda</th></tr></thead><tbody>${bos?`<tr><td colspan="${ekler?17:16}" class="muted" style="text-align:center;padding:24px">Bu stok aralığında ürün yok.</td></tr>`:p.map(x=>kdSatir(x,ekler)).join("")}</tbody></table></div>${nav}${ekler&&p.length>10?`<div class="filters" style="margin:4px 0;align-items:center">${kdSecim(hep)}</div>`:""}`:`<div class="empty">Bu süzgeçte ürün yok.</div>`}
+    <div class="muted" style="font-size:.78rem;margin-top:6px">Fiyat ve iskontolar bayi hesabınıza özeldir (${ui.kdKdv==="1"?"KDV dahil":"KDV hariç"}). Nakit ve kart iskontoları, fatura iskontolu fiyatın üstüne uygulanır. Kadıoğlu stoğu yaklaşık olabilir. <b>Bizim fiyat</b> programdaki satış fiyatımızdır, KDV dahildir. Ürün adına basınca Kadıoğlu sayfası yeni sekmede açılır.${kdSahip()?" <b>Bizim stok</b> ya da <b>Bizim fiyat</b>'a çift tıklayarak değiştirebilirsiniz; satışta olduğu pazaryerlerine de gönderilir.":""} Kadıoğlu'nun stok ve fiyatları ürün kartlarına kendiliğinden işlenmez.</div></section>`}
 function kdSonra(){const t=document.getElementById("kdTablo");if(t&&kdK.sol)t.scrollLeft=kdK.sol;kdSecYaz();if(kdFirma()&&Date.now()-kdK.oto>5*60000)kdOto().catch(e=>console.warn("kdOto",e));kdGorunen()}
 document.addEventListener("scroll",e=>{if(e.target&&e.target.id==="kdTablo")kdK.sol=e.target.scrollLeft;else if(view==="kadioglu"&&e.target===document)kdGorunen()},{capture:true,passive:true});
 // Özet kartları klavyeyle de (Enter / Boşluk) çalışır
