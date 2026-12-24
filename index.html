@@ -1152,8 +1152,8 @@ function vOzet(){
   const o=donemOzet(h=>ym(h.tarih)===buAy);
   const ayAd=AYLAR[new Date().getMonth()];
   // Anasayfadaki "Stok uyarısı" kutusu kaldırıldı (2026-11-29 isteği); kritik stok bildirimlerde (🔔) görünmeye devam eder
-  const ajY=state.ajanda.length||state.faturalar.length||state.personeller.length?ajandaYakin():[];const ajG=ajY.filter(e=>e.tarih<today());
-  return `${ajY.length?`<div class="notice" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Ajanda:</b> ${ajG.length?ajG.length+" geciken, ":""}${ajY.length-ajG.length} kayıt 7 gün içinde · ${ajY.slice(0,3).map(e=>esc(e.baslik)+" ("+trDate(e.tarih)+")").join(", ")}${ajY.length>3?"…":""}</span><a href="#ajanda" style="font-size:.85rem">Ajandaya git</a></div>`:""}  ${anaCiroHtml()}
+  // v395 (2026-12-24, kullanıcı): "Ajanda" uyarı kutusu da kaldırıldı; aynı kayıtlar (gecikmiş, bugün, yarın, bu hafta) bildirimlerde (bildListe)
+  return `${anaCiroHtml()}
   ${anaPzKartlar()}
   <section class="section-head"><h2>${ayAd} ${new Date().getFullYear()}</h2><span class="muted" style="font-size:.85rem">${o.adet} kayıt</span></section>
   <section class="kpis">
@@ -1704,7 +1704,6 @@ function ajandaOlaylari(bas,son){
       const done=i===0?kalanMaas(p)===0&&hakEdis(p)>0:false;ev.push({key:"m|"+p.id+"|"+t,kaynak:"maas",id:p.id,tarih:t,baslik:"Maaş · "+p.ad,tur:"Ödeme",tutar:i===0?kalanMaas(p)||Number(p.maas)||0:Number(p.maas)||0,cari:"",done})}}
   for(const t of state.teklifler){if((t.durum==="Taslak"||t.durum==="Gönderildi")&&t.gecerlilik&&t.gecerlilik>=bas&&t.gecerlilik<=son)ev.push({key:"t|"+t.id,kaynak:"teklif",id:t.id,tarih:t.gecerlilik,baslik:"Teklif geçerliliği bitiyor · "+t.no,tur:"Hatırlatma",tutar:t.toplam||0,cari:teklifMusteri(t),done:false})}
   return ev.sort((a,b)=>a.tarih.localeCompare(b.tarih)||(a.saat||"99").localeCompare(b.saat||"99"))}
-function ajandaYakin(){const t=today();return ajandaOlaylari(gunEkle(t,-120),gunEkle(t,7)).filter(e=>!e.done&&e.tur!=="Hatırlatma"||(!e.done&&e.tarih>=t))}
 function ajChip(e){const c=e.tur==="Tahsilat"?"satis":e.tur==="Ödeme"||e.tur==="Vergi / SGK"?"alis":e.tur==="Hatırlatma"?"ornek":"";return `<span class="chip ${c}">${esc(e.tur)}</span>`}
 function ajSatir(e){const t=today();const gec=!e.done&&e.tarih<t;const fark=gunFarki(t,e.tarih);
   const ne=e.kaynak==="fatura"?"Fatura":e.kaynak==="maas"?"Personel":e.kaynak==="teklif"?"Teklif":"";
