@@ -7419,6 +7419,7 @@ function pzOtoPlanla(){clearTimeout(pzOto.zamanlayici);if(pzOto.firma!==firmaId)
   pzOto.zamanlayici=setTimeout(async()=>{
     const tamSure=document.hidden?4*PZ_OTO_TAM:PZ_OTO_TAM,tamVakti=!pzOto.tamZaman||Date.now()-pzOto.tamZaman>=tamSure;
     if(tamVakti||(!document.hidden&&!pzSunucuAktif()))await pzOtoKontrol();
+      if(pzStokDeg().size)pzStokTetikle();// v396: o an gönderilemeyen stok değişikliği (tur sürüyordu / ortak stok okunmamıştı) unutulmaz
     pzOtoPlanla()},pzSunucuAktif()?60000:pzOto.zaman?PZ_OTO_ARALIK:20000)}
 async function pzOtoOku(ilk,pzAd){const simdi=Date.now(),GUN=86400000;const tum=[];
   for(let bit=simdi;bit>ilk;bit-=14*GUN){const bas=Math.max(ilk,bit-14*GUN);
@@ -7469,19 +7470,42 @@ async function pzBagliAl(){if(pzOto.bagli&&pzOto.firma===firmaId)return pzOto.ba
   try{const {data}=await sb.rpc("pazaryeri_hesap_durum",{p_firma:firmaId});pzOto.bagli=(data||[]).map(x=>x.pazaryeri).filter(k=>PZ_ADLAR[k]&&!PZ_OTO_HARIC.includes(k))}catch(e){}
   return pzOto.bagli||["trendyol"]}
 let _pzStokCalisiyor=false,_pzStokYazSon=0;
+/* v396 (2026-12-25, Supabase istek kotası): sunucu turu çalışırken program yalnız BU PENCEREDE değişen ürünlerin stoğunu hemen gönderir.
+   Önceden her kayıtta bütün ürünler taranıyor, sunucunun gönderdikleri dahil her "gönderildi" tek tek soruluyor ve 12 sn sonra yeniden başlıyordu
+   (günde ~70 bin gereksiz istek). Sonuç sorma ve yeniden denemeler sunucuda. Bütün ürünler tarayıcı başına 6 saatte bir karşılaştırılır (kaçan
+   değişiklik kalmasın). Sunucu turu durursa (2,5 dk) program eskisi gibi hepsini kendi yapar.
+   _pzStokDeg: {firmaId: Map(urunId → 1 stoğu değişti · 0 yalnız kart kaydedildi: ilandaki stok farklıysa gider)} */
+const PZ_STOK_TAM=6*3600000,_pzStokDeg={},_pzStokTamZ={};
+const pzStokDeg=()=>_pzStokDeg[firmaId]||(_pzStokDeg[firmaId]=new Map());
+const pzStokTamA=()=>"arv-pzstok-tam-"+firmaId;
+function pzStokTamVakti(){let z=0;try{z=Number(localStorage.getItem(pzStokTamA()))||0}catch(e){}z=Math.max(z,Number(_pzStokTamZ[firmaId])||0);return z>Date.now()||Date.now()-z>=PZ_STOK_TAM}
+// Kayıt programa işlenmeden ÖNCE çağrılır (eski hâliyle karşılaştırır; silinen hareketin ürünü de böyle bulunur)
+function pzStokIz(satirlar){const D=pzStokDeg(),ekle=(id,k)=>{if(id)D.set(id,k||D.get(id)||0)};
+  for(const col of ["stokHareketleri","urunler"]){const yeni=new Map();for(const x of satirlar)if(x.col===col)yeni.set(x.id,x.veri);if(!yeni.size)continue;
+    const eski=new Map();for(const x of state[col])if(yeni.has(x.id))eski.set(x.id,x);
+    for(const [id,v] of yeni){const e=eski.get(id);
+      if(col==="urunler"){if(v)ekle(id,!e||(Number(e.acilis)||0)!==(Number(v.acilis)||0)||JSON.stringify(e.pzPaket||{})!==JSON.stringify(v.pzPaket||{})?1:0);continue}
+      if(e&&v&&e.urunId===v.urunId&&Number(e.miktar)===Number(v.miktar))continue;
+      ekle(e&&e.urunId,1);ekle(v&&v.urunId,1)}}}
 async function pzStokEsitle(bagli){
   if(_pzStokCalisiyor||state.readonly||state.guncelleniyor||!pzStokOtoAcik())return 0;
   if(!_ortakOk||_ortakOkF!==firmaId){ortakYukleSonra();return 0}/* v303: ortak stok okunmadan stok gönderilmez */
+  const sunucu=pzTumMod()&&pzSunucuAktif(),D=pzStokDeg(),tam=!sunucu||pzStokTamVakti();if(!tam&&!D.size)return 0;
   _pzStokCalisiyor=true;const f=firmaId;let n=0;
-  try{const hedef=pzDenemeHedefler().filter(h=>h.u);const simdi=Date.now();
+  try{const deg=new Map(D);D.clear();
+    // Aynı havuzdaki öteki kartların (ör. paketli kart) stoğu da değişmiştir
+    for(const [id,k] of [...deg]){const o=k&&_ortak.get(id);if(o)for(const y of o.yerel)deg.set(y,1)}
+    if(sunucu&&tam){_pzStokTamZ[f]=Date.now();try{localStorage.setItem(pzStokTamA(),String(Date.now()))}catch(e){}}
+    const hedef0=pzDenemeHedefler().filter(h=>h.u&&(tam||deg.has(h.u.id)));const simdi=Date.now();
     const kayit=JSON.parse(JSON.stringify(pzStokKayit()));let degisti=false;const bildir=[];
     // Tüm ürünler modu: daha önce onaylanmış (tamam) kayıtlar temizlenir; stok değeri ilan durumuna aktarılır
-    if(pzTumMod()){const hk=new Map(hedef.map(h=>[h.kod,h]));for(const p of Object.keys(kayit)){const K0=kayit[p];if(!K0||typeof K0!=="object")continue;
+    if(pzTumMod()&&!sunucu){const hk=new Map(hedef0.map(h=>[h.kod,h]));for(const p of Object.keys(kayit)){const K0=kayit[p];if(!K0||typeof K0!=="object")continue;
         for(const kod of Object.keys(K0)){const r0=K0[kod];if(!r0||r0.durum!=="tamam")continue;const h=hk.get(kod);const d=h&&h.u&&pzIlanDurum(h.u,p);if(d)pzIlanYaz(h.u,p,[d[0],r0.gs??r0.stok,d[2],d[3]]);delete K0[kod];degisti=true}}
       if(degisti)pzIlanSakla()}
     for(const pzAd of bagli.filter(k=>PZ_STOK_YAZ.includes(k))){const K=kayit[pzAd]=kayit[pzAd]||{};
-      // 1) Önceki gönderimlerin sonucu
-      for(const h of hedef){const r=K[h.kod];if(!r||r.durum!=="gonderildi"||simdi-r.zaman<10000)continue;
+      const hedef=hedef0.map(h=>pzPk(h.u,pzAd)>1?{...h,stok:pzPS(h.u,pzAd,h.stok)}:h);// paketli ilan: stok ÷ paket adedi (sunucudaki gibi)
+      // 1) Önceki gönderimlerin sonucu (sunucu turu çalışıyorsa sonuçları o sorar)
+      if(!sunucu)for(const h of hedef){const r=K[h.kod];if(!r||r.durum!=="gonderildi"||simdi-r.zaman<10000)continue;
         try{const s=await pzCagir({islem:"stokSonuc",pazaryeri:pzAd,id:r.id,kod:h.kod,stok:r.gs??r.stok,...(r.alt?{alt:r.alt,altOnce:true}:{})});
           if(s.durum==="tamam"){
             // Tüm ürünler modunda onaylanan kayıt tutulmaz (kayıt binlerce ürünle büyüyüp veritabanını yoruyordu): ilan durumuna yazılır, sonraki karşılaştırma oradan yapılır
@@ -7493,22 +7517,23 @@ async function pzStokEsitle(bagli){
       // 2) Program stoğu son gönderilenden farklı olanlar (hata / ürün yok durumunda belli bir süre beklenir)
       const gonder=hedef.filter(h=>{if(pzDokunmaz(pzAd,h.kod,h.u&&h.u.kod,h.u&&h.u.barkod)||(h.u&&pzSifirGider(h.u,pzAd)))return false;const r=K[h.kod];
         // Tüm ürünler modunda ilk kez gönderilecek ürün: yalnız ilanı olan ve pazaryerindeki stoğu programdakinden farklı olanlar (binlerce gereksiz istek olmasın)
-        if(!r&&pzTumMod()){const d=h.u&&pzIlanDurum(h.u,pzAd);return !!d&&Math.floor(Number(d[1])||0)!==h.stok}
+        if(!r&&pzTumMod()){const d=h.u&&pzIlanDurum(h.u,pzAd);return !!d&&((sunucu&&deg.get(h.u.id)===1)||Math.floor(Number(d[1])||0)!==h.stok)}
         if(!r)return true;if(r.durum==="gonderildi")return r.stok!==h.stok;
-        if(r.durum==="hata"||r.durum==="bulunamadi")return r.stok!==h.stok||simdi>(r.tekrar||0);return r.stok!==h.stok});
+        if(r.durum==="hata"||r.durum==="bulunamadi")return r.stok!==h.stok||(!sunucu&&simdi>(r.tekrar||0));return r.stok!==h.stok});
       if(!gonder.length)continue;
       // Sunucu tek istekte en fazla 20 ürün kabul ediyor: 20'lik parçalar (Pazarama ~10 sn'de bir istek kabul ettiği için arada beklenir)
       for(let i=0;i<gonder.length;i+=20){const parca=gonder.slice(i,i+20);if(i&&pzAd==="pazarama")await new Promise(r=>setTimeout(r,11000));
         try{const s=await pzCagir({islem:"stokGonder",pazaryeri:pzAd,kalemler:parca.map(h=>{const alt=h.u?pzAltKimlik(h.u,pzAd):"";return {kod:h.kod,stok:h.stok,alt,...pzAltEk(h.u,pzAd,alt)}})});
           for(const x of s.sonuclar||[]){const h=parca.find(y=>y.kod===x.kod);if(!h)continue;
-            K[h.kod]={stok:h.stok,zaman:simdi,durum:x.durum,id:x.id||"",onceki:x.onceki??null,mesaj:x.mesaj||"",tekrar:x.durum==="gonderildi"?0:simdi+(x.durum==="bulunamadi"?6*3600000:PZ_STOK_BEKLE),...(x.alt?{alt:x.alt}:{})};
+            K[h.kod]={stok:h.stok,zaman:simdi,durum:x.durum,id:x.id||"",onceki:x.onceki??null,mesaj:x.mesaj||"",tekrar:x.durum==="gonderildi"?0:simdi+(x.durum==="bulunamadi"?6*3600000:PZ_STOK_BEKLE),...(x.alt?{alt:x.alt}:{}),
+              ...(sunucu&&x.durum==="gonderildi"?{gy:1}:{})/* gy: sunucu onaylatınca adedi "stok-giden"e yazar, karttaki pazaryeri stoğu oradan güncellenir */};
             if(x.durum==="gonderildi")n++;else if(x.durum==="hata")bildir.push(PZ_ADLAR[pzAd]+" "+h.kod+": "+x.mesaj)}}
         catch(e){for(const h of parca)K[h.kod]={stok:h.stok,zaman:simdi,durum:"hata",mesaj:(e.message||String(e)).slice(0,200),tekrar:simdi+PZ_STOK_BEKLE};bildir.push(PZ_ADLAR[pzAd]+": "+(e.message||e))}}
       degisti=true}
     // Veritabanı yükü: kayıt yalnız yeni gönderim / hata olduğunda ya da 5 dakikada bir yazılır (yalnız sonuç temizliği için her dakika yazılmaz)
     if(degisti&&f===firmaId&&(n>0||bildir.length||Date.now()-_pzStokYazSon>5*60000)){_pzStokYazSon=Date.now();await api.setDoc("ayar","pazaryeriStok",kayit)}
-    // Gönderimlerin sonucu ~15 saniye sonra sorulur (dakikalık turu beklemeden)
-    if(n){toast("Stok eşitleme: "+n+" stok gönderimi yapıldı");setTimeout(pzStokTetikle,12000)}
+    // Gönderimlerin sonucu ~15 saniye sonra sorulur (dakikalık turu beklemeden); sunucu turu çalışıyorsa sonucu o sorar
+    if(n){toast("Stok eşitleme: "+n+" stok gönderimi yapıldı");if(!sunucu)setTimeout(pzStokTetikle,12000)}
     if(bildir.length)toast("Stok gönderilemedi: "+bildir[0]+(bildir.length>1?" (+"+(bildir.length-1)+")":""));
     return n}
   finally{_pzStokCalisiyor=false}}
@@ -12148,7 +12173,7 @@ function yengecHazirBildir(){yengecHazir=true;try{if(window.opener)window.opener
 async function topluYaz(satirlar0,ilerleme){
   // Aynı kayıt bir pakette iki kez olursa veritabanı tüm paketi reddeder: son hali kalacak şekilde tekilleştir
   _yazSay++;const tek=new Map();for(const s of satirlar0)tek.set(s.col+"|"+s.id,s);const satirlar=[...tek.values()];
-  if(satirlar.some(s=>s.col==="stokHareketleri"||s.col==="urunler"))setTimeout(pzStokTetikle,0);
+  if(satirlar.some(s=>s.col==="stokHareketleri"||s.col==="urunler")){pzStokIz(satirlar);setTimeout(pzStokTetikle,0)}
   for(const s of satirlar)yerelUygula(s.col,s.id,s.veri);renderSonra();
   let n=0;for(let i=0;i<satirlar.length;i+=500){const parca=satirlar.slice(i,i+500).map(s=>({firma_id:firmaId,koleksiyon:s.col,id:s.id,veri:s.veri,guncelleme:new Date().toISOString()}));let dene=0;
     for(;;){const {error}=await sb.from("kayitlar").upsert(parca);if(!error)break;if(++dene>3){veriYenile();throw sbHata(error)}await new Promise(r=>setTimeout(r,1500*dene))}n+=parca.length;ilerleme&&ilerleme(n,satirlar.length)}}
@@ -12229,8 +12254,8 @@ async function veriBaslat(){
   if(ob&&Array.isArray(ob.rows)&&state.mode==="loading"){kayitUygula(ob.rows);state.mode="db";state.guncelleniyor=true;render()}
   // Yazma bağlantısı okumayı beklemeden kurulur: kayıtlar arkadan güncellenirken de kaydetme çalışır
   api={newId:()=>idUret(),
-    setDoc:async(col,id,obj)=>{_yazSay++;_yukNot(col,id,obj);yerelUygula(col,id,obj);if(col==="stokHareketleri"||col==="urunler")pzStokTetikle();renderSonra();const {error}=await sb.from("kayitlar").upsert({firma_id:firmaId,koleksiyon:col,id,veri:obj,guncelleme:new Date().toISOString()});if(error){_kHarita=null;veriYenile();throw sbHata(error)}},
-    del:async(col,id)=>{_yazSay++;_yukNot(col,id,null);yerelUygula(col,id,null);if(col==="stokHareketleri"||col==="urunler")pzStokTetikle();renderSonra();const {error}=await sb.from("kayitlar").delete().match({firma_id:firmaId,koleksiyon:col,id});if(error){_kHarita=null;veriYenile();throw sbHata(error)}},
+    setDoc:async(col,id,obj)=>{_yazSay++;_yukNot(col,id,obj);if(col==="stokHareketleri"||col==="urunler")pzStokIz([{col,id,veri:obj}]);yerelUygula(col,id,obj);if(col==="stokHareketleri"||col==="urunler")pzStokTetikle();renderSonra();const {error}=await sb.from("kayitlar").upsert({firma_id:firmaId,koleksiyon:col,id,veri:obj,guncelleme:new Date().toISOString()});if(error){_kHarita=null;veriYenile();throw sbHata(error)}},
+    del:async(col,id)=>{_yazSay++;_yukNot(col,id,null);if(col==="stokHareketleri"||col==="urunler")pzStokIz([{col,id,veri:null}]);yerelUygula(col,id,null);if(col==="stokHareketleri"||col==="urunler")pzStokTetikle();renderSonra();const {error}=await sb.from("kayitlar").delete().match({firma_id:firmaId,koleksiyon:col,id});if(error){_kHarita=null;veriYenile();throw sbHata(error)}},
     setFirma:async n=>{yerelUygula("ayar","firma",{ad:n});render();const {error}=await sb.from("kayitlar").upsert({firma_id:firmaId,koleksiyon:"ayar",id:"firma",veri:{ad:n},guncelleme:new Date().toISOString()});if(error)throw sbHata(error);if(firmaRol==="sahip")await sb.from("firmalar").update({ad:n}).eq("id",firmaId)}};
   const yaz0=_yazSay;
   try{await tumunuYukle();state.mode="db"}catch(e){state.mode="db";state.error="Kayıtlar yüklenemedi. "+sbMesaj(e)}
