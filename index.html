@@ -508,12 +508,33 @@ img[data-ubuyut]{cursor:zoom-in;transition:width .15s,height .15s}img.u-resim.u-
 /* v233: personel görünümü — izin verilmeyen sekmeler ve yönetim düğmeleri gizlenir */
 tr.sip-coklu>td{border-top:2px solid #d32f2f!important;border-bottom:2px solid #d32f2f!important}tr.sip-coklu>td:first-child{border-left:2px solid #d32f2f!important}tr.sip-coklu>td:last-child{border-right:2px solid #d32f2f!important}
 body.personel .pk-gizli,body.personel #newBtn,body.personel #yedekBtn,body.personel #firmaBtn,body.personel #mFab,body.personel [data-alt="yedek"]{display:none!important}
+/* v399: Sesli komut paneli (deneme): bilgisayarda sağ altta kart, telefonda alttan açılan sayfa. Değiştirme onayı (.overlay) bunun üstünde açılır. */
+#sesPanel{position:fixed;right:16px;bottom:16px;z-index:19;width:min(420px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 110px));display:flex;flex-direction:column;gap:8px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.28);padding:12px}
+#sesPanel[hidden],body.kapali #sesPanel{display:none}
+.ses-bas{display:flex;align-items:center;gap:8px}.ses-bas .ses-firma{flex:1;min-width:0;font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sesListe{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.ses-soru{align-self:flex-end;max-width:88%;background:var(--accent-soft);border-radius:12px 12px 2px 12px;padding:6px 10px;font-weight:600;overflow-wrap:anywhere}
+.ses-cvp{background:var(--surface-2);border-radius:12px 12px 12px 2px;padding:8px 10px;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px}
+.ses-kart{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-weight:400;line-height:1.3}
+button.ses-kart{cursor:pointer}button.ses-kart:hover{border-color:var(--accent)}
+.ses-kad{display:flex;flex-direction:column;min-width:0;flex:1;overflow-wrap:anywhere}.ses-kad small{font-size:.8rem}
+.ses-no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:.82rem}
+.ses-dug{display:flex;flex-wrap:wrap;gap:6px}.ses-dug button{white-space:normal;text-align:left}.ses-ip{font-size:.83rem}
+.ses-tab{width:100%;font-size:.88rem}.ses-tab td{padding:3px 4px}
+.ses-alt{display:flex;align-items:center;gap:12px}#sesDurum{flex:1;min-width:0;font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}#sesDurum.canli{color:var(--fg);font-weight:600}
+#sesMik{flex:none;width:56px;height:56px;border-radius:50%;padding:0;font-size:1.5rem;background:var(--accent);color:var(--accent-ink);border:0;display:grid;place-items:center}
+#sesMik.dinliyor{background:var(--out);animation:sesNabiz 1.3s ease-in-out infinite}
+@keyframes sesNabiz{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--out) 55%,transparent)}50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--out) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){#sesMik.dinliyor{animation:none}}
+.ses-form{display:flex;gap:8px}.ses-form input{flex:1;min-width:0}
+@media (max-width:700px){#sesPanel{left:0;right:0;bottom:0;width:auto;max-height:78vh;border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}.ses-form input{font-size:16px}#sesBtn{display:none}}
 </style>
 
 </head>
 <body>
 <header class="top">
   <div class="app-bar" id="appBar"><div class="ab-baslik"><b id="abBaslik">Anasayfa</b><small id="abFirma"></small></div>
+    <button class="ab-ik" id="abSes" type="button" aria-label="Sesli komut">🎤</button>
     <button class="ab-ik" id="abBild" type="button" aria-label="Bildirimler">🔔<span class="bild-sayi" id="abBildSayi" hidden></span></button>
     <button class="ab-ik" id="abMenu" type="button" aria-label="Diğer işlemler" aria-haspopup="dialog">⋮</button></div>
   <div class="wrap">
@@ -526,6 +547,7 @@ body.personel .pk-gizli,body.personel #newBtn,body.personel #yedekBtn,body.perso
       </nav>
       <button class="firma" id="firmaBtn" type="button">Firma adını girin</button>
       <button class="ghost small" id="yedekBtn" type="button" title="Tüm kayıtları JSON dosyası olarak indir">Yedek al</button>
+      <button class="small" id="sesBtn" type="button" title="Konuşarak sorun ya da değiştirin (deneme sürümü)">🎤 Sesli komut</button>
       <button class="ghost small" id="hesapBtn" type="button" title="Hesabım, kullanıcılar, yedek">Hesabım</button>
       <button class="primary" id="newBtn" type="button">+ Yeni kayıt</button>
     </div>
@@ -12611,6 +12633,316 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
 }
 document.getElementById("hesapBtn").addEventListener("click",()=>{if(oturum)hesapModal()});
 document.getElementById("yedekBtn").remove();
+
+/* ---------- Sesli komut (v399, 2026-12-26 · ücretsiz deneme sürümü) ----------
+   Mikrofon düğmesi → tarayıcının kendi konuşma tanıması (tr-TR) → aşağıdaki Türkçe kalıplar → yazılı + sesli cevap. Yapay zekâ ve sunucu yok.
+   Kendisi HİÇBİR kaydı değiştirmez: "stoğunu 70 yap" var olan hizliDuzenle onay penceresini doldurup açar, kaydeden yalnız oradaki düğmedir.
+   Silme, arşiv, fatura, satışa açma / kapatma, tek pazaryerine özel ve toplu işler sesle yapılmaz (sesAnla → "red").
+   sesAnla(metin) yalnız anlar (yan etkisiz), sesYap(plan) cevabı verir. İleride yapay zekâ gelirse yalnız sesAnla'nın yerini alır. */
+const SES_TANI=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+const ses={acik:false,tani:null,ara:"",kayit:[],sec:null,bek:null,son:null,firma:null,n:0,oku:(()=>{try{return localStorage.getItem("ses-oku")!=="0"}catch(e){return true}})()};
+const sesKat=s=>tdLow(s).replace(/[çğıöşüâîû]/g,c=>({ç:"c",ğ:"g",ı:"i",ö:"o",ş:"s",ü:"u",â:"a",î:"i",û:"u"})[c]);
+const sesPara=n=>{const k=Math.round((Number(n)||0)*100),l=Math.floor(k/100),q=k%100;return l+" lira"+(q?" "+q+" kuruş":"")};
+
+/* --- Kelimeler ve sayılar --- */
+const SES_SAYI=(()=>{const m={},b=(v,yalin,e)=>{for(const x of yalin.split(" "))m[x]={v};for(const x of e.split(" "))m[x]={v,dat:true}};
+  b(0,"sıfır sifir","sıfıra sifira");b(1,"bir","bire");b(2,"iki","ikiye");b(3,"üç","üçe");b(4,"dört dort","dörde dorde");b(5,"beş bes","beşe bese");b(6,"altı alti","altıya altiya");
+  b(7,"yedi","yediye");b(8,"sekiz","sekize");b(9,"dokuz","dokuza");b(10,"on","ona");b(20,"yirmi","yirmiye");b(30,"otuz","otuza");b(40,"kırk kirk","kırka kirka");b(50,"elli","elliye");
+  b(60,"altmış altmis","altmışa altmisa");b(70,"yetmiş yetmis","yetmişe yetmise");b(80,"seksen","seksene");b(90,"doksan","doksana");b(100,"yüz yuz","yüze yuze");b(1000,"bin","bine");return m})();
+const sesRakam=r=>/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(r)?Number(r.replace(/\./g,"").replace(",",".")):Number(r.replace(",","."));
+// Cümle → [{k:harfi sadeleştirilmiş kelime, r:yazıldığı hâl} | {n:true,v,dat,kel}] ("70'e", "yüz yirmi", "2 bin 500", "12 buçuk" tek sayı olur)
+function sesParcala(metin){
+  let s=tdLow(metin).replace(/[’‘`´]/g,"'").replace(/%/g," yüzde ").replace(/₺/g," lira ").replace(/hepsi burada/g,"hepsiburada").replace(/(^|\s)(en on bir|n on bir|en 11|n 11|n-11)(de|den|e|in)?(?=$|[^a-zçğıöşü0-9])/g,"$1n11");
+  const H="a-zçğıöşüâîû";
+  s=s.replace(/(^|[^\d])-(\d)/g,"$1 eksi $2");
+  s=s.replace(new RegExp(`(\\d)\\s*'?\\s*(e|a|ye|ya)(?![${H}0-9'])`,"g"),"$1 #dat ").replace(new RegExp(`'(e|a|ye|ya)(?![${H}0-9])`,"g")," #dat ").replace(new RegExp(`'[${H}]{1,6}(?![${H}0-9])`,"g")," ")
+    .replace(new RegExp(`(\\d)(li|lı|lu|lü|lik|lık|luk|lük)(?![${H}0-9])`,"g"),"$1 ").replace(new RegExp(`(\\d)(mm|cm|ml|gr|kg|lt|tl|lira|adet|tane)(?![${H}0-9])`,"g"),"$1 $2");
+  const t=s.match(new RegExp(`#dat|\\d+(?:[.,]\\d+)*(?![${H}\\d])|[${H}\\d]+`,"g"))||[],c=[];
+  for(let i=0;i<t.length;i++){const r=t[i];
+    if(!/^\d/.test(r)&&!SES_SAYI[r]||/^\d.*[a-zçğıöşü]/.test(r)){if(r==="yarım"||r==="yarim")c.push({n:true,v:.5,kel:["yarim"],k:"yarim"});else c.push({k:sesKat(r),r});continue}
+    let top=0,cur=null,dat=false,j=i,onceRakam=false;const kel=[];
+    for(;j<t.length&&!dat;j++){const x=t[j],w=SES_SAYI[x];
+      if(x==="#dat"){dat=true;continue}
+      if(/^\d+([.,]\d+)*$/.test(x)){if(cur!=null||onceRakam&&!top)break;cur=sesRakam(x);onceRakam=true;kel.push(...x.split(/[.,]/));continue}
+      if((x==="buçuk"||x==="bucuk")&&cur!=null){cur+=.5;j++;if(t[j]==="#dat"){dat=true;j++}break}
+      if(!w)break;const v=w.v;
+      if(v===1000){if(top)break;top=(cur==null?1:cur)*1000;cur=null}
+      else if(v===100){if(cur==null)cur=100;else if(cur>1&&cur<10)cur*=100;else break}
+      else if(v>=10){if(cur==null)cur=v;else if(cur>0&&cur%100===0)cur+=v;else break}
+      else{if(cur==null)cur=v;else if(cur>0&&cur%10===0&&v>0)cur+=v;else break}
+      kel.push(sesKat(x));if(w.dat)dat=true}
+    c.push({n:true,v:r2(top+(cur||0)),dat,kel,k:kel.join(" "),r:kel.join(" "),yazi:!onceRakam});i=j-1}
+  return c}
+const SES_BIRIM={lira:"para",liraya:"para+",tl:"para",kurus:"kurus",kurusa:"kurus+",adet:"adet",adede:"adet+",tane:"adet",taneye:"adet+",paket:"adet",pakete:"adet+",kutu:"adet",kutuya:"adet+",koli:"adet",koliye:"adet+"};
+const SES_ARA=new Set("olarak diye tam toplam simdi hemen lutfen birden daha giris girisi cikis cikisi".split(" "));
+const sesAlanMi=k=>/^(stok|stog)/.test(k)||/^fiyat/.test(k)||/^(gercek|gercegi)$/.test(k)||/^alis(i|ini)?$/.test(k)||/^satis(i|ini)?$/.test(k)||/^maliyet/.test(k)||/^depo(da|daki|nun)?$/.test(k);
+const sesFiil=k=>/^(yap|yapar|yapin|yapalim|yapiver|yapsana|yapabilir|yapilsin|olsun|olacak|ayarla|ayarlar|degistir|degistirir|degistirelim|guncelle|gunceller|gir|girer|girin|girelim|yaz|yazar|yazin|yazalim|kaydet|cek|ceker|cekelim|getir|sabitle)$/.test(k)?"yap"
+  :/^(ekle|ekler|ekleyin|ekleyelim|artir|arttir|artirir|arttirir|artiralim|arttiralim|yukselt|yukseltir|yukseltelim|zam)$/.test(k)?"ekle"
+  :/^(cikar|cikart|cikarir|cikaralim|dus|dusur|dusurur|duselim|dusurelim|indir|indirir|indirelim|azalt|azaltir|eksilt|indirim)$/.test(k)?"dus":"";
+// Fiilin hemen önündeki sayı: "stoğunu 70 yap", "fiyatını 12 lira 50 kuruş yap", "yüzde 10 artır", "70'e çıkar"
+function sesDeger(c,vi){let j=vi-1,birim="",dat=false,yon="";
+  for(;j>=0&&!c[j].n;j--){const k=c[j].k;if(k==="#dat"){dat=true;continue}const b=SES_BIRIM[k];if(b){birim=birim||b.replace("+","");if(b.endsWith("+"))dat=true;continue}
+    if(/^giris/.test(k))yon="ekle";else if(/^cikis/.test(k))yon="dus";if(!SES_ARA.has(k)&&!sesAlanMi(k))return null}
+  if(j<0)return null;let v=c[j].v,i0=j;dat=dat||!!c[j].dat;const pb=x=>x&&!x.n&&/^(lira|tl)$/.test(x.k);
+  if(j>=2&&pb(c[j-1])&&c[j-2].n&&v<100&&Number.isInteger(v)&&birim!=="adet"){v=c[j-2].v+v/100;i0=j-2;birim="para"}else if(birim==="kurus"){v=v/100;birim="para"}
+  const on=c[i0-1]&&!c[i0-1].n?c[i0-1].k:"";return {v:r2(v),dat,birim,yon,yuzde:on==="yuzde",eksi:on==="eksi",i0:on==="yuzde"||on==="eksi"?i0-1:i0,i1:vi}}
+
+/* --- Ürün bulma: bütün kelimeleri geçenler "tam", bir kısmı geçenler "yakın" --- */
+const SES_EK="larindan lerinden larinin lerinin sindan sinden sundan larini lerini lardan lerden larin lerin larda lerde sinin sunun lari leri sini sunu dan den tan ten nin nun lar ler yi yu ni nu in un si su da de ta te ye ya ne na i u e a".split(" ");
+const SES_OPS=new Set("mm cm ml gr kg lt li lu lik luk mt no".split(" "));
+const SES_LI={ikili:"2",dortlu:"4",besli:"5",altili:"6",yedili:"7",sekizli:"8",dokuzlu:"9",onlu:"10",onikili:"12",yirmili:"20",yirmidortlu:"24",otuzlu:"30",ellili:"50",yuzlu:"100"};
+const _sesH={ur:null,n:0,z:0,l:null,hep:""};
+function sesHazir(){if(_sesH.ur===state.urunler&&_sesH.n===state.urunler.length&&Date.now()-_sesH.z<20000)return _sesH;
+  const l=[];for(const u of state.urunler)if(!u.arsiv)l.push({id:u.id,h:" "+sesKat([u.ad,u.marka,u.kod,u.barkod,uGB(u)].filter(Boolean).join(" ")).replace(/[^a-z0-9]+/g," ").trim()+" "});
+  return Object.assign(_sesH,{ur:state.urunler,n:state.urunler.length,z:Date.now(),l,hep:l.map(x=>x.h).join("")})}
+const sesUzak=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const y=[i];for(let j=1;j<=b.length;j++)y[j]=Math.min(p[j]+1,y[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=y}return p[b.length]};
+// Söylenen kelime → aranacak biçimler: "kalemden" → kalem, "terazisinin" → terazisi; yanlış duyulan marka → en yakın marka ("tombov" → tombow)
+function sesBicim(w,H){const tam=x=>H.hep.includes(" "+x+" "),bas=x=>H.hep.includes(" "+x);
+  if(w.includes("~"))return w.split("~");if(/\d/.test(w)||w.length<4)return [w];if(SES_LI[w])return [w,SES_LI[w]];
+  if(tam(w)){const l=[w];for(const e of ["si","su","i","u"])if(w.endsWith(e)&&w.length-e.length>=3){const z=w.slice(0,-e.length),q=[z,z.replace(/g$/,"k").replace(/b$/,"p").replace(/d$/,"t")].find(tam);if(q){l.push(q);break}}return l}
+  let kat=[w];const gor=new Set(kat);for(let t=0;t<3;t++){const y=[];for(const x of kat)for(const e of SES_EK)if(x.endsWith(e)&&x.length-e.length>=3){const z=x.slice(0,-e.length);for(const q of [z,z.replace(/g$/,"k").replace(/b$/,"p").replace(/d$/,"t")])if(!gor.has(q)){gor.add(q);y.push(q)}}kat=y}
+  const l=[...gor].sort((a,b)=>b.length-a.length),t=l.find(tam);if(t)return [t];const b=l.find(x=>x.length>=4&&bas(x));if(b)return [b];
+  const mk=new Set(state.urunler.flatMap(u=>sesKat(u.marka||"").split(/[^a-z0-9]+/)).filter(x=>x.length>=4));let en=null;
+  for(const x of l)for(const m of mk){const d=sesUzak(x,m);if(d<=(Math.min(x.length,m.length)>=6?2:1)&&(!en||d<en.d))en={d,m}}
+  return [en?en.m:w]}
+function sesUrunBul(kel,icinde){const H=sesHazir(),bic=kel.map(w=>({w,b:sesBicim(w,H),ops:SES_OPS.has(w)})),as=bic.filter(x=>!x.ops);if(!as.length)return {tam:[],yakin:[]};
+  const tam=[],yakin=[],on=icinde?new Set(icinde):null;
+  for(const x of H.l){if(on&&!on.has(x.id))continue;let p=0,n=0;
+    for(const q of bic){let e=0;for(let i=0;i<q.b.length&&!e;i++){const z=q.b[i];if(x.h.includes(" "+z+" "))e=i?.92:1;else if(x.h.includes(" "+z))e=i?.85:.95}p+=q.ops?e*.1:e;if(e&&!q.ops)n++}
+    if(n===as.length)tam.push({id:x.id,p});else if(n&&n>=as.length/2&&as.length>1)yakin.push({id:x.id,p})}
+  const m=new Map(state.urunler.map(u=>[u.id,u])),sirala=l=>l.map(x=>({u:m.get(x.id),p:Math.round(x.p*100)/100})).filter(x=>x.u).map(x=>({...x,s:satilanAdet(x.u,true)})).sort((a,b)=>b.p-a.p||b.s-a.s||String(a.u.ad).length-String(b.u.ad).length).map(x=>x.u);
+  let t=sirala(tam);const ad=sesKelYaz(kel),es=t.filter(u=>sesKat(u.ad).replace(/[^a-z0-9]+/g," ").trim()===ad);if(es.length===1)t=es;
+  return {tam:t,yakin:t.length?[]:sirala(yakin.sort((a,b)=>b.p-a.p).slice(0,40)).slice(0,8)}}
+
+/* --- Cümleyi anlama --- */
+const SES_BOS=new Set("kac tane tanesi adet adedi var yok mi mu mudur midir kaldi kalmis elimizde elimde bizde bizim ne kadar nedir neydi olan olarak soyle soyler soylesene misin misiniz musun musunuz miyiz bana bize bak bakar bakalim bakarmisin lutfen acaba simdi hemen urun urunu urunun urununun urununu urunden urune urunlerden bu bunun bundan bunu buna onun ondan onu ona o peki ve icin hakkinda bilgi ver verir toplam para lira liraya tl kaca kactan de da ki bir su_an anda yeni marka markali adli isimli goster gosterir bul bulur ara arar getir getirir ac acar listele sor merhaba selam alo hey tamam evet kutu paket koli kacta duruyor kadar ile programda sistemde #dat yuzde eksi hesapla ogren ogrenebilir ister istiyorum misiniz".split(" "));
+const SES_SATIS=new Set("ne neler hangi hangisi urunler urunleri en cok fazla satan satanlar gelen geldi geldigi gelmis siparis siparisi siparisler siparisleri siparisimiz yaptik yapmisiz yapildi oldu olmus rakam rakami rakamlari rakamimiz icinde gun gunu hafta ay itibariyle kadarlik aldik adetle ciro magaza magazada magazadan dukkan dukkanda dukkandan kasa kasada kasadan pazaryeri pazaryerleri pazaryerlerinde pazaryerinde".split(" "));
+const SES_SAYFA=[[/^(ana|anasayfa(ya|yi)?|ozet(i|e)?)$/,"ozet"],[/^gercek barkod( ekle)?$/,"gb"],[/^(satis|satisi|satisa|kasa|kasayi|kasaya)$/,"satis"],[/^(urunler(i|e)?|stoklar(i|a)?|stok|stoga|stogu)$/,"stok"],[/^(stok )?sayim(i|a|ini|ina)?$/,"sayim"],[/^tedarik(ci|cisi|ciler|cileri|cilere)?$/,"tedarik"],[/^kadioglu(nu|na)?$/,"kadioglu"],[/^yilmazlar(i|a)?$/,"yilmazlar"],
+  [/^firma siparis(ler|leri|lerini|lerine)$/,"siparis"],[/^(pazaryeri|pazar yeri|pazaryerleri|pazaryerini|pazaryerine)?( ?siparis(ler|leri|lere|lerine|lerini)?)?$/,"pazaryeri"],[/^toplama( listesi| listesini| listesine)?$/,"toplama"],[/^(musteri )?soru(lar|lari|lara|larini|larina)$/,"sorular"],[/^kar( hesabi| hesabini| hesabina)?$/,"kar"],[/^teklif(ler|leri|lere)$/,"teklifler"],[/^ajanda(yi|ya)?$/,"ajanda"],
+  [/^fatura(lar|lari|lara)$/,"faturalar"],[/^cari(ler|leri|lere)$/,"cariler"],[/^banka(lar|lari|lara)$/,"bankalar"],[/^gelir(ler|leri|lere)$/,"gelirler"],[/^gider(ler|leri|lere)$/,"giderler"],[/^hareket(ler|leri|lere)$/,"hareketler"],[/^aylik rapor(u|a|lar|lari)?$/,"rapor"],[/^(genel )?rapor(u|a|lar|lari|lara)?$/,"genelrapor"],[/^kira( ve faturalar)?(lar|lari|yi)?$/,"odemeler"],[/^personel(ler|leri|lere|i)$/,"personeller"]];
+const SES_SIRA={ilk:1,ilki:1,ilkini:1,birinci:1,birincisi:1,birinciyi:1,ikinci:2,ikincisi:2,ikinciyi:2,ucuncu:3,ucuncusu:3,ucuncuyu:3,dorduncu:4,dorduncusu:4,dorduncuyu:4,besinci:5,besincisi:5,besinciyi:5,altinci:6,altincisi:6,altinciyi:6,yedinci:7,yedincisi:7,yedinciyi:7,sekizinci:8,sekizincisi:8,sekizinciyi:8};
+function sesDonem(s){const t=today(),ay=t.slice(0,7),hb=grHaftaBas(t),x=(ad,bas,bit,re,gr)=>({ad,bas,bit:bit||t,re,gr});
+  if(/ (evvelki|evvelsi|onceki) gun/.test(s))return x("Önceki gün",gunEkle(t,-2),gunEkle(t,-2),/^(evvelki|evvelsi|onceki|gun)$/);
+  if(/ dun(ku|un)? /.test(s))return x("Dün",gunEkle(t,-1),gunEkle(t,-1),/^dun(ku|un)?$/);
+  if(/ gecen hafta/.test(s))return x("Geçen hafta",gunEkle(hb,-7),gunEkle(hb,-1),/^(gecen|hafta(ki|nin)?)$/);
+  if(/ bu hafta/.test(s))return x("Bu hafta",hb,t,/^(bu|hafta(ki|nin)?)$/);
+  if(/ son (7|yedi) gun| son (1|bir)? ?hafta/.test(s))return x("Son 7 gün",gunEkle(t,-6),t,/^(son|7|yedi|1|bir|gun(de|luk)?|hafta(da|lik)?)$/);
+  if(/ son (30|otuz) gun| son (1|bir)? ?ay/.test(s))return x("Son 30 gün",gunEkle(t,-29),t,/^(son|30|otuz|1|bir|gun(de|luk)?|ay(da|lik)?)$/);
+  if(/ gecen ay/.test(s))return x("Geçen ay","","",/^(gecen|ay(ki|in)?)$/,"gecenay");if(/ bu yil| bu sene/.test(s))return x("Bu yıl","","",/^(bu|yil(ki|in)?|sene(ki)?)$/,"buyil");if(/ gecen yil| gecen sene/.test(s))return x("Geçen yıl","","",/^(gecen|yil(ki|in)?|sene(ki)?)$/,"gecenyil");
+  if(/ bu ay/.test(s))return x("Bu ay",ay+"-01",t,/^(bu|ay(ki|in)?)$/);
+  if(/ bugun(ku|un)? /.test(s))return x("Bugün",t,t,/^bugun(ku|un)?$/);return null}
+function sesAnla(metin){
+  const c=sesParcala(metin).filter(x=>x.n||!/^(şu|şunun|şunu|şundan|şuna|ha|ıı|eee?|şey|yani|işte)$/.test(x.r||"")),P=(tur,o)=>({tur,metin,...o});if(!c.length)return P("bos");
+  for(let i=0;i<c.length-1;i++)if(c[i].k==="su"&&/^an(da)?$/.test(c[i+1].k)){c[i].k="su_an";c[i+1].k="su_an"}
+  const w=c.map(x=>x.k),s=" "+w.join(" ")+" ",v=re=>w.some(k=>re.test(k)),kul=new Set();
+  if(/^ (vazgec(tim)?|iptal|bosver|kapat|kapan|yeter|gerek yok)( et)? $/.test(s))return P("kapat");
+  if(/^ (tamam|tesekkur(ler)?( ederim)?|sag ?ol(un)?|eyvallah) $/.test(s))return P("selam");
+  if(v(/^(yardim|komutlar)$/)||/ (ne(ler)?|nasil) (yapabilir|diyebilir|sorabilir|kullan|soyleyebilir)/.test(s))return P("yardim");
+  // Listeden seçme: "ikinci", "2", "mor olan"
+  const kalan=()=>c.filter((x,i)=>!kul.has(i)&&!SES_BOS.has(x.k));
+  if(ses.sec){const k=kalan().filter(x=>!/^(numara|numarali|sec|secenek|sirada|siradaki)$/.test(x.k));if(k.length===1){const no=k[0].n?k[0].v:SES_SIRA[k[0].k];if(no>=1&&no<=ses.sec.l.length&&Number.isInteger(no))return P("sec",{no:no-1})}}
+  if(ses.bek&&ses.bek.tur==="alan"){const a=v(/^gercek/)?"gercek":v(/^alis/)?"alis":v(/^fiyat|^satis/)?"satis":v(/^(stok|stog)/)?"stok":"";if(a&&!c.some(x=>x.n)&&c.length<=4)return P("alanSec",{alan:a})}
+  const pz=PZ_SIRA.filter(p=>w.some(k=>k.startsWith(sesKat(PZ_ADLAR[p]).replace(/\s/g,""))||p==="shopify"&&/^sopif/.test(k)));
+  w.forEach((k,i)=>{if(pz.some(p=>k.startsWith(sesKat(PZ_ADLAR[p])))||/^sopif/.test(k))kul.add(i)});
+  // "Arvenato'da / Arvenato firmasında" firmayı anlatır; ekleri yoksa ürün adının parçasıdır ("Arvenato Nita koltuk")
+  const fm=/(?:^|\s)(arvenato|arvento|arveneto|seyfi)(?:\s+kırtasiye)?(?:['’]?(?:da|de|daki|deki|dan|den|nın|nin|ya|ye)(?![a-zçğıöşü])|\s+(?:firma|mağaza|taraf))/.exec(tdLow(metin)),fA=fm&&/^arv/.test(fm[1]);
+  if(fm)w.forEach((k,i)=>{if(/^(arvenato|arvento|arveneto|seyfi)/.test(k)){kul.add(i);if(/^kirtasiye/.test(w[i+1]||""))kul.add(i+1);if(/^(firma|magaza|taraf)/.test(w[i+1]||""))kul.add(i+1)}});
+  const baska=!fm||fA===/arvenato/i.test(state.firma||"")?"":fA?"ARVENATO":"SEYFİ";
+  if(baska)return P("red",{m:`Şu an <b>${esc(state.firma||"")}</b> firması açık. ${baska} için önce üstten firmayı değiştirin, sonra yeniden söyleyin.`,soz:"Şu an "+(state.firma||"")+" firması açık. Önce firmayı değiştirin."});
+  // Sesle yapılmayanlar
+  const red=(ne,nerede)=>P("red",{m:`${ne} sesle yapılmıyor${nerede?`; ${nerede}`:""}. Hiçbir şey değiştirilmedi.`,soz:ne+" sesle yapılmıyor."});
+  if(v(/^fatura/)&&v(/^(kes|keser|kesin|kesilsin|iptal|gonder|gonderir)$/))return red("Fatura kesme ve iptal","Faturalar ekranından yapabilirsiniz");
+  if(v(/^(satisa|satistan)$/)&&v(/^(ac|acar|kapat|kapatir|kaldir|kaldirir|cikar|cek|cikart)$/))return red("Satışa açma ve kapatma","ürünün kartındaki düğmeyi kullanın");
+  if(v(/^(sil|siler|silin|silelim|silinsin|arsivle|arsivler|arsive|kaldir|kaldirir|devret|devreder)$/))return red("Silme, arşivleme ve devretme","ürünü ekrandan seçerek yapabilirsiniz");
+  if(/ iptal et| iade (al|et|yap)/.test(s))return red("Sipariş iptali ve iade","");
+  // Değiştirme
+  const urAd=(k,i)=>/^(fiyat|barkod)/.test(k)&&/^(etiket|makin|yazici|okuyucu)/.test(w[i+1]||"");
+  const alanlar=()=>{const k=w.filter((x,i)=>!urAd(x,i));const h=re=>k.some(x=>re.test(x));return h(/^barkod(u|unu|unun|lar|lari|larini)?$/)?"barkod":h(/^(gercek|depo(da|daki)?$|sayilan)/)?"gercek":h(/^(alis(i|ini)?$|maliyet)/)?"alis":h(/^fiyat/)?"satis":h(/^(stok|stog)/)?"stok":""};
+  const alan=alanlar(),alanSil=()=>w.forEach((k,i)=>{if((sesAlanMi(k)||/^(barkod(u|unu|unun|lar|lari|larini)?$|sayilan)/.test(k))&&!urAd(k,i))kul.add(i)});
+  const sonEk=k=>/^(misin|misiniz|musun|lutfen|mi|hemen|simdi|bana|tamam)$/.test(k),soruMu=v(/^(kac|kaca|nedir|hangi|hangisi)$/)||/ (var|yok) mi | ne kadar /.test(s);
+  let d=null,fi="";for(let i=0;i<c.length&&!soruMu;i++){const f=c[i].n?"":sesFiil(w[i]);if(!f||/^(cek|getir|gir|yaz|cikar|cikart|dus|indir|indirim)/.test(w[i])&&!w.slice(i+1).every(k=>sonEk(k)||sesFiil(k)))continue;const x=sesDeger(c,i);if(x){d=x;fi=f}}
+  if(!d&&!soruMu&&alan&&alan!=="barkod"){const x=sesDeger(c,c.length);if(x&&x.i0>0&&sesAlanMi(w[x.i0-1])){d=x;fi="yap"}}// "su terazisi stok 70"
+  if(!d&&c.length>3&&c[0].n&&SES_BIRIM[w[1]]==="adet"&&/^(ekle|dus)$/.test(sesFiil(w[w.length-1]))&&!alan){d={v:c[0].v,birim:"adet",i0:0,i1:1};fi=sesFiil(w[w.length-1]);kul.add(c.length-1)}// "üç tane su terazisi ekle"
+  const sonF=[...w].reverse().find(k=>!sonEk(k))||"";
+  if(d||alan&&/^(degistir|degistirir|guncelle|gunceller|ayarla|ayarlar)$/.test(sonF)||ses.bek&&ses.bek.tur==="deger"&&c.some(x=>x.n)){
+    if(alan==="barkod")return red("Barkod değiştirme","ürün kartından ya da Gerçek barkod ekle ekranından yapabilirsiniz");
+    if(v(/^(hepsi|hepsini|hepsinin|butun|tum|tumu|tumunu|tumunun|toplu|herseyi)$/))return red("Toplu değişiklik","Ürünler ekranında ürünleri seçerek yapabilirsiniz");
+    if(pz.length)return red("Tek pazaryerine özel değişiklik","programdaki fiyat ve stok bütün pazaryerlerine birlikte gider");
+    if(d&&d.eksi)return P("red",{m:"Eksi sayı sesle girilmiyor. Hiçbir şey değiştirilmedi.",soz:"Eksi sayı sesle girilmiyor."});
+    let is=null;if(d){for(let i=d.i0;i<=d.i1&&i<c.length;i++)kul.add(i);const f=d.yon||fi;is=d.dat||f==="yap"?"yap":f;let a=alan||(d.birim==="para"||d.yuzde?"satis":d.birim==="adet"?"stok":"");
+      if(!a&&is!=="yap")a="stok";if(is==="dus"&&!d.yuzde&&(a==="satis"||a==="alis")&&w[d.i1]&&/^cikar/.test(w[d.i1]))is="yap";
+      if(d.yuzde&&(a==="stok"||a==="gercek"||is==="yap"))return P("red",{m:"Yüzde yalnız fiyatta kullanılır: “…fiyatını yüzde 10 artır”.",soz:"Yüzde yalnız fiyatta kullanılır."});
+      if(d.birim==="para"&&(a==="stok"||a==="gercek")||d.birim==="adet"&&(a==="satis"||a==="alis"))return P("red",{m:"Stok mu fiyat mı değişecek, anlayamadım. Örnek: “Su terazisinin stoğunu 70 yap”.",soz:"Stok mu fiyat mı, anlayamadım."});
+      alanSil();const k=sesKelime(kalan());return P("degis",{alan:a,is,v:d.v,yuzde:d.yuzde,kel:k,bul:k.length?sesUrunBul(k):null})}
+    if(ses.bek&&ses.bek.tur==="deger"){const n=c.filter(x=>x.n);if(n.length===1&&kalan().every(x=>x.n||SES_BIRIM[x.k]||sesFiil(x.k)))return P("degis",{alan:ses.bek.alan,is:"yap",v:n[0].v,kel:[],bul:null,uid:ses.bek.uid})}
+    if(alan){alanSil();w.forEach((k,i)=>{if(sesFiil(k))kul.add(i)});const k=sesKelime(kalan());return P("degis",{alan,is:"yap",v:null,kel:k,bul:k.length?sesUrunBul(k):null})}}
+  // Sayfa açma
+  if(v(/^(ac|acar|acsana|acalim|git|gider|gidelim|goster|gosterir|gec|gecelim|getir)$/)){
+    if(v(/^(tukenen|biten|stoksuz|bitmis|tukenmis)/))return P("tukenen",{ac:true});
+    const k=w.filter((x,i)=>!kul.has(i)&&!/^(ac|acar|acsana|acalim|git|gider|gidelim|goster|gosterir|gec|gecelim|getir|sayfa\w*|ekran\w*|bolum\w*|menu\w*|kisim|kismini|kismina|misin|misiniz|musun|bana|lutfen|hemen|simdi|#dat|beni)$/.test(x)).join(" ");
+    const g=k&&SES_SAYFA.find(([re])=>re.test(k));if(g)return P("sayfa",{v:g[1]});if(!k&&pz.length)return P("sayfa",{v:"pazaryeri",pz:pz[0]})}
+  // Kargo bekleyen, tükenen, satış
+  if(!alan&&(v(/^(bekleyen|bekliyor|hazirlanacak|gonderilecek|paketlenecek|kargolanacak|kargolanmamis)$/)&&v(/^(siparis|paket|kargo|kac)/)||v(/^kargo/)&&(v(/^siparis/)||kalan().every(x=>/^(kargo|bugun)/.test(x.k)))))return P("kargo",{pz});
+  if(v(/^(tukenen|biten|stoksuz|tukenmis|bitmis|tukendi|bitti)$/)&&v(/^(urun|kac|hangi|neler|ne)/))return P("tukenen",{});
+  const don=sesDonem(s);
+  if(!/^(satis|alis|barkod)$/.test(alan)&&(v(/^(sattik|sattim|satti|satildi|satilan|satilmis|satmis|satmisiz|satan|satanlar|satislar\w*|satisimiz|satisi?|ciro\w*)$/)||v(/^siparis/)&&(don||v(/^(kac|geldi|gelen|aldik|var|kadar)$/)))){
+    w.forEach((k,i)=>{if(/^(sattik|sattim|satti|satildi|satilan|satilmis|satmis|satmisiz|satis\w*|ciro\w*)$/.test(k)||SES_SATIS.has(k)||don&&don.re.test(k))kul.add(i)});
+    const k=sesKelime(kalan()),mag=v(/^(magaza|dukkan|kasa)/);return P("satis",{don:don||sesDonem(" bugun "),pz,mag,kel:k,bul:k.length?sesUrunBul(k):null})}
+  // Ürün sorusu
+  const a=alan||(v(/^(lira|liraya|kaca|kactan|para)$/)||/ ne kadar $/.test(s)?"satis":v(/^(kac|tane|adet|kaldi|kalmis|var|yok)$/)?"stok":"");alanSil();
+  const k=sesKelime(kalan());if(!k.length)return a&&c.length?P("urun",{alan:a,kel:[],bul:null,pz}):P("bilmem");
+  if(ses.sec&&!a){const l=sesUrunBul(k,ses.sec.l);if(l.tam.length&&l.tam.length<ses.sec.l.length)return P("daralt",{l:l.tam})}
+  const bul=sesUrunBul(k);return bul.tam.length||bul.yakin.length?P("urun",{alan:a,kel:k,bul,pz}):P(a?"urunYok":"bilmem",{kel:k})}
+const SES_ES={santim:"cm",santimetre:"cm",santimlik:"cm",milim:"mm",milimetre:"mm",milimlik:"mm",gram:"gr",gramlik:"gr",kilo:"kg",litre:"lt",litrelik:"lt",metre:"mt",numara:"no",numarali:"no",yaprakli:"yaprak",sayfali:"sayfa",renkli:"renk"};
+const sesKelYaz=l=>l.map(k=>k.split("~").pop()).join(" ");
+const sesKelime=l=>l.map(x=>!x.n&&SES_ES[x.k]?{...x,k:SES_ES[x.k]}:x).flatMap(x=>x.n?x.yazi&&x.v===1?[]:x.yazi?[x.kel.length===1?x.v+"~"+x.kel[0]:String(x.v)]:x.kel:[x.k]).filter(k=>k&&k!=="#dat"&&!/^(li|lu|lik|luk|nin|nun|in|un)$/.test(k));
+
+/* --- Cevaplar --- */
+const SES_AD={stok:"Stok",gercek:"Gerçek stok",satis:"Satış fiyatı",alis:"Alış fiyatı"};
+const sesGorur={stok:()=>["stok","sayim","satis","tedarik","toplama"].some(ekranAcik),satis:()=>["stok","satis","kar"].some(ekranAcik),alis:()=>["stok","kar"].some(ekranAcik),ciro:()=>ekranAcik("ozet"),kargo:()=>["ozet","pazaryeri","toplama"].some(ekranAcik)};
+sesGorur.gercek=sesGorur.stok;sesGorur.barkod=sesGorur.stok;
+const sesDegistirir=a=>!state.readonly&&(a==="gercek"?ekranAcik("stok")||ekranAcik("sayim"):ekranAcik("stok"));
+const sesDegerAl=(u,a)=>a==="stok"?stokMiktar(u):a==="gercek"?gercekStok(u):r2(Number(a==="alis"?u.alisFiyat:u.satisFiyat)||0);
+const sesYaz=(u,a,v)=>v==null?"sayılmadı":a==="stok"||a==="gercek"?fmtMiktar(v)+" "+(u.birim||"Adet"):money(v);
+const sesSoyle=(u,a,v)=>v==null?"sayılmadı":a==="stok"||a==="gercek"?fmtMiktar(v)+" "+tdLow(u.birim||"adet"):sesPara(v);
+function sesKart(u,no){const s=[];if(sesGorur.stok()){s.push(`Stok <b>${fmtMiktar(stokMiktar(u))}</b>`);const g=gercekStok(u);s.push(`Gerçek ${g==null?"sayılmadı":"<b>"+fmtMiktar(g)+"</b>"}`)}
+  if(sesGorur.satis())s.push(`Satış <b>${money(u.satisFiyat)}</b>`);if(sesGorur.alis())s.push(`Alış ${money(u.alisFiyat)}`);
+  const ic=`${no!=null?`<span class="ses-no">${no+1}</span>`:""}${pzUrunResim(u,46,46).replace(/data-buyut="[^"]*"/,"").replace("cursor:zoom-in;","")}<span class="ses-kad"><b>${esc(u.ad)}</b><small>${s.join(" · ")}</small><small class="muted">${esc([u.marka,u.barkod||u.kod].filter(Boolean).join(" · "))}</small></span>`;
+  return no!=null?`<button type="button" class="ses-kart" data-ses="sec" data-no="${no}">${ic}</button>`:`<div class="ses-kart">${ic}</div>`}
+function sesCevap(html,soz,ek){ses.kayit.push({html,ek:ek||""});if(ses.kayit.length>12)ses.kayit.splice(0,ses.kayit.length-12);sesCiz();sesOku(soz)}
+function sesListe(bas,l,sonra,soz){const g=l.slice(0,8);ses.sec={l:g.map(u=>u.id),sonra};
+  sesCevap(`${bas}${l.length>8?` <span class="muted">(ilk 8 / ${l.length.toLocaleString("tr-TR")}; bir kelime daha söylerseniz azalır)</span>`:""}`,soz,g.map((u,i)=>sesKart(u,i)).join(""))}
+function sesUrunSor(p,sonra){// Ürünü belirler: tek ürün → sonra(u); çok ürün → liste; ürün söylenmediyse son konuşulan ürün
+  if(!state.urunler.length)return sesCevap("Ürün listesi bu hesapta açık değil ya da henüz okunmadı.","Ürün listesi açık değil.");
+  if(p.uid||!p.kel.length){const u=state.urunler.find(x=>x.id===(p.uid||ses.son));return u?sonra(u):sesCevap("Hangi ürün? Ürünün adını da söyleyin.","Hangi ürün?")}
+  const {tam,yakin}=p.bul;if(tam.length===1)return sonra(tam[0]);
+  if(tam.length)return sesListe(`<b>${tam.length.toLocaleString("tr-TR")} ürün</b> buldum. Hangisi?`,tam,sonra,tam.length+" ürün buldum, hangisi?");
+  if(yakin.length)return sesListe(`“${esc(sesKelYaz(p.kel))}” tam olarak yok. Bunlardan biri mi?`,yakin,sonra,"Tam bulamadım. Bunlardan biri mi?");
+  sesCevap(`“${esc(sesKelYaz(p.kel))}” adında ürün bulamadım. Daha az kelimeyle deneyin.`,"Bu ürünü bulamadım.")}
+function sesUrunCevap(u,alan,pz){ses.son=u.id;ses.sec=null;const izin=a=>sesGorur[a]();const bek=ortakBekler(u)?` <span class="muted">Ortak stok henüz okunuyor, sayı değişebilir.</span>`:"";
+  let m,soz;if(alan==="barkod"){m=`<b>Barkod</b> ${esc(u.barkod||"—")}<br><b>Gerçek barkod</b> ${esc(uGB(u)||"girilmemiş")}`;soz="Barkod ekranda."}
+  else if(alan){if(!izin(alan))return sesCevap("Bu bilgi sizin hesabınıza açık değil.","Bu bilgi hesabınıza açık değil.");const v=sesDegerAl(u,alan);
+    m=`${SES_AD[alan]}: <b>${esc(sesYaz(u,alan,v))}</b>`;soz=u.ad+". "+(alan==="stok"&&v<=0?"Stokta yok.":SES_AD[alan]+" "+sesSoyle(u,alan,v)+".");
+    if(alan==="stok"){const g=gercekStok(u);if(g!=null&&g!==v){m+=` · Gerçek stok: <b>${fmtMiktar(g)}</b>`;soz+=" Gerçek stok "+fmtMiktar(g)+"."}m+=bek}
+    if(pz&&pz.length)m+=`<br><span class="muted">Bu, programdaki değerdir; ${esc(pz.map(p=>PZ_ADLAR[p]).join(", "))} ekranındaki ilanı ayrıca okumuyorum.</span>`}
+  else{if(!izin("stok"))return sesCevap("Bu bilgi sizin hesabınıza açık değil.","Bu bilgi hesabınıza açık değil.");const v=stokMiktar(u);m="Buldum:"+bek;soz=u.ad+". Stok "+sesSoyle(u,"stok",v)+(izin("satis")?", fiyatı "+sesPara(u.satisFiyat):"")+"."}
+  sesCevap(m,soz,sesKart(u))}
+function sesDegistir(p,u){ses.son=u.id;ses.sec=null;ses.bek=null;let {alan,is,v,yuzde}=p;
+  if(alan&&!sesDegistirir(alan))return sesCevap("Bu değişiklik için yetkiniz yok. Firma sahibine haber verin.","Bu değişiklik için yetkiniz yok.",sesKart(u));
+  if(!alan){ses.bek={tur:"alan",uid:u.id,p};return sesCevap(`<b>${esc(u.ad)}</b> için ${fmtMiktar(v)}: stok mu, satış fiyatı mı?`,"Stok mu, satış fiyatı mı?",`<div class="ses-dug"><button type="button" class="small" data-ses="alan" data-a="stok">Stok</button><button type="button" class="small" data-ses="alan" data-a="satis">Satış fiyatı</button></div>`)}
+  const adet=alan==="stok"||alan==="gercek",eski=sesDegerAl(u,alan),ad=SES_AD[alan];
+  if(v==null){ses.bek={tur:"deger",uid:u.id,alan};return sesCevap(`${ad} şu an <b>${esc(sesYaz(u,alan,eski))}</b>. Kaç olsun?`,ad+" şu an "+sesSoyle(u,alan,eski)+". Kaç olsun?",sesKart(u))}
+  if(alan==="stok"&&ortakBekler(u)){ortakBekleUyar(u);return sesCevap("Ortak stok (öteki firma) henüz okunuyor. Birkaç saniye sonra yeniden söyleyin.","Ortak stok henüz okunuyor, birazdan yeniden söyleyin.")}
+  if(is!=="yap"&&eski==null)return sesCevap("Bu ürünün gerçek stoğu hiç sayılmamış. Önce tam sayıyı söyleyin: “gerçek stoğunu 20 yap”.","Bu ürün hiç sayılmamış. Önce tam sayıyı söyleyin.",sesKart(u));
+  const yeni=r2(is==="yap"?v:yuzde?eski*(1+(is==="ekle"?v:-v)/100):eski+(is==="ekle"?v:-v));
+  if(!isFinite(yeni)||yeni<0||!adet&&!(yeni>0))return sesCevap(`${ad} ${esc(sesYaz(u,alan,eski))}; bu işlemle ${adet?"eksiye düşer":"sıfır ya da eksi olur"}. Değiştirmedim.`,"Bu değer olmaz, değiştirmedim.",sesKart(u));
+  if(adet&&!Number.isInteger(yeni)&&/^adet$/i.test(u.birim||"Adet")||yeni>=1000000)return sesCevap(`“${esc(p.metin||"")}” cümlesinden ${fmtMiktar(yeni)} anladım, bu doğru görünmüyor. Yeniden söyleyin.`,"Sayıyı yanlış anladım, yeniden söyleyin.",sesKart(u));
+  if(eski!=null&&yeni===eski)return sesCevap(`${ad} zaten <b>${esc(sesYaz(u,alan,eski))}</b>.`,ad+" zaten "+sesSoyle(u,alan,eski)+".",sesKart(u));
+  if(modalRoot.innerHTML)return sesCevap("Önce açık olan pencereyi kapatın, sonra yeniden söyleyin.","Önce açık pencereyi kapatın.");
+  // Kayıt yolu tek: programın kendi onay penceresi. Değer yazılır, onay adımına geçilir; "Evet, kaydet"e yalnız kullanıcı basar.
+  hizliDuzenle(u.id,alan,yeni);const dv=modalRoot.querySelector('[data-m="devam"]');if(dv)dv.click();
+  if(!modalRoot.querySelector('[data-m="onay"]'))return sesCevap("Onay penceresi açılamadı. Hiçbir şey değiştirilmedi.","Pencere açılamadı.");
+  try{document.activeElement&&document.activeElement.blur()}catch(e){}
+  let basti=false;const mo=modalRoot.querySelector(".modal");mo.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b)basti=b.dataset.m==="onay"},true);
+  mo.addEventListener("keydown",e=>{if(e.key==="Enter")basti=true},true);
+  const n=ses.n;modalKapanis=()=>{let t=0;const bak=()=>{const x=state.urunler.find(y=>y.id===u.id),oldu=x&&sesDegerAl(x,alan)===yeni;if(!oldu&&basti&&t++<12)return void setTimeout(bak,250);
+    if(ses.acik&&ses.n===n)sesCevap(oldu?`✓ Kaydedildi: ${ad} <b>${esc(sesYaz(u,alan,yeni))}</b>`:"Değişiklik yapılmadı.",oldu?"Kaydedildi.":"")};setTimeout(bak,30)};
+  sesCevap(`<b>${esc(u.ad)}</b><br>${ad}: ${esc(sesYaz(u,alan,eski))} → <b>${esc(sesYaz(u,alan,yeni))}</b><br><span class="muted">Kaydetmek için açılan pencerede “Evet, kaydet”e basın.</span>`,u.ad+". "+ad+" "+sesSoyle(u,alan,yeni)+" olacak. Onaylıyorsanız ekrandaki düğmeye basın.")}
+const sesBekle=ms=>new Promise(r=>setTimeout(r,ms));
+// Pazaryeri siparişleri Anasayfa'daki kartlarla aynı listeden ve aynı hesapla (iptal / iade hariç, KDV dahil)
+async function sesSiparisOku(){const once=_anaPz.firma===firmaId?Math.max(0,...Object.values(_anaPz.veri).map(v=>v.zaman||0)):0;if(once&&Date.now()-once<5*60000)return;
+  sesDurum("Siparişler okunuyor…");try{await Promise.race([anaPzYukle(),sesBekle(12000)])}catch(e){}sesDurum("")}
+async function sesSatis(p){const {don,pz}=p;
+  if(!sesGorur.ciro())return sesCevap("Satış rakamları sizin hesabınıza açık değil.","Satış rakamları hesabınıza açık değil.");
+  if(don.gr){if(!ekranAcik("genelrapor"))return sesCevap("Genel raporlar sizin hesabınıza açık değil.","Genel raporlar hesabınıza açık değil.");ui.grDonem=don.gr;sesGit("genelrapor");return sesCevap(`${don.ad} için <b>Genel raporlar</b>'ı açtım.`,don.ad+" için genel raporları açtım.")}
+  if(p.kel.length&&!p.bul.tam.length)return sesUrunSor(p,u=>sesSatis({...p,kel:[sesKat(u.ad)],bul:{tam:[u],yakin:[]}}));
+  const n=ses.n;if(!p.mag)await sesSiparisOku();if(ses.n!==n)return;
+  const b0=new Date(don.bas+"T00:00:00").getTime(),b1=new Date(don.bit+"T00:00:00").getTime()+86400000,b1b=new Date(gunEkle(don.bit,1)+"T00:00:00").getTime()||b1,IPT=/cancel|iptal|unsupplied|unpacked|returned|iade/i;
+  const ids=p.kel.length?new Set(p.bul.tam.map(u=>u.id)):null,sat=[],ur=new Map(),eksik=[];let zaman=0;const ekle=(k,ad,a,t)=>{const o=ur.get(k)||{ad,a:0,t:0};o.a+=a;o.t+=t;ur.set(k,o)};
+  if(!p.mag)for(const k of PZ_SIRA){if(pz.length&&!pz.includes(k))continue;const d=_anaPz.firma===firmaId&&_anaPz.veri[k];if(!d){if((_anaPz.bagli||[]).includes(k)||pz.length)eksik.push(PZ_ADLAR[k]);continue}
+    zaman=Math.max(zaman,d.zaman||0);if(!(Number(d.ilk)>0&&Number(d.ilk)<=b0+86400000))eksik.push(PZ_ADLAR[k]);const o={ad:PZ_ADLAR[k],sip:0,adet:0,ciro:0};
+    for(const x of d.liste){const z=Number(x.siparisTarihi);if(!(z>=b0&&z<b1b)||IPT.test(String(x.durum||"")))continue;let var_=!ids;
+      for(const y of x.satirlar||[]){const u=pzKimlikUrun(y),a=(Number(y.adet)||0)*(u?pzPk(u,k):1),t=(Number(y.adet)||0)*(Number(y.birimFiyat)||0);if(ids&&!(u&&ids.has(u.id)))continue;var_=true;o.adet+=a;if(ids)o.ciro+=t;ekle(u?u.id:"x"+(y.barkod||y.ad),u?u.ad:y.ad||"?",a,t)}
+      if(var_){o.sip++;if(!ids)o.ciro+=(Number(x.toplam)||0)+(Number(x.tyIndirim)||0)}}
+    if(o.sip)sat.push(o)}
+  if(!pz.length){const o={ad:"Mağaza (kasa)",sip:0,adet:0,ciro:0,kasa:true};for(const h of state.stokHareketleri){if(h.tip!=="Çıkış"||h.tarih<don.bas||h.tarih>don.bit||grKanal(h)!=="Mağaza"||ids&&!ids.has(h.urunId))continue;const a=-(Number(h.miktar)||0);if(!(a>0))continue;const u=state.urunler.find(y=>y.id===h.urunId),t=a*(Number(h.birimFiyat)||0);o.adet+=a;o.ciro+=t;ekle(h.urunId,u?u.ad:"?",a,t)}if(o.adet)sat.push(o)}
+  sat.sort((a,b)=>b.ciro-a.ciro);const T=sat.reduce((a,x)=>({sip:a.sip+x.sip,adet:a.adet+x.adet,ciro:a.ciro+x.ciro}),{sip:0,adet:0,ciro:0}),yer=p.mag?"mağazada":pz.length?pz.map(k=>PZ_ADLAR[k]).join(", "):"",bas=don.ad+(yer?" · "+yer:"");
+  const ne=ids?(p.bul.tam.length===1?p.bul.tam[0].ad:`“${sesKelYaz(p.kel)}” geçen ${p.bul.tam.length} ürün`):"";if(ids&&p.bul.tam.length===1)ses.son=p.bul.tam[0].id;ses.sec=null;
+  const not=(zaman?`<br><span class="muted">Siparişler ${new Date(zaman).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})} itibarıyla.</span>`:"")+(eksik.length?`<br><span class="neg">Eksik olabilir: ${esc(eksik.join(", "))} bu dönem için bu cihazda okunmamış.</span>`:"");
+  if(!T.adet&&!T.sip)return sesCevap(`<b>${esc(bas)}</b>${ne?" · "+esc(ne):""}: satış görünmüyor.${not}`,don.ad+(yer?" "+yer:"")+" satış görünmüyor.");
+  const top=[...ur.values()].sort((a,b)=>b.a-a.a||b.t-a.t).slice(0,ids?0:3),tab=sat.length>1?`<table class="kart-yok ses-tab"><tbody>${sat.map(x=>`<tr><td>${esc(x.ad)}</td><td class="num">${x.kasa?fmtMiktar(x.adet)+" adet":x.sip+" sipariş"}</td><td class="num">${money(r2(x.ciro))}</td></tr>`).join("")}</tbody></table>`:"";
+  sesCevap(`<b>${esc(bas)}</b>${ne?" · "+esc(ne):""}<br>${ids?`<b>${fmtMiktar(T.adet)} adet</b> satıldı · ${money(r2(T.ciro))}`:`${T.sip?`<b>${T.sip.toLocaleString("tr-TR")} sipariş</b> · `:""}${fmtMiktar(T.adet)} ürün · <b>${money(r2(T.ciro))}</b>${sat.length>1&&sat.some(x=>x.kasa)?" (mağaza dahil)":""}`}${top.length?`<br>En çok satan: ${top.map(x=>`${esc(x.ad)} <b>(${fmtMiktar(x.a)})</b>`).join(", ")}`:""}${not}`,
+    don.ad+(yer?" "+yer:"")+(ids?" "+fmtMiktar(T.adet)+" adet satıldı, ":(T.sip?" "+T.sip+" sipariş, ":" "+fmtMiktar(T.adet)+" ürün, "))+sesPara(Math.round(T.ciro))+"."+(top.length?" En çok satan "+top[0].ad+".":""),tab)}
+async function sesKargo(p){if(!sesGorur.kargo())return sesCevap("Siparişler sizin hesabınıza açık değil.","Siparişler hesabınıza açık değil.");const n=ses.n;await sesSiparisOku();if(ses.n!==n)return;
+  const l=PZ_SIRA.filter(k=>(!p.pz.length||p.pz.includes(k))&&_anaPz.firma===firmaId&&_anaPz.veri[k]).map(k=>({ad:PZ_ADLAR[k],n:_anaPz.veri[k].liste.filter(pzKargoBekler).length})),top=l.reduce((a,x)=>a+x.n,0);
+  if(!l.length)return sesCevap("Sipariş listesi henüz okunamadı. Biraz sonra yeniden sorun.","Siparişler henüz okunamadı.");
+  sesCevap(`Kargo bekleyen <b>${top.toLocaleString("tr-TR")} sipariş</b> var${p.pz.length?" ("+esc(p.pz.map(k=>PZ_ADLAR[k]).join(", "))+")":""}.`,"Kargo bekleyen "+top+" sipariş var.",l.filter(x=>x.n).length>1?`<table class="kart-yok ses-tab"><tbody>${l.filter(x=>x.n).sort((a,b)=>b.n-a.n).map(x=>`<tr><td>${esc(x.ad)}</td><td class="num">${x.n}</td></tr>`).join("")}</tbody></table>`:"")}
+function sesGit(v){const gb=v==="gb",h=gb?"sayim":v,a=document.querySelector(`#altMenu a[href="#${h}"]${gb?"[data-gbmenu]":":not([data-gbmenu])"}`)||document.querySelector(`#tabs a[href="#${h}"]`);if(!a)return false;
+  if(location.hash==="#"+h&&!gb){a.click();setView()}else a.click();if(mobilMi())sesKapat();return true}
+function sesYap(p){const t=p.tur;if(!/^(sec|alanSec|daralt)$/.test(t)&&!(t==="degis"&&p.uid)&&t!=="bilmem"&&t!=="bos"){ses.sec=null;ses.bek=null}
+  if(!firmaId&&sb||state.mode==="loading")return sesCevap("Program verileri henüz okunuyor. Birkaç saniye sonra yeniden deneyin.","Veriler okunuyor, birazdan yeniden deneyin.");
+  if(t==="bos")return sesCevap("Bir şey duyamadım. Mikrofona dokunup yeniden söyleyin.","");
+  if(t==="kapat"){const v=ses.sec||ses.bek;ses.sec=null;ses.bek=null;return v?sesCevap("Tamam, vazgeçtim.","Tamam."):sesKapat()}
+  if(t==="selam")return sesCevap("Rica ederim. Başka bir şey sorabilirsiniz.","Rica ederim.");
+  if(t==="yardim")return sesCevap("Şunları söyleyebilirsiniz:","Söyleyebilecekleriniz ekranda.",sesOrnek());
+  if(t==="red")return sesCevap(p.m,p.soz);
+  if(t==="sec"){const s=ses.sec,u=state.urunler.find(x=>x.id===s.l[p.no]);ses.sec=null;return u?s.sonra(u):sesCevap("Bu ürün artık listede yok.","")}
+  if(t==="daralt"){const s=ses.sec;if(p.l.length===1){ses.sec=null;return s.sonra(p.l[0])}return sesListe(`<b>${p.l.length} ürün</b> kaldı. Hangisi?`,p.l,s.sonra,p.l.length+" ürün kaldı, hangisi?")}
+  if(t==="alanSec"){const b=ses.bek,u=state.urunler.find(x=>x.id===b.uid);ses.bek=null;return u&&sesDegistir({...b.p,alan:p.alan},u)}
+  if(t==="degis"){if(p.alan&&!sesDegistirir(p.alan))return sesCevap("Bu değişiklik için yetkiniz yok. Firma sahibine haber verin.","Bu değişiklik için yetkiniz yok.");return sesUrunSor(p,u=>sesDegistir(p,u))}
+  if(t==="urun"){if(!sesGorur[p.alan||"stok"]())return sesCevap("Bu bilgi sizin hesabınıza açık değil.","Bu bilgi hesabınıza açık değil.");return sesUrunSor(p,u=>sesUrunCevap(u,p.alan,p.pz))}
+  if(t==="urunYok")return sesCevap(`“${esc(sesKelYaz(p.kel))}” adında ürün bulamadım. Daha az kelimeyle deneyin.`,"Bu ürünü bulamadım.");
+  if(t==="satis")return sesSatis(p);if(t==="kargo")return sesKargo(p);
+  if(t==="tukenen"){if(!ekranAcik("stok"))return sesCevap("Ürünler ekranı sizin hesabınıza açık değil.","Ürünler ekranı hesabınıza açık değil.");const n=state.urunler.filter(u=>(stokMiktar(u)<=0||pzTyTukendi(u))&&!sipBekliyor(u)&&!u.arsiv).length;
+    if(p.ac){ui.uSekme="tukenen";ui.sAra="";ui.sSayfa=1;sesGit("stok")}return sesCevap(`<b>${n.toLocaleString("tr-TR")} ürün</b> tükenmiş görünüyor${p.ac?"; listeyi açtım":""}.`,n+" ürün tükenmiş görünüyor.",p.ac?"":`<div class="ses-dug"><button type="button" class="small" data-ses="komut" data-k="Tükenen ürünleri göster">Listeyi aç</button></div>`)}
+  if(t==="sayfa"){const v=p.v==="gb"?"sayim":p.v;if(!ekranAcik(v))return sesCevap("Bu ekran sizin hesabınıza açık değil.","Bu ekran hesabınıza açık değil.");if(v==="pazaryeri"&&typeof pz!=="undefined")pz.sekme="siparis";
+    const ad=p.v==="gb"?"Gerçek barkod ekle":VIEW_AD[v]||v;return sesGit(p.v)?sesCevap(`<b>${esc(ad)}</b> ekranını açtım.`,ad+" açıldı."):sesCevap("Bu ekranı açamadım.","Bu ekranı açamadım.")}
+  sesCevap(`Bunu anlayamadım. Şöyle deneyebilirsiniz:`,"Bunu anlayamadım.",sesOrnek())}
+// Tanıma birden çok tahmin verir: işe yarayan ilk tahmin kullanılır
+function sesIsle(metinler){ses.n++;if(ses.firma!==firmaId){ses.firma=firmaId;ses.kayit=[];ses.sec=ses.bek=ses.son=null}
+  const l=[].concat(metinler).map(x=>String(x||"").trim()).filter(Boolean);let p=null,ilk=null;
+  try{for(const m of l){const x=sesAnla(m);ilk=ilk||x;if(!/^(bilmem|urunYok|bos)$/.test(x.tur)&&!(x.bul&&!x.bul.tam.length)){p=x;break}}}catch(e){console.error(e);return sesCevap("Bir hata oldu, hiçbir şey değiştirilmedi. Yeniden deneyin.","Bir hata oldu.")}
+  p=p||ilk||{tur:"bos"};if(p.metin)ses.kayit.push({soru:p.metin});return sesYap(p)}
+
+/* --- Okuma ve dinleme --- */
+function sesOku(t){try{const s=window.speechSynthesis;if(!s)return;s.cancel();if(!ses.oku||!t||!ses.acik)return;const l=s.getVoices(),tr=l.find(v=>/^tr/i.test(v.lang));if(l.length&&!tr)return;
+  const x=new SpeechSynthesisUtterance(t);x.lang="tr-TR";if(tr)x.voice=tr;s.speak(x)}catch(e){}}
+function sesDinle(){if(ses.tani){try{ses.tani.stop()}catch(e){}return}
+  if(!SES_TANI){sesDurum("Bu cihazda program dinleyemiyor. Aşağıdaki kutuya dokunup klavyenizin mikrofonuyla söyleyin.");const k=document.getElementById("sesKutu");if(k)k.focus();return}
+  try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+  const r=new SES_TANI();let son=[],ara="",hata="";r.lang="tr-TR";r.interimResults=true;r.continuous=false;r.maxAlternatives=4;
+  r.onresult=e=>{ara="";for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)son=son.length?son.map(y=>y+" "+x[0].transcript):[...x].map(y=>y.transcript);else ara+=x[0].transcript}sesDurum(((son[0]||"")+" "+ara).trim()||"Dinliyorum…",true)};
+  r.onerror=e=>{hata=e.error||"hata"};
+  r.onend=()=>{if(ses.tani!==r)return;ses.tani=null;sesDurum("");if(!ses.acik)return;if(!son.length&&ara)son=[ara];if(son.length)return sesIsle(son);
+    if(hata==="aborted")return;sesDurum({"not-allowed":"Mikrofon izni kapalı. Tarayıcının adres çubuğundaki kilit simgesinden mikrofona izin verin ya da aşağıya yazın.","service-not-allowed":"Bu cihazda program dinleyemiyor. Aşağıdaki kutuya dokunup klavyenizin mikrofonuyla söyleyin.","audio-capture":"Mikrofon bulunamadı. Aşağıya yazabilirsiniz.",network:"Ses tanıma için internet bağlantısı gerekiyor."}[hata]||"Ses duyamadım. Mikrofona dokunup yeniden söyleyin.")};
+  ses.tani=r;sesDurum("Dinliyorum…",true);try{r.start()}catch(e){ses.tani=null;sesDurum("Mikrofon açılamadı. Yeniden dokunun ya da aşağıya yazın.")}}
+
+/* --- Ekran --- */
+const sesOrnek=()=>`<div class="ses-dug">${["Bugün ne sattık?","Bugün Trendyol'da ne sattık?","Kargo bekleyen kaç sipariş var?","Tükenen ürünleri göster"].map(k=>`<button type="button" class="small" data-ses="komut" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+  <div class="muted ses-ip">Ürün için: “Tombow mor kalemden kaç tane var?”, “Su terazisinin fiyatı ne kadar?”<br>Değiştirmek için: “Su terazisinin stoğunu 70 yap”, “fiyatını yüzde 10 artır”. Siz onaylamadan kaydedilmez.</div>`;
+function sesDurum(t,canli){const d=document.getElementById("sesDurum");if(!d)return;d.textContent=t||(ses.kayit.length&&SES_TANI?"Yeni soru için mikrofona dokunun.":SES_TANI?"Mikrofona dokunup konuşun.":"Kutuya yazın ya da klavyenizin mikrofonuyla söyleyin.");d.classList.toggle("canli",!!canli);
+  const b=document.getElementById("sesMik");if(b){b.classList.toggle("dinliyor",!!ses.tani);b.setAttribute("aria-label",ses.tani?"Dinlemeyi bitir":"Konuş");b.setAttribute("aria-pressed",ses.tani?"true":"false")}}
+function sesCiz(){const l=document.getElementById("sesListe");if(!l)return;const son=ses.kayit.length-1;
+  l.innerHTML=ses.kayit.length?ses.kayit.map((x,i)=>x.soru?`<div class="ses-soru">${esc(x.soru)}</div>`:`<div class="ses-cvp"><div>${x.html}</div>${i===son||!/data-ses="(sec|alan)"/.test(x.ek)?x.ek:""}</div>`).join(""):`<div class="ses-cvp">${sesOrnek()}</div>`;
+  const e=l.lastElementChild,q=e&&e.previousElementSibling;if(e)l.scrollTop=(q&&q.classList.contains("ses-soru")?q:e).offsetTop-l.offsetTop-4;sesDurum("")}
+function sesAc(){let k=document.getElementById("sesPanel");if(ses.firma!==firmaId){ses.firma=firmaId;ses.kayit=[];ses.sec=ses.bek=ses.son=null}
+  if(!k){k=document.createElement("section");k.id="sesPanel";k.setAttribute("role","dialog");k.setAttribute("aria-label","Sesli komut");document.body.insertBefore(k,document.getElementById("modalRoot"));
+    k.addEventListener("click",sesTik);k.addEventListener("submit",e=>{e.preventDefault();const i=document.getElementById("sesKutu"),m=i.value.trim();if(!m)return;i.value="";if(ses.tani)try{ses.tani.abort()}catch(_){}setTimeout(()=>sesIsle([m]),0)})}
+  ses.acik=true;k.hidden=false;
+  k.innerHTML=`<div class="ses-bas"><b>🎤 Sesli komut</b><span class="chip">deneme</span><span class="muted ses-firma">${esc(state.firma||"")}</span><button type="button" class="ghost small" data-ses="oku" aria-pressed="${ses.oku}" title="Cevapları sesli oku">${ses.oku?"🔊":"🔇"}</button><button type="button" class="ghost small" data-ses="kapat" aria-label="Kapat">✕</button></div>
+    <div id="sesListe" aria-live="polite"></div>
+    <div class="ses-alt"><button type="button" id="sesMik" data-ses="dinle" aria-label="Konuş">🎤</button><div id="sesDurum" role="status"></div></div>
+    <form class="ses-form"><input id="sesKutu" type="text" autocomplete="off" enterkeyhint="send" placeholder="ya da buraya yazın" aria-label="Komutu yazın"><button type="submit" class="primary">Sor</button></form>`;
+  sesCiz();try{window.speechSynthesis&&speechSynthesis.getVoices()}catch(e){}}
+function sesKapat(){ses.acik=false;ses.sec=null;ses.bek=null;ses.n++;const r=ses.tani;ses.tani=null;if(r)try{r.abort()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}const k=document.getElementById("sesPanel");if(k){k.hidden=true;k.innerHTML=""}}
+function sesTik(e){const b=e.target.closest("[data-ses]");if(!b)return;const a=b.dataset.ses;
+  if(a==="kapat")sesKapat();else if(a==="dinle")sesDinle();
+  else if(a==="oku"){ses.oku=!ses.oku;try{localStorage.setItem("ses-oku",ses.oku?"1":"0")}catch(_){}b.textContent=ses.oku?"🔊":"🔇";b.setAttribute("aria-pressed",ses.oku);if(!ses.oku)try{speechSynthesis.cancel()}catch(_){}}
+  else if(a==="komut")sesIsle([b.dataset.k]);
+  else if(a==="sec"&&ses.sec){ses.n++;sesYap({tur:"sec",no:Number(b.dataset.no)})}
+  else if(a==="alan"&&ses.bek){ses.n++;sesYap({tur:"alanSec",alan:b.dataset.a})}}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#sesBtn,#abSes")){if(ses.acik&&!ses.tani){sesDinle();return}if(ses.acik){sesKapat();return}sesAc();sesDinle()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ses.acik&&!modalRoot.innerHTML)sesKapat()});
 
 setView();
 uygulamaBaslat();
