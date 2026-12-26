@@ -835,6 +835,7 @@ function render(){
   if(state.mode==="loading"){m.innerHTML=`<div class="empty">Kayıtlar yükleniyor…</div>`;return}
   // Satış ekranı bir kez kurulur; sonraki güncellemelerde yalnızca sepet/toplam/hızlı ürünler yenilenir (okutma kutusu bozulmasın)
   if(view==="satis"&&document.getElementById("posKok")){posYenile();return}
+  if(view==="sayim"&&_renderView===view&&sayimYerinde(m)){try{bildGuncelle();kdMenu()}catch(e){}return}
   // Toplama listesi sayfası bir kez kurulur (işaretler / kaydırma bozulmasın); yenileme sayfadaki düğmeyle
   // v219: kayıtlı veriyle açılmışsa (yukluyor) pazaryeri okuması bitince bir kez yeniden kurulur
   // v279: arka plan okuması bitince yapılan tek seferlik yeniden kurulumda kaydırma yeri korunur (telefonda liste başa atlamasın)
@@ -6094,12 +6095,12 @@ function vSayim(){if(sy.firma!==firmaId)Object.assign(sy,{log:[],yerel:new Map()
 function syListeCiz(){const el=document.getElementById("syListe");if(!el)return;
   const top=new Map();for(const x of sy.log){const t=top.get(x.uid)||{uid:x.uid,n:0,z:0};t.n+=x.n;t.z=Math.max(t.z,x.z);top.set(x.uid,t)}
   const l=[...top.values()].filter(t=>t.n).sort((a,b)=>b.z-a.z);const adet=l.reduce((s,t)=>s+t.n,0);
-  el.innerHTML=l.length?`<div class="muted" style="font-size:.85rem;margin:4px 0">Bu sayımda <b>${l.length.toLocaleString("tr-TR")}</b> ürün, <b>${fmtMiktar(adet)}</b> adet okutuldu.</div>
-    <div class="tscroll"><table><thead><tr><th>Ürün</th><th>Barkod</th><th class="num">Bu sayımda</th><th class="num">Gerçek stok</th><th class="num">Stok (pazaryeri)</th><th></th></tr></thead><tbody>
+  yerindeYaz(el,l.length?`<div class="muted" style="font-size:.85rem;margin:4px 0">Bu sayımda <b>${l.length.toLocaleString("tr-TR")}</b> ürün, <b>${fmtMiktar(adet)}</b> adet okutuldu.</div>
+    <div class="tscroll" data-kay="sayim"><table><thead><tr><th>Ürün</th><th>Barkod</th><th class="num">Bu sayımda</th><th class="num">Gerçek stok</th><th class="num">Stok (pazaryeri)</th><th></th></tr></thead><tbody>
     ${l.map(t=>{const u=state.urunler.find(x=>x.id===t.uid);if(!u)return "";const g=sy.yerel.has(u.id)&&Number(u.gercekZaman)!==sy.yerel.get(u.id).z?sy.yerel.get(u.id).v:gercekStok(u);
       return `<tr><td><b>${esc(u.ad)}</b></td><td class="date">${esc(u.barkod||u.kod||"")}</td><td class="num"><b>${fmtMiktar(t.n)}</b></td><td class="num">${g==null?"—":fmtMiktar(g)}</td><td class="num muted">${fmtMiktar(stokMiktar(u))}</td>
         <td><button class="small ghost" type="button" data-sy="eksi" data-id="${esc(u.id)}" title="Bu üründen 1 adet geri al">− 1</button></td></tr>`}).join("")}</tbody></table></div>`
-    :`<div class="empty">Henüz okutma yok.</div>`}
+    :`<div class="empty">Henüz okutma yok.</div>`)}
 function syMesaj(t,ok){const el=document.getElementById("syMesaj");if(el){el.textContent=t;el.style.color=ok?"var(--in)":"var(--out)"}}
 // Okutulan barkodla ürün: önce birebir; yoksa programdaki barkodun başında SYF ya da S olanlar (SYF8690000 ↔ 8690000),
 // okutulanın başında SYF / S varsa öneksiz hâli de denenir
@@ -6139,7 +6140,7 @@ function syOnayHtml(){const l=(sy.bek||[]).filter(b=>state.urunler.some(x=>x.id=
         <button type="button" class="small ghost" data-syo="sil" data-id="${esc(u.id)}" title="Bu ürünü listeden çıkar (stoğa eklenmez)">✕</button>
         <button type="button" class="small primary" data-syo="ekle" data-id="${esc(u.id)}">✓ Ekle</button></div>`}).join("")}
     <div class="muted" style="font-size:.78rem">Okutmaya devam edebilirsiniz: aynı ürün adedi artırır, yeni ürün listeye eklenir. Adet kutusunda Enter: o ürünü ekler · barkod kutusu boşken Enter: hepsini ekler.</div></div>`}
-function syOnayCiz(){const h=syOnayHtml();for(const id of ["syOnay","kamOnay"]){const el=document.getElementById(id);if(el)el.innerHTML=h}}
+function syOnayCiz(){const h=syOnayHtml();for(const id of ["syOnay","kamOnay"])yerindeYaz(document.getElementById(id),h)}
 function sySonraGuncelle(uid){const b=(sy.bek||[]).find(x=>x.uid===uid),u=state.urunler.find(x=>x.id===uid);if(!b||!u)return;
   document.querySelectorAll("[data-syo-sonra]").forEach(s=>{if(s.dataset.syoSonra===uid)s.textContent=fmtMiktar(syOnce(u)+(Number(b.n)||0))})}
 /* Hızlı ürün ekleme (2026-11-29): okutulan barkod programda yoksa sayım ekranında küçük bir form açılır.
@@ -6243,7 +6244,7 @@ document.addEventListener("keydown",e=>{if(!e.target.matches||!e.target.matches(
    Okutunca sonraki adıma kendiliğinden geçilir; stok kaydedilince ekran sıfırlanır. Hiçbir adım kendiliğinden atlanmaz.
    Programda olmayan barkod hiçbir ürüne kendiliğinden yazılmaz; ürün adından seçilir. u.gercekBarkod ve u.gercekSayim / gercekZaman değişir.
    Kaldırmak için: data-gbmenu bağlantıları, gbSekme(), vGercekBarkod ve gb* işlevleri. */
-const gbE={firma:null,metin:"",kod:"",uid:"",sonuc:null,baslik:"",bilgi:null,log:[],yaz:false,z:0,t0:0,stok:"",adet:"",kayit:null};
+const gbE={firma:null,metin:"",aranan:"",kod:"",uid:"",sonuc:null,baslik:"",bilgi:null,log:[],yaz:false,z:0,t0:0,stok:"",adet:"",kayit:null};
 const gbSekme=()=>`<div class="filters" style="gap:8px;margin-bottom:10px"><button type="button" class="${ui.gbAcik?"":"primary"}" data-gb="sekme" data-v="0">📋 Sayım</button><button type="button" class="${ui.gbAcik?"primary":""}" data-gb="sekme" data-v="1">🏷️ Gerçek barkod ekle</button></div>`;
 function gbTemiz(){clearTimeout(gbE.z);Object.assign(gbE,{metin:"",kod:"",uid:"",sonuc:null,baslik:"",stok:"",adet:"",kayit:null});for(const id of ["gbKutu","gbStok"]){const b=document.getElementById(id);if(b)b.value=""}}
 // 3. adım: ürünün gerçek stoğu (kayit: az önce yazılan barkodun "Son eklenenler" satırı, yoksa null)
@@ -6271,17 +6272,18 @@ function gbCiz(){const el=document.getElementById("gbAlan");if(!el)return;const 
   document.getElementById("gbSoru").textContent=soru;document.getElementById("gbKutu").placeholder=u?"Gerçek barkodu okutun":gbE.kod?"Ürün adı ya da stok kodu":"Barkod, ürün adı ya da stok kodu";
   const vaz=`<button type="button" data-gb="vaz">✕ Vazgeç</button>`,l=(gbE.sonuc||[]).map(gbUrun).filter(Boolean),adim=st?3:u?2:1,eski=u?uGB(u):"",oner=u?eski||gbE.kod:"";
   const dolu=state.urunler.reduce((n,x)=>n+(uGB(x)?1:0),0);
-  el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:.88rem">${["Ürün","Gerçek barkod","Gerçek stok"].map((a,i)=>`<span style="padding:4px 10px;border-radius:14px;${i+1===adim?"background:var(--accent,#17624d);color:#fff;font-weight:700":"border:1px solid var(--line);color:var(--muted)"}">${i+1<adim?"✓":i+1+"."} ${a}</span>`).join("")}</div>
+  if(el.children.length!==3)el.innerHTML=`<div style="display:contents"></div>`.repeat(3);const [ust,orta,alt]=el.children;
+  yerindeYaz(ust,`<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:.88rem">${["Ürün","Gerçek barkod","Gerçek stok"].map((a,i)=>`<span style="padding:4px 10px;border-radius:14px;${i+1===adim?"background:var(--accent,#17624d);color:#fff;font-weight:700":"border:1px solid var(--line);color:var(--muted)"}">${i+1<adim?"✓":i+1+"."} ${a}</span>`).join("")}</div>
     ${gbE.bilgi?`<div role="status" style="font-size:1.05rem;font-weight:700;color:${gbE.bilgi.ok?"var(--in)":"var(--out)"}">${esc(gbE.bilgi.t)}</div>`:""}
     ${st?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:4px 12px 8px;background:rgba(23,98,77,.06)">${gbKart(st,`<div style="text-align:center;font-size:.85rem">Şimdiki gerçek stok<br><b style="font-size:1.2rem">${sg==null?"sayılmadı":fmtMiktar(sg)}</b></div>`)}</div>`
       :u?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:4px 12px 8px;background:rgba(23,98,77,.06)">${gbKart(u,vaz)}
         <div style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px">${oner?`<button type="button" class="primary" data-gb="oner" data-v="${esc(oner)}" style="padding:10px 14px">✓ ${eski?"Barkod aynı kalsın":"Okuttuğum barkodu kullan"}: ${esc(oner)}</button>`:""}<button type="button" data-gb="barkodAtla" style="padding:10px 14px">Barkod girmeden stoğa geç</button></div></div>`
-      :gbE.kod?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:10px 12px;background:rgba(23,98,77,.06);display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">Okutulan barkod: <b style="font-family:var(--font-num);font-size:1.15rem">${esc(gbE.kod)}</b></span>${vaz}</div>`:""}
-    ${!u&&!st&&gbE.sonuc?`<div style="border:2px solid #1565c0;border-radius:10px;padding:8px 12px;background:rgba(21,101,192,.05)"><b>${esc(gbE.baslik)}${l.length>30?" (ilk 30)":""}</b>
-      <div style="max-height:60vh;overflow:auto">${l.slice(0,30).map(x=>gbKart(x,`<button type="button" class="primary" data-gb="sec" data-id="${esc(x.id)}" style="padding:12px 18px">Bu ürünü seç</button>`)).join("")}</div></div>`:""}
-    ${gbE.log.length?`<div><b>Son eklenenler</b>${gbE.log.slice(0,20).map((k,i)=>{const x=gbUrun(k.uid);return x?`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1">${esc(x.ad)}<br><b style="font-family:var(--font-num)">${esc(k.kod||uGB(x)||x.barkod||"")}</b>${k.stok!=null?` · gerçek stok <b>${fmtMiktar(k.stok)}</b>`:""}</span><button type="button" class="small ghost" data-gb="geri" data-i="${i}">↩ Geri al</button></div>`:""}).join("")}</div>`:""}
-    <div class="muted" style="font-size:.82rem">Gerçek barkodu girilen ürün: ${dolu.toLocaleString("tr-TR")} / ${state.urunler.length.toLocaleString("tr-TR")}. Pazaryeri barkodu ve pazaryerlerine giden stok değişmez.</div>`}
-function gbAra(metin){const l=syAdBul(metin);gbE.sonuc=l?l.map(u=>u.id):null;gbE.baslik=l&&l.length?l.length.toLocaleString("tr-TR")+" ürün bulundu":"Ürün bulunamadı. Daha az kelimeyle deneyin."}
+      :gbE.kod?`<div style="border:2px solid var(--accent,#17624d);border-radius:10px;padding:10px 12px;background:rgba(23,98,77,.06);display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">Okutulan barkod: <b style="font-family:var(--font-num);font-size:1.15rem">${esc(gbE.kod)}</b></span>${vaz}</div>`:""}`);
+  yerindeYaz(orta,!u&&!st&&gbE.sonuc?`<div style="border:2px solid #1565c0;border-radius:10px;padding:8px 12px;background:rgba(21,101,192,.05)"><b>${esc(gbE.baslik)}${l.length>30?" (ilk 30)":""}</b>
+      <div data-kay="${esc(gbE.aranan)}" style="max-height:60vh;overflow:auto">${l.slice(0,30).map(x=>gbKart(x,`<button type="button" class="primary" data-gb="sec" data-id="${esc(x.id)}" style="padding:12px 18px">Bu ürünü seç</button>`)).join("")}</div></div>`:"");
+  yerindeYaz(alt,`${gbE.log.length?`<div><b>Son eklenenler</b>${gbE.log.slice(0,20).map((k,i)=>{const x=gbUrun(k.uid);return x?`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1">${esc(x.ad)}<br><b style="font-family:var(--font-num)">${esc(k.kod||uGB(x)||x.barkod||"")}</b>${k.stok!=null?` · gerçek stok <b>${fmtMiktar(k.stok)}</b>`:""}</span><button type="button" class="small ghost" data-gb="geri" data-i="${i}">↩ Geri al</button></div>`:""}).join("")}</div>`:""}
+    <div class="muted" style="font-size:.82rem">Gerçek barkodu girilen ürün: ${dolu.toLocaleString("tr-TR")} / ${state.urunler.length.toLocaleString("tr-TR")}. Pazaryeri barkodu ve pazaryerlerine giden stok değişmez.</div>`)}
+function gbAra(metin){const l=syAdBul(metin);gbE.aranan=String(metin||"").trim();gbE.sonuc=l?l.map(u=>u.id):null;gbE.baslik=l&&l.length?l.length.toLocaleString("tr-TR")+" ürün bulundu":"Ürün bulunamadı. Daha az kelimeyle deneyin."}
 // 2. adıma geçer (kod: 1. adımda okutulan barkod; 2. adımda "Okuttuğum barkodu kullan" düğmesinde önerilir)
 function gbSec(uid,kod){gbTemiz();gbE.uid=uid;gbE.kod=kod||"";gbE.bilgi=null;gbCiz();gbOdak()}
 // Enter / okuyucu / kamera
@@ -6318,9 +6320,9 @@ async function gbGeriAl(i){const k=gbE.log[i],x=k&&gbUrun(k.uid);if(!x||gbE.yaz)
   try{await api.setDoc("urunler",k.uid,{...rest,...(bG?{gercekBarkod:k.eski}:{}),...(sG?{gercekSayim:k.eskiSayim,gercekZaman:k.eskiZaman}:{})});if(sG)sy.yerel.delete(k.uid);if(gbE.stok===k.uid)gbTemiz();gbE.log.splice(i,1);gbE.bilgi={ok:true,t:"↩ Geri alındı: "+x.ad}}catch(err){gbE.bilgi={ok:false,t:"❌ Geri alınamadı: "+errMsg(err)}}
   gbE.yaz=false;gbCiz();gbOdak()}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target;if(!t)return;
-  const m=t.closest('a[href="#sayim"]');if(m){ui.gbAcik=!!m.dataset.gbmenu;if(view==="sayim"){e.preventDefault();setView()}return}
+  const m=t.closest('a[href="#sayim"]');if(m){ui.gbAcik=!!m.dataset.gbmenu;if(view==="sayim"){e.preventDefault();_renderView="";setView()}return}
   const b=t.closest("[data-gb]");if(!b)return;const a=b.dataset.gb;
-  if(a==="sekme"){ui.gbAcik=b.dataset.v==="1";setView()}
+  if(a==="sekme"){ui.gbAcik=b.dataset.v==="1";_renderView="";setView()}
   else if(a==="kamera")kameraAc(gbOku,{baslik:gbE.uid?"Gerçek barkodu okut":"Ürünü okut"});
   else if(a==="oner"){if(gbE.uid)gbKaydet(gbE.uid,b.dataset.v)}
   else if(a==="barkodAtla"){const id=gbE.uid;if(!id||gbE.yaz)return;gbTemiz();gbStokAc(id);gbE.bilgi=null;gbCiz();gbOdak()}
@@ -6332,7 +6334,21 @@ document.addEventListener("click",e=>{const t=e.target.closest&&e.target;if(!t)r
 document.addEventListener("input",e=>{if(e.target.id==="gbStok"){gbE.adet=e.target.value;return}if(e.target.id!=="gbKutu")return;const z=Date.now();if(!gbE.metin||!gbE.t0)gbE.t0=z;gbE.metin=e.target.value;if(!gbE.metin)gbE.t0=0;clearTimeout(gbE.z);const sure=z-gbE.t0;
   gbE.z=setTimeout(()=>{const v=gbE.metin.trim();if(v.length>=8&&!syHarfli(v)&&sure<v.length*35){gbOku(v);return}if(gbE.uid||gbE.stok)return;if(v)gbE.bilgi=null;gbAra(v);gbCiz()},300)});
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.repeat)return;if(e.target.id==="gbKutu"){e.preventDefault();gbOku(e.target.value)}else if(e.target.id==="gbStok"){e.preventDefault();gbE.adet=e.target.value;gbStokKaydet()}});
-function sayimBagla(){if(document.getElementById("gbKok")){gbCiz();if(!document.getElementById("modalRoot").firstElementChild)setTimeout(gbOdak,0);return}
+/* v398 (kullanıcı): başka cihazdan / sunucudan gelen her değişiklikte ekran baştan kuruluyordu: arama listesi başa dönüyor, Sayım'da yazılanlar siliniyordu.
+   Firma, yetki ve sekme aynıysa kutular ve liste yerinde kalır; yalnız değişen bölüm yazılır. Menüden / sekmeden tıklanınca eskisi gibi baştan kurulur. */
+const sayimIz=()=>firmaId+"|"+!!state.readonly+"|"+!!ui.gbAcik;
+function sayimYerinde(m){const k=document.getElementById(ui.gbAcik?"gbKok":"syKok");if(!k||k._iz!==sayimIz())return false;
+  const n=notices();if(k._uyari!==n){k._uyari=n;m.querySelectorAll(":scope>.notice").forEach(x=>x.remove());m.insertAdjacentHTML("afterbegin",n)}
+  const ak=document.activeElement;if(ui.gbAcik)gbCiz();else{syListeCiz();if(!(ak&&ak.dataset&&ak.dataset.syoAdet))syOnayCiz()}
+  // Bilgisayarda barkod okuyucu için odak kutuya döner; açık arama listesi / form varken ya da başka yer seçiliyken dokunulmaz
+  if(ak===document.body&&!dokunmatik()&&!document.getElementById("modalRoot").firstElementChild&&!(ui.gbAcik?gbE.sonuc:["syAraSonuc","syYeni"].some(i=>(document.getElementById(i)||{}).firstElementChild))){
+    const b=document.getElementById(ui.gbAcik?(gbE.stok?"gbStok":"gbKutu"):"syBarkod");if(b)b.focus({preventScroll:true})}
+  return true}
+// İçerik değişmediyse dokunmaz; değiştiyse aynı listenin (data-kay) kaydırma yerini korur
+function yerindeYaz(el,h){if(!el||el._h===h)return;const k=el.querySelector("[data-kay]"),y=k?k.scrollTop:0,a=k?k.dataset.kay:"";el.innerHTML=h;el._h=h;
+  const n=y?el.querySelector("[data-kay]"):null;if(n&&n.dataset.kay===a)n.scrollTop=y}
+function sayimBagla(){const kok=document.getElementById("gbKok")||document.getElementById("syKok");if(kok){kok._iz=sayimIz();kok._uyari=notices()}
+  if(document.getElementById("gbKok")){gbCiz();if(!document.getElementById("modalRoot").firstElementChild)setTimeout(gbOdak,0);return}
   const k=document.getElementById("syKok");if(!k)return;syListeCiz();syOnayCiz();
   const b=k.querySelector("#syBarkod"),a=k.querySelector("#syAdet");if(!b)return;
   const dokun=!!(window.matchMedia&&matchMedia("(pointer:coarse)").matches),odak=()=>{if(!dokun)b.focus()};
