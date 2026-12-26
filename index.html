@@ -3216,6 +3216,7 @@ function vStok(){
       ${firmaRol==="sahip"&&sb?`<button class="small primary" data-act="pzTopluAc" type="button" title="Seçili ürünleri bağlı pazaryerlerinde açar (önce hazır mı tablosu ve onay)">🚀 Pazaryerlerinde aç</button><button class="small primary" data-act="pzTopluGuncelle" type="button" title="Seçili ürünlerin pazaryerinde zaten açık olan ilanlarını programdaki bilgilerle günceller: ad, açıklama, görseller, özellikler, fiyat, stok (önce tablo ve onay)">🔄 Pazaryerlerinde güncelle</button>`:""}
       ${sb?`<button class="small" data-act="firmaAktar" type="button" title="Seçili ürünleri başka firmanıza kopyalar (ör. Seyfi → Arvenato): barkod aynı kalır, stok kodu yeni önekle, stok ortak">🔁 Başka firmaya aktar</button>`:""}
       <button class="small primary" data-act="pzFsSecili" type="button" title="Seçili ürünlerin programdaki satış fiyatını ve stoğunu seçtiğiniz pazaryerlerine gönderir">🔄 Pazaryerine fiyat / stok gönder</button>
+      ${firmaRol==="sahip"&&sb?`<button class="small" data-act="uSatisKapat" type="button" title="Seçili ürünlerin ilanlarında stoğu 0 yapar; siz açana kadar kapalı kalır (önce özet ve onay)">⛔ Satışa kapat</button><button class="small" data-act="uSatisAc" type="button" title="Satışa kapatılmış seçili ürünleri programdaki stokla yeniden satışa açar (önce özet ve onay)">✅ Satışa aç</button>${/arvenato/i.test(state.firma||"")?"":`<button class="small" data-act="uDevret" type="button" title="Seçili ürünleri bu firmada satışa kapatıp arşivler, satış Arvenato'dan sürer. Önce Arvenato'da satışta olmayanları gösterir">➡️ Arvenato'ya devret</button>`}`:""}
       <button class="small" data-act="tyGorselSecili" type="button" title="Seçili ürünlerin görsellerini ve açıklamasını Trendyol'dan alır">🖼 Görselleri Trendyol'dan çek</button>
       <button class="small" data-act="uToplu" data-id="satis" type="button">Satış fiyatı</button><button class="small" data-act="uToplu" data-id="alis" type="button">Alış fiyatı</button>
       <button class="small" data-act="uToplu" data-id="kritik" type="button">Kritik seviye</button><button class="small" data-act="uToplu" data-id="barkod" type="button" title="Barkodu boş olup stok kodu barkod gibi (8–14 rakam) olan ürünlerde stok kodunu Barkod alanına da yazar">Barkodu stok kodundan al</button><button class="small" data-act="uExcel" type="button">Excel'e aktar</button><button class="small" data-act="uArsiv" data-id="al" type="button" title="Seçili ürünleri Arşiv sekmesine alır">🗄️ Arşive al</button><button class="small ghost" data-act="uArsiv" data-id="cikar" type="button" title="Seçili ürünleri arşivden çıkarır">Arşivden çıkar</button>
@@ -3642,12 +3643,19 @@ function pzFsHataUygula(){const f=firmaId,A="arv-fs-geri-"+f;let isle;try{isle=n
    ✅ Satışa aç: işaret kaldırılır, programdaki stok öncelikli gönderilir.
    v384: gerçek stoğun hep gittiği pazaryerlerinde (stokAcikPz, ör. Arvenato'nun hepsi) işaret işe yaramadığından kapatılan ürün pzStokYasak'a yazılır;
    Ozon ve Bidmay da listede. İşaret gönderimden ÖNCE yazılır, govde.tazele ile sunucu hafızadaki eski kapalı listesini kullanmaz. */
-async function pzYasakYaz(u,ekle,cikar){const eklenen=[];if(!ekle.length&&!cikar.length)return eklenen;// dönen: listeye yeni eklenen pazaryerleri
-  const {data,error}=await sb.from("kayitlar").select("veri").eq("firma_id",firmaId).eq("koleksiyon","ayar").eq("id","pzStokYasak").maybeSingle();if(error)throw new Error(sbMesaj(error));
-  const y={...((data&&data.veri)||{})},kod=String(u.kod||u.barkod||"").trim();let deg=false;
-  for(const p of ekle){const l=Array.isArray(y[p])?y[p]:[],s=new Set(pzUrunKimlik(u,p));if(kod&&!l.some(x=>s.has(pzKimlik(x)))){y[p]=[...l,kod];deg=true;eklenen.push(p)}}
-  for(const p of cikar){const l=Array.isArray(y[p])?y[p]:[],s=new Set(pzUrunKimlik(u,p));if(l.some(x=>s.has(pzKimlik(x)))){y[p]=l.filter(x=>!s.has(pzKimlik(x)));deg=true}}
-  if(deg)await api.setDoc("ayar","pzStokYasak",y);return eklenen}
+// l: [{u, ekle:[pazaryeri], cikar:[pazaryeri]}] → Map(ürün kimliği → listeye yeni eklenen pazaryerleri)
+async function pzYasakToplu(l){const sonuc=new Map(l.map(x=>[x.u.id,[]]));if(!l.some(x=>x.ekle.length||x.cikar.length))return sonuc;const f=firmaId;
+  const {data,error}=await sb.from("kayitlar").select("veri").eq("firma_id",f).eq("koleksiyon","ayar").eq("id","pzStokYasak").maybeSingle();if(error)throw new Error(sbMesaj(error));
+  if(firmaId!==f)throw new Error("Bu sırada firma değiştirildi; işlem yarıda kaldı.");
+  const y={...((data&&data.veri)||{})};let deg=false;
+  for(const p of new Set(l.flatMap(x=>[...x.ekle,...x.cikar]))){let liste=Array.isArray(y[p])?[...y[p]]:[],pd=false;const s=new Set(liste.map(pzKimlik)),cik=new Set();
+    for(const {u,ekle,cikar} of l){if(cikar.includes(p))pzUrunKimlik(u,p).forEach(k=>cik.add(k));
+      const kod=String(u.kod||u.barkod||"").trim();if(!ekle.includes(p)||!kod||pzUrunKimlik(u,p).some(k=>s.has(k)))continue;
+      liste.push(kod);s.add(pzKimlik(kod));sonuc.get(u.id).push(p);pd=true}
+    if(liste.some(x=>cik.has(pzKimlik(x)))){liste=liste.filter(x=>!cik.has(pzKimlik(x)));pd=true}
+    if(pd){y[p]=liste;deg=true}}
+  if(deg)await api.setDoc("ayar","pzStokYasak",y);return sonuc}
+const pzYasakYaz=async(u,ekle,cikar)=>(await pzYasakToplu([{u,ekle,cikar}])).get(u.id);// dönen: listeye yeni eklenen pazaryerleri
 function satisKapatModal(uid,kapat){
   const u=state.urunler.find(x=>x.id===uid);if(!u)return;
   if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
@@ -3685,7 +3693,188 @@ function satisKapatModal(uid,kapat){
         const n=await pzTIEkle(sec.map(k=>{const d=pzIlanDurum(u,k);return {id:u.id,p:k,govde:{islem:"stokGonder",stok:hedef[k],alt:pzAltKimlik(u,k),onceki:d?Number(d[1])||0:null,oncelik:true,tazele:true}}}));
         for(const k of sec){const d=pzIlanDurum(u,k);if(d)pzIlanYaz(u,k,[d[0],hedef[k],d[2],d[3]])}pzIlanSakla();
         closeModal();toast(`${acma?"✅ Satışa açıldı":"⛔ Satışa kapatıldı"}: ${n} pazaryerine gönderim sıranın en önüne alındı`)}
-      catch(err){root.querySelector("#skErr").textContent="Olmadı: "+(err.message||err);b.disabled=false;b.textContent=acma?"✅ Satışa aç":"⛔ Satışa kapat"}})})}async function pzFsSiraya(is){if(!is.length)return 0;
+      catch(err){root.querySelector("#skErr").textContent="Olmadı: "+(err.message||err);b.disabled=false;b.textContent=acma?"✅ Satışa aç":"⛔ Satışa kapat"}})})}
+/* v397 (2026-12-26, kullanıcı): seçim çubuğunda TOPLU "Satışa kapat" / "Satışa aç" ve "Arvenato'ya devret".
+   Kapatma: seçilen ilanlarda stok 0 (sıranın en önünde). Bütün pazaryerleri seçiliyse kartta pzStokKapali; yalnız bazıları seçiliyse o pazaryerleri
+   pzStokYasak + kartta pzKapatilan'a yazılır, böylece stok sonradan değişse de kapalı kalır. Açma bunları geri alır; ayrı bir nedenle kapalı
+   tutulanlara (pzStokYasak'ta olup pzKapatilan'da olmayan: paket farkı, yanlış ilan) toplu açmada dokunulmaz.
+   Sıra önemli: KAPATIRKEN önce gönderim sıraya alınır, sonra kart işaretlenir (yarıda kalırsa ürün kapanmış / arşivlenmiş görünmez);
+   AÇARKEN önce işaret kalkar, sonra gönderilir (yoksa sunucu yine 0 gönderir). Hepsi yeniden basılarak tamamlanabilir. */
+const tsParca=(l,n)=>{const o=[];for(let i=0;i<l.length;i+=n)o.push(l.slice(i,i+n));return o},tsN=n=>Number(n||0).toLocaleString("tr-TR");
+function tsUyari(){try{pzIlanHazirla()}catch(e){}
+  if(pzIlanIs)return "Pazaryeri ilanları şu an okunuyor; bitince yeniden deneyin.";
+  return pzIlan.firma===firmaId&&pzIlan.tamam?"":"Pazaryeri ilan bilgileri yükleniyor; birkaç saniye sonra yeniden deneyin."}
+const tsIlanStok=(u,k)=>{const d=pzIlanDurum(u,k);return d&&d[1]!=null&&d[1]!==""?Number(d[1]):null};
+// Kayıtta 0 görünse de programın göndereceği adet 0 değilse yeniden 0 gönderilir (kayıt eski olabilir)
+const tsKapatGider=(u,k)=>tsIlanStok(u,k)!==0||(!pzSifirGider(u,k)&&(ortakBekler(u)||stokMiktar(u)>0));
+const tsSure=l=>{const n=l.filter(x=>x.sec.includes("pazarama")).length,dk=Math.ceil(n*11/60);return `Gönderim sıranın en önünden başlar, program kapansa da sürer.${n>5?` Pazarama dakikada yaklaşık 5 ürün kabul ediyor: oradaki ${tsN(n)} ilan yaklaşık ${dk<120?dk+" dakikada":Math.round(dk/60)+" saatte"} biter, ötekiler daha hızlı.`:""}`};
+// Sıraya alınacak stok işleri. tazele: sunucu hafızasındaki kapalı listesini yeniden okur (her pazaryerinde ilk n iş; 60 sn'lik hafıza böylece aşılır)
+function tsIsler(l,n){const kac={};return l.map(([u,k,stok])=>{const d=pzIlanDurum(u,k);kac[k]=(kac[k]||0)+1;
+  return {id:u.id,p:k,govde:{islem:"stokGonder",stok,alt:pzAltKimlik(u,k),onceki:d?Number(d[1])||0:null,oncelik:true,...(kac[k]<=n?{tazele:true}:{})}}})}
+/* Bekleyen eski işler (l: [{u, eski:[pazaryeri]}]): stok işleri iptal, fiyat işlerinin içindeki stok yeni değere çekilir; kapatırken bekleyen ilan açma işleri de
+   iptal edilir (stokP verilmezse kapatma). Dönen: iptal edilen ilan açma işi sayısı */
+async function tsEskiIsler(l,stokP){const m=new Map(l.filter(x=>x.eski.length).map(x=>[x.u.id,x]));let acma=0;
+  const q=()=>sb.from("pz_kuyruk"),z=()=>new Date().toISOString();
+  for(const ids of tsParca([...m.keys()],100)){let bek;
+    try{bek=await ortakHepsi(()=>q().select("id,urun_id,pazaryeri,islem:govde->>islem,stok:govde->>stok").eq("firma_id",firmaId).eq("durum","bekliyor").in("urun_id",ids))}catch(e){throw new Error(sbMesaj(e))}
+    bek=bek.filter(r=>m.get(r.urun_id).eski.includes(r.pazaryeri));
+    const iptal=bek.filter(r=>r.islem==="stokGonder"||(!stokP&&!r.islem));acma+=iptal.filter(r=>!r.islem).length;
+    for(const p of tsParca(iptal.map(r=>r.id),200)){const {error}=await q().update({durum:"iptal",guncelleme:z()}).in("id",p).eq("durum","bekliyor");if(error)throw new Error(sbMesaj(error))}
+    for(const p of tsParca(bek.filter(r=>r.islem==="fiyatGonder"&&r.stok!=null).map(r=>r.id),100)){const {data,error}=await q().select("id,urun_id,pazaryeri,govde").in("id",p);if(error)throw new Error(sbMesaj(error));
+      for(const r of data||[]){const {error:e2}=await q().update({govde:{...r.govde,stok:stokP?stokP(m.get(r.urun_id).u,r.pazaryeri):0},guncelleme:z()}).eq("id",r.id).eq("durum","bekliyor");if(e2)throw new Error(sbMesaj(e2))}}}
+  return acma}
+// Kartlar 500'lük parçalarla yazılır; arada firma değiştirilirse durur (başka firmaya yazılmasın)
+async function tsKartYaz(satir,kontrol,ilerle){let n=0;for(const p of tsParca(satir,500)){kontrol();await topluYaz(p);n+=p.length;ilerle(`Kartlar kaydediliyor… ${tsN(n)} / ${tsN(satir.length)}`)}}
+// Kapalı listesi (pzStokYasak); x.yeni = bu işlemde listeye eklenenler (kart yazılamayıp yeniden denenirse de unutulmaz)
+async function tsYasak(l,ekle,cikar){const m=await pzYasakToplu(l.map(x=>({u:x.u,ekle:ekle(x),cikar:cikar(x)})));for(const x of l)x.yeni=[...new Set([...(x.yeni||[]),...(m.get(x.u.id)||[])])]}
+const tsKontrol=()=>{const f=firmaId;return ()=>{if(firmaId!==f)throw new Error("Bu sırada firma değiştirildi; işlem yarıda kaldı. İlk firmaya dönüp yeniden deneyin.")}};
+// l: [{u, sec: 0 gönderilecek pazaryerleri, kapat: kapalı kalacak pazaryerleri, eski: bekleyen işi durdurulacak pazaryerleri}] · tam: bütün pazaryerleri · ek: karta eklenecek alanlar
+async function tsKapatUygula(l,tam,ek,ilerle){const kontrol=tsKontrol(),acik=pzStokAcikPz();
+  ilerle("Bekleyen eski gönderimler durduruluyor…");const acma=await tsEskiIsler(l);kontrol();
+  const is=tsIsler(l.flatMap(x=>x.sec.map(k=>[x.u,k,0])),1);
+  if(is.length){ilerle(`${tsN(is.length)} gönderim sıraya alınıyor…`);await pzTIEkle(is);kontrol();
+    for(const x of l)for(const k of x.sec){const d=pzIlanDurum(x.u,k);if(d)pzIlanYaz(x.u,k,[d[0],0,d[2],d[3]])}pzIlanSakla()}
+  await tsYasak(l,x=>tam?acik:x.kapat,()=>[]);
+  const simdi=new Map(state.urunler.map(u=>[u.id,u])),satir=[];
+  for(const x of l){const c=simdi.get(x.u.id);if(!c)continue;const {id,...rest}=c,yeni=x.yeni,kap=[...new Set([...(rest.pzKapatilan||[]),...yeni])];
+    if((tam&&!rest.pzStokKapali)||yeni.length||ek)satir.push({col:"urunler",id,veri:{...rest,...(tam?{pzStokKapali:true}:{}),...(kap.length?{pzKapatilan:kap}:{}),...(ek||{})}})}
+  await tsKartYaz(satir,kontrol,ilerle);return {n:is.length,acma}}
+// l: [{u, ac: işareti kalkacak mı, sec: açılacak pazaryerleri, kal: kapalı kalacak ilanlar, eski}] · hepsi: bütün pazaryerleri seçili · ars: arşivden de çıkar
+async function tsAcUygula(l,hepsi,ars,ilerle){const kontrol=tsKontrol(),stokP=(u,k)=>pzPS(u,k,stokMiktar(u));
+  ilerle("Bekleyen eski gönderimler durduruluyor…");await tsEskiIsler(l,stokP);kontrol();
+  const is=tsIsler(l.flatMap(x=>x.sec.map(k=>[x.u,k,stokP(x.u,k)])),150),eskiD=[];
+  await tsYasak(l,x=>x.kal,x=>[...new Set([...x.sec,...(hepsi&&x.ac?x.u.pzKapatilan||[]:[])])]);kontrol();
+  const simdi=new Map(state.urunler.map(u=>[u.id,u])),satir=[];
+  for(const x of l){const c=simdi.get(x.u.id);if(!c)continue;const {id,...rest}=c,arsCik=ars&&rest.arsiv;if(!(x.ac&&(rest.pzStokKapali||rest.pzKapatilan))&&!arsCik)continue;
+    const kalan=hepsi?[]:[...new Set([...(rest.pzKapatilan||[]).filter(k=>!x.sec.includes(k)),...x.yeni])];
+    if(x.ac){delete rest.pzStokKapali;delete rest.pzKapatilan;if(kalan.length)rest.pzKapatilan=kalan}
+    satir.push({col:"urunler",id,veri:arsCik?{...rest,arsiv:false,arsivCikis:Date.now()}:rest})}
+  try{// Kart yazılınca otomatik stok turu aynı adedi ikinci kez göndermesin diye ilandaki adet önce yazılır; gönderim sıraya alınamazsa eskisine döner
+    for(const x of l)for(const k of x.sec){const d=pzIlanDurum(x.u,k);if(d){eskiD.push([x.u,k,d]);pzIlanYaz(x.u,k,[d[0],stokP(x.u,k),d[2],d[3]])}}
+    await tsKartYaz(satir,kontrol,ilerle);kontrol();
+    if(is.length){ilerle(`${tsN(is.length)} gönderim sıraya alınıyor…`);await pzTIEkle(is)}
+    pzIlanSakla()}
+  catch(e){for(const [u,k,d] of eskiD)pzIlanYaz(u,k,d);throw e}
+  return {n:is.length}}
+function satisTopluModal(kapat){
+  if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
+  const sec=state.urunler.filter(u=>urunSecim.has(u.id));if(!sec.length){toast("Önce ürün seçin");return}
+  const uyari=tsUyari();if(uyari){toast(uyari);return}
+  if(!kapat&&sec.some(ortakBekler)){ortakBekleUyar(sec.find(ortakBekler));return}
+  const ilanli=new Map(sec.map(u=>[u.id,PZ_TEK_YAZ.filter(k=>pzIlanDurum(u,k))])),ayri=(u,k)=>pzYasakta(u,k)&&!(u.pzKapatilan||[]).includes(k);
+  const pzler=PZ_TEK_YAZ.map(k=>[k,sec.filter(u=>ilanli.get(u.id).includes(k)&&(kapat||(pzSifirGider(u,k)&&!ayri(u,k)))).length]).filter(x=>x[1]).map(([k,n])=>({k,n}));
+  const arsivli=kapat?0:sec.filter(u=>u.arsiv).length;
+  if(kapat&&!pzler.length){toast("Seçili ürünler bağlı pazaryerlerinde ilanlı görünmüyor. Önce “🛒 Pazaryeri durumlarını oku” ile ilanları okutun.");return}
+  // Seçime göre yapılacaklar
+  const planla=(pzl,ars)=>{const hepsi=pzl.length===pzler.length,l=[],s={ilansiz:0,zaten:0,elle:[],ayri:0,stoksuz:0,is:0};
+    for(const u of sec){const L=ilanli.get(u.id).filter(k=>hepsi||pzl.includes(k)),K=L.filter(k=>!pzDokunmazU(k,u));
+      if(kapat){if(!L.length){s.ilansiz++;continue}
+        const elle=L.filter(k=>!K.includes(k)&&tsIlanStok(u,k)!==0);if(elle.length)s.elle.push([u,elle]);if(!K.length)continue;
+        const G=K.filter(k=>tsKapatGider(u,k));if(!G.length&&(hepsi?satisTamKapali(u):K.every(k=>pzSifirGider(u,k)))){s.zaten++;continue}
+        l.push({u,sec:G,kapat:K,eski:hepsi?PZ_TEK_YAZ:pzl});s.is+=G.length;continue}
+      const kapali=satisKapaliMi(u),A=K.filter(k=>ayri(u,k));if(A.length)s.ayri++;
+      const S=kapali?K.filter(k=>!A.includes(k)&&(pzSifirGider(u,k)||(hepsi&&tsIlanStok(u,k)!==pzPS(u,k,stokMiktar(u))))):[];
+      const kal=hepsi?[]:ilanli.get(u.id).filter(k=>!pzl.includes(k)&&pzSifirGider(u,k)&&!pzYasakta(u,k));
+      const isaret=hepsi&&kapali&&(u.pzStokKapali||(u.pzKapatilan||[]).length);
+      if(!S.length&&!isaret&&!(ars&&u.arsiv)){if(!A.length)s.zaten++;continue}
+      if(S.length&&!(stokMiktar(u)>0))s.stoksuz++;
+      l.push({u,ac:!!(S.length||isaret),sec:S,kal:S.length?kal:[],eski:S});s.is+=S.length}
+    return {l,s,hepsi}};
+  if(!kapat&&!planla(pzler.map(x=>x.k),true).l.length){toast("Seçili ürünlerde “Satışa kapat” ile kapatılmış ürün yok (ayrı bir nedenle kapalı tutulanlar ürünün kendi satırından açılır)");return}
+  openModal(`<div class="section-head"><h2>${kapat?"⛔ Toplu satışa kapat":"✅ Toplu satışa aç"}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div><b>${tsN(sec.length)} ürün</b> seçili · ${esc(state.firma||"Bu firma")}</div>
+    <div class="muted" style="font-size:.88rem">${kapat?"Seçilen pazaryerlerinde ilanların stoğu <b>0</b> yapılır. Programdaki stok ve öteki firmanızın ilanları değişmez.":"Kapatılmış ilanlara programdaki stok gönderilir."}</div>
+    ${pzler.length?`<label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="tsHepsi" checked> Bütün pazaryerleri</label>
+    <div style="display:grid;gap:6px;padding-left:6px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${pzler.map(x=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-tsp="${x.k}" checked> ${esc(PZ_ADLAR[x.k]||x.k)} <span class="muted" style="font-size:.82rem">${tsN(x.n)} ${kapat?"ilan":"kapalı ilan"}</span></label>`).join("")}</div>`:""}
+    ${arsivli?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tsArsiv" checked> Arşivden de çıkar (${tsN(arsivli)} ürün arşivde)</label>`:""}
+    <div id="tsOzet" style="display:grid;gap:4px;font-size:.9rem"></div>
+    <div class="err" id="tsErr" role="alert"></div><div class="muted" id="tsDurum" role="status" style="font-size:.85rem"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="${kapat?"danger":"primary"}" data-m="git"></button></div>`,
+  root=>{const $=s=>root.querySelector(s),kutular=()=>[...root.querySelectorAll("[data-tsp]")],arsAl=()=>!!($("#tsArsiv")&&$("#tsArsiv").checked);let plan=null;
+    const ciz=()=>{plan=planla(kutular().filter(c=>c.checked).map(c=>c.dataset.tsp),arsAl());const {l,s,hepsi}=plan,b=$('[data-m="git"]'),not=(t,k)=>`<div class="${k||"muted"}" style="font-size:.85rem">${t}</div>`;
+      $("#tsOzet").innerHTML=`<div>${!l.length?"Bu seçimle yapılacak bir şey yok.":kapat?`<b>${tsN(l.length)} ürün</b> kapanacak, ${s.is?`<b>${tsN(s.is)} ilanda</b> stok 0 yapılacak.`:"ilanlarının stoğu zaten 0; yalnız işaretlenecek."}`:`<b>${tsN(l.length)} ürün</b> açılacak, <b>${tsN(s.is)} ilana</b> programdaki stok gönderilecek.`}</div>`
+        +(kapat&&l.length?not(hepsi?"Ürünler “Satışa kapalı” işaretlenir: stok sonradan değişse de siz açana kadar pazaryerlerine 0 gider.":"Yalnız seçilen pazaryerleri kapanır ve siz açana kadar kapalı kalır; ötekilerde satış sürer."):"")
+        +(s.ilansiz?not(`${tsN(s.ilansiz)} ürünün ${hepsi?"hiçbir pazaryerinde":"seçilen pazaryerlerinde"} ilanı görünmüyor; atlanır.`):"")
+        +(s.zaten?not(`${tsN(s.zaten)} ürün zaten ${kapat?"kapalı":"açık"}; atlanır.`):"")
+        +(s.ayri?not(`${tsN(s.ayri)} üründe bazı ilanlar ayrı bir nedenle kapalı tutuluyor (paket farkı, yanlış ilan gibi); onlara dokunulmaz. Gerekirse ürünün kendi satırındaki “Satışa aç”tan tek tek açabilirsiniz.`):"")
+        +(s.stoksuz?not(`${tsN(s.stoksuz)} ürünün programdaki stoğu 0; stok girilince satışa çıkar.`):"")
+        +(s.elle.length?not(`⚠ ${tsN(s.elle.length)} üründe stok pazaryerinde elle yönetiliyor, program kapatamaz: ${s.elle.slice(0,5).map(([u,k])=>esc(u.ad)+" ("+k.map(x=>esc(PZ_ADLAR[x]||x)).join(", ")+")").join(" · ")}${s.elle.length>5?" …":""}. Bunları pazaryerinin panelinden kapatın.`,"neg"):"")
+        +(s.is?not(tsSure(l)):"")+(kapat&&l.length?not("Geri almak için aynı ürünleri seçip “✅ Satışa aç”a basın."):"");
+      b.disabled=!l.length;b.textContent=`${kapat?"⛔":"✅"} ${tsN(l.length)} ürünü satışa ${kapat?"kapat":"aç"}`};ciz();
+    root.addEventListener("change",e=>{if(e.target.id==="tsHepsi")kutular().forEach(c=>{c.checked=e.target.checked});else if(e.target.dataset.tsp)$("#tsHepsi").checked=kutular().every(c=>c.checked);ciz()});
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();if(b.dataset.m!=="git"||!plan||!plan.l.length)return;
+      const p=plan,ars=arsAl(),du=t=>{$("#tsDurum").textContent=t};$("#tsErr").textContent="";b.disabled=true;root.querySelectorAll("input").forEach(x=>x.disabled=true);
+      try{const r=kapat?await tsKapatUygula(p.l,p.hepsi,null,du):await tsAcUygula(p.l,p.hepsi,ars,du);
+        closeModal();render();toast(`${kapat?"⛔ Satışa kapatıldı":"✅ Satışa açıldı"}: ${tsN(p.l.length)} ürün${r.n?` · ${tsN(r.n)} gönderim sıranın en önüne alındı`:""}${r.acma?` · bekleyen ${tsN(r.acma)} ilan açma işi iptal edildi`:""}`)}
+      catch(err){$("#tsErr").textContent="Yarıda kaldı: "+(err.message||err)+" · Düğmeye yeniden basarsanız kaldığı yerden tamamlanır.";du("");b.disabled=false;root.querySelectorAll("input").forEach(x=>x.disabled=false)}})})}
+/* "Arvenato'ya devret": seçili ürünler bu firmada (Seyfi) bütün pazaryerlerinde kapatılıp arşivlenir; stok havuzu ortak olduğundan satış Arvenato'dan sürer.
+   Arvenato'nun kartına, ilanına, fiyatına dokunulmaz. Önce her ürünün Seyfi'de satışta olduğu pazaryerlerinde Arvenato'nun da satışta olup olmadığına bakılır;
+   eksik olanlar ayrı gösterilir ve işaretlenmedikçe devredilmez. */
+async function arvDevretOku(sec){
+  const {data:fl,error:e0}=await sb.from("firmalar").select("id,ad");if(e0)throw new Error(sbMesaj(e0));
+  const hedef=(fl||[]).find(f=>f.id!==firmaId&&/arvenato/i.test(f.ad||""));if(!hedef)throw new Error("Arvenato firması bulunamadı.");const g=hedef.id;
+  const satista=u=>PZ_TEK_YAZ.filter(k=>{const d=pzIlanDurum(u,k);return d&&Number(d[0])===1&&Number(d[1])>0}),sat=new Map(sec.map(u=>[u.id,satista(u)])),pzler=PZ_TEK_YAZ.filter(k=>sec.some(u=>sat.get(u.id).includes(k)));
+  // Arvenato'daki bağlı kartlar (kök genelde Seyfi kartı; kök Arvenato'daysa kartın kendisi)
+  const kok=u=>u.ortakFirma&&u.ortakUrun?[u.ortakFirma,u.ortakUrun]:[firmaId,u.id],kart=new Map(),ALAN="id,barkod:veri->>barkod,kod:veri->>kod,arsiv:veri->arsiv,kapali:veri->pzStokKapali,kf:veri->>ortakFirma,kid:veri->>ortakUrun";
+  const q=()=>sb.from("kayitlar").select(ALAN).eq("firma_id",g).eq("koleksiyon","urunler"),kokler=new Map();for(const u of sec){const [f,id]=kok(u);if(!kokler.has(f))kokler.set(f,[]);kokler.get(f).push(id)}
+  const isler=[];for(const [f,ids] of kokler){if(f!==g&&ids.length>800){isler.push(()=>q().eq("veri->>ortakFirma",f));continue}
+    for(const p of tsParca([...new Set(ids)],100)){isler.push(()=>q().eq("veri->>ortakFirma",f).in("veri->>ortakUrun",p));if(f===g)isler.push(()=>q().in("id",p))}}
+  const ekle=(a,anahtar)=>{if(!kart.has(anahtar))kart.set(anahtar,[]);kart.get(anahtar).push(a)};
+  try{for(const p of tsParca(isler,4))for(const l of await Promise.all(p.map(ortakHepsi)))for(const a of l){if(a.kf&&a.kid)ekle(a,a.kf+"|"+a.kid);else ekle(a,g+"|"+a.id)}}catch(e){throw new Error("Arvenato kartları okunamadı: "+sbMesaj(e))}
+  const [{data:ay,error:e1},{data:pt,error:e2},...onb]=await Promise.all([sb.from("kayitlar").select("id,veri").eq("firma_id",g).eq("koleksiyon","ayar").in("id",["pzKodEsleme","pzStokYasak"]),
+    sb.from("kayitlar").select("acik:veri->stokAcikPz").eq("firma_id",g).eq("koleksiyon","ayar").eq("id","pazaryeriTest").maybeSingle(),...pzler.map(k=>pzOrtak.al(g,"ilan-"+k))]);
+  if(e1||e2)throw new Error("Arvenato ayarları okunamadı: "+sbMesaj(e1||e2));
+  const ayar=Object.fromEntries((ay||[]).map(r=>[r.id,r.veri||{}])),acik=(pt&&Array.isArray(pt.acik)?pt.acik:[]).map(String),ilan={},geri={},yasak={};
+  pzler.forEach((k,i)=>{const v=onb[i]&&onb[i].veri;if(v&&v.m)ilan[k]=v;geri[k]=new Map();for(const [sku,id] of Object.entries((ayar.pzKodEsleme||{})[k]||{})){if(!geri[k].has(id))geri[k].set(id,[]);geri[k].get(id).push(sku)}
+    const y=(ayar.pzStokYasak||{})[k];yasak[k]=new Set((Array.isArray(y)?y:[]).map(pzKimlik))});
+  // Arvenato bu pazaryerinde satışta mı? "" = evet, değilse nedeni
+  const neden=(a,k)=>{const v=ilan[k];if(!v)return "ilanları okunamadı";const kim=[pzKimlik(a.barkod),pzKimlik(a.kod),...(geri[k].get(a.id)||[]),pzKimlik((v.e||{})[a.id])].filter(Boolean),d=kim.map(x=>v.m[x]).find(Boolean);
+    if(!d)return "ilanı yok";if(kim.some(x=>yasak[k].has(x))||(a.kapali&&!acik.includes(k)))return "bilerek kapalı";
+    if(/inapproval|onay bekl/i.test(String(d[2]||"")))return "onay bekliyor";if(Number(d[0])!==1)return "satışta değil";return Number(d[1])>0?"":"stok 0"};
+  const satir=sec.map(u=>{const s=sat.get(u.id),aday=kart.get(kok(u).join("|"))||[],a=aday.find(x=>pzKimlik(x.barkod)===pzKimlik(u.barkod))||aday[0]||null;
+    const elle=s.filter(k=>pzDokunmazU(k,u));if(elle.length)return {u,s,grup:"elle",elle,eksik:[]};
+    if(!a||a.arsiv)return {u,s,grup:"eksik",kartYok:a?"kartı arşivde":"bağlı kartı yok",eksik:s.map(k=>[k,"kart yok"])};
+    const eksik=s.map(k=>[k,neden(a,k)]).filter(x=>x[1]);return {u,s,grup:eksik.length?"eksik":"hazir",eksik}});
+  return {hedef,satir,pzler,zaman:pzler.map(k=>Number((ilan[k]||{}).zaman)||0).filter(Boolean),okunamadi:pzler.filter(k=>!ilan[k])}}
+function arvDevretModal(){
+  if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
+  const sec=state.urunler.filter(u=>urunSecim.has(u.id));if(!sec.length){toast("Önce ürün seçin");return}
+  const uyari=tsUyari();if(uyari){toast(uyari);return}
+  const fAd=state.firma||"Bu firma";
+  openModal(`<div class="section-head"><h2>➡️ Arvenato'ya devret</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div><b>${tsN(sec.length)} ürün</b> seçili · ${esc(fAd)}</div>
+    <div class="muted" style="font-size:.88rem">Devredilen ürünler bu firmada bütün pazaryerlerinde satışa kapanır (stok 0) ve arşive alınır; satış Arvenato'dan sürer. Arvenato'daki kart, ilan, fiyat ve ortak stok değişmez. Gelmiş siparişler yine ${esc(fAd)} üzerinden gönderilir.</div>
+    <div id="adBilgi" style="display:grid;gap:8px"><div class="muted">⏳ Arvenato'daki kartlar ve ilanlar okunuyor…</div></div>
+    <div class="err" id="adErr" role="alert"></div><div class="muted" id="adDurum" role="status" style="font-size:.85rem"></div>
+    <div class="modal-foot"><button type="button" data-m="close">Vazgeç</button><button type="button" class="danger" data-m="git" disabled>➡️ Devret</button></div>`,
+  async root=>{const $=s=>root.querySelector(s),b0=$('[data-m="git"]');let P=null;
+    const grup=g=>P.satir.filter(x=>x.grup===g),hepsiMi=()=>!!($("#adHepsi")&&$("#adHepsi").checked),secilen=()=>[...grup("hazir"),...(hepsiMi()?grup("eksik"):[])].map(({u})=>{const L=PZ_TEK_YAZ.filter(k=>pzIlanDurum(u,k)&&!pzDokunmazU(k,u));return {u,sec:L.filter(k=>tsKapatGider(u,k)),kapat:L,eski:PZ_TEK_YAZ}});
+    const dugme=()=>{const l=secilen(),n=l.reduce((t,x)=>t+x.sec.length,0);b0.disabled=!l.length;b0.textContent=l.length?`➡️ ${tsN(l.length)} ürünü devret`:"Devredilecek hazır ürün yok";$("#adOzet").textContent=l.length?`${tsN(l.length)} ürünün ${tsN(n)} ilanında stok 0 yapılacak. ${tsSure(l)}`:""};
+    const ciz=()=>{const H=grup("hazir"),E=grup("eksik"),L=grup("elle"),bos=H.filter(x=>!x.s.length).length,eskiZ=P.zaman.length?Math.min(...P.zaman):0,GOR=60;
+      $("#adBilgi").innerHTML=`<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${kpi("Hazır",tsN(H.length),"Arvenato'da da satışta",false,H.length>0)}${kpi("Eksik",tsN(E.length),"satış kaybı olur",E.length>0)}${L.length?kpi("Atlanacak",tsN(L.length),"stoğu elle yönetiliyor",true):""}</div>
+        ${bos?`<div class="muted" style="font-size:.85rem">Hazır olanların ${tsN(bos)} tanesi ${esc(fAd)} mağazalarında zaten satışta değil; yalnız kapalı işaretlenip arşivlenir.</div>`:""}
+        ${P.pzler.length?`<div class="muted" style="font-size:.85rem">Seçili ürünlerden kaçı şu an satışta:</div><div class="tscroll"><table><thead><tr><th>Pazaryeri</th><th class="num">Bu firma</th><th class="num">Arvenato</th><th class="num">Eksik</th></tr></thead><tbody>${P.pzler.map(k=>{const s=P.satir.filter(x=>x.s.includes(k)&&x.grup!=="elle"),e=s.filter(x=>x.eksik.some(y=>y[0]===k)).length;return `<tr><td>${esc(PZ_ADLAR[k]||k)}</td><td class="num">${tsN(s.length)}</td><td class="num">${tsN(s.length-e)}</td><td class="num">${e?`<b class="neg">${tsN(e)}</b>`:"0"}</td></tr>`}).join("")}</tbody></table></div>`:""}
+        ${P.okunamadi.length?`<div class="err" style="font-size:.85rem">Arvenato ilanları okunamadı ya da bağlı değil: ${P.okunamadi.map(k=>esc(PZ_ADLAR[k]||k)).join(", ")}. Buradaki ürünler eksik sayıldı.</div>`:""}
+        ${eskiZ?`<div class="muted" style="font-size:.8rem">Arvenato ilanlarının son tam okuması: ${esc(new Date(eskiZ).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}.${Date.now()-eskiZ>3*86400000?" <b>Bilgi eski olabilir;</b> Arvenato'ya geçip “🛒 Pazaryeri durumlarını oku” deyin.":""}</div>`:""}
+        ${L.length?`<div class="neg" style="font-size:.85rem">⚠ Atlanacak: ${L.slice(0,5).map(x=>esc(x.u.ad)+" ("+x.elle.map(k=>esc(PZ_ADLAR[k]||k)).join(", ")+")").join(" · ")}${L.length>5?" …":""}. Stoğu pazaryerinde elle yönetildiği için program kapatamaz; önce panelden kapatın.</div>`:""}
+        ${E.length?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Eksik ${tsN(E.length)} ürün</b><button class="small" data-m="kopya" type="button" title="Arvenato'ya geçip Ürünler › 📋 Listeden seç'e yapıştırabilirsiniz">📋 Barkodlarını kopyala</button></div>
+        <div class="tscroll" style="max-height:260px;overflow:auto"><table><thead><tr><th>Ürün</th><th>Arvenato'da eksik olan</th></tr></thead><tbody>${E.slice(0,GOR).map(x=>`<tr><td>${esc(x.u.ad)}<div class="muted" style="font-size:.78rem">${esc(x.u.barkod||x.u.kod||"")}</div></td><td style="font-size:.85rem">${x.kartYok?`<b>${esc(x.kartYok)}</b>`:x.eksik.map(([k,n])=>`${esc(PZ_ADLAR[k]||k)} <span class="muted">(${esc(n)})</span>`).join(", ")}</td></tr>`).join("")}</tbody></table></div>
+        ${E.length>GOR?`<div class="muted" style="font-size:.8rem">İlk ${GOR} ürün gösteriliyor.</div>`:""}
+        <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="adHepsi"> <span>Eksik olanları da devret <span class="muted" style="font-size:.82rem">(eksik oldukları pazaryerlerinde satışları durur)</span></span></label>`:""}
+        <div class="muted" id="adOzet" style="font-size:.85rem"></div>
+        <div class="muted" style="font-size:.8rem">Geri almak için: 🗄️ Arşiv sekmesinde ürünleri seçip “✅ Satışa aç”a basın.</div>`;dugme()};
+    root.addEventListener("change",e=>{if(e.target.id==="adHepsi")dugme()});
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;if(b.dataset.m==="close")return closeModal();
+      if(b.dataset.m==="kopya"){try{await navigator.clipboard.writeText(grup("eksik").map(x=>x.u.barkod||x.u.kod||"").filter(Boolean).join("\n"));toast("Eksik ürünlerin barkodları kopyalandı")}catch(err){toast("Kopyalanamadı")}return}
+      if(b.dataset.m!=="git"||!P)return;const l=secilen();if(!l.length)return;const kalan=P.satir.length-l.length;
+      const du=t=>{$("#adDurum").textContent=t};$("#adErr").textContent="";b.disabled=true;if($("#adHepsi"))$("#adHepsi").disabled=true;
+      try{const r=await tsKapatUygula(l,true,{arsiv:true,arsivNeden:"Arvenato'ya devredildi",arsivZaman:Date.now()},du);
+        for(const x of l)urunSecim.delete(x.u.id);closeModal();render();
+        toast(`➡️ ${tsN(l.length)} ürün Arvenato'ya devredildi${r.n?` · ${tsN(r.n)} ilanda stok 0 gönderimi sıranın en önüne alındı`:""}${r.acma?` · bekleyen ${tsN(r.acma)} ilan açma işi iptal edildi`:""}${kalan?` · devredilmeyen ${tsN(kalan)} ürün seçili bırakıldı`:""}`)}
+      catch(err){$("#adErr").textContent="Yarıda kaldı: "+(err.message||err)+" · Düğmeye yeniden basarsanız kaldığı yerden tamamlanır.";du("");b.disabled=false;if($("#adHepsi"))$("#adHepsi").disabled=false}});
+    try{P=await arvDevretOku(sec);if(root.isConnected)ciz()}
+    catch(err){if(root.isConnected)$("#adBilgi").innerHTML=`<div class="err">Arvenato okunamadı: ${esc(err.message||String(err))} Hiçbir şey değiştirilmedi; pencereyi kapatıp yeniden deneyin.</div>`}})}
+async function pzFsSiraya(is){if(!is.length)return 0;
   // Paketli ilanlar: program değerleri o pazaryerinin birimine çevrilir (fiyat × paket, stok ÷ paket). ham: değer zaten pazaryeri için girilmiş
   is=is.map(x=>x.ham||(pzPk(x.u,x.p)===1&&!pzEk(x.p,Number(x.satis)||0))?x:{...x,satis:x.satis!=null?pzPF(x.u,x.p,x.satis):x.satis,stok:x.stok!=null?pzPS(x.u,x.p,x.stok):x.stok,ham:true});
   // Fiyat gönderilen her ilana programdaki güncel stok da birlikte gider (ikisi tek seferde güncellenir); stok zaten gönderiliyorsa eklenmez
@@ -11710,6 +11899,9 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="arsivCikar"){const u=state.urunler.find(x=>x.id===id);if(!u)return;const {id:_,...rest}=u;
     api.setDoc("urunler",u.id,{...rest,arsiv:false,arsivCikis:Date.now()}).then(()=>toast("Arşivden çıkarıldı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
   else if(a==="satisKapat")satisKapatModal(id);
+  else if(a==="uSatisKapat")satisTopluModal(true);
+  else if(a==="uSatisAc")satisTopluModal(false);
+  else if(a==="uDevret")arvDevretModal();
   else if(a==="tukenenArsiv")urunArsivKapatModal(id);
   else if(a==="arsivAl"){const u=state.urunler.find(x=>x.id===id);if(!u)return;const {id:_,...rest}=u;
     api.setDoc("urunler",u.id,{...rest,arsiv:true,arsivNeden:"elle arşive alındı",arsivZaman:Date.now()}).then(()=>toast("🗄️ Arşive alındı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)))}
