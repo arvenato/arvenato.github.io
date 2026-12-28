@@ -6691,7 +6691,7 @@ function pzSipSecilen(pzAd){return (pz.siparisler||[]).filter(s=>pzSipSec.has(pz
 function pzSipSecBar(l,pzAd){const sec=pzSipSecilen(pzAd);if(!sec.length)return `<div class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip toplu işlem yapabilirsiniz (ör. kargo fişlerini tek seferde yazdırma).</div>`;
   const yaz=sec.filter(s=>String(s.kargoTakip||"").trim()&&!/Cancelled|Returned|UnSupplied/.test(s.durum)).length;
   return `<div class="notice pz-sec-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5"><b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b>
-    <button class="small primary" type="button" data-act="pzSecKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzSecIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(s=>pzIslemeAlinir(s,pzAd)).length)}${pzTopFatDugme(sec.map(s=>({s,k:pzAd})),"pzSecFatura")}${(n=>n?`<button class="small danger" type="button" data-act="pzSecIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(s=>pzIptalEdilir(s,pzAd)).length)}
+    <button class="small primary" type="button" data-act="pzSecKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzSecIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(s=>pzIslemeAlinir(s,pzAd)).length)}${pzTopKrgDugme(sec.map(s=>({s,k:pzAd})),"pzSecKrgDegis")}${pzTopFatDugme(sec.map(s=>({s,k:pzAd})),"pzSecFatura")}${(n=>n?`<button class="small danger" type="button" data-act="pzSecIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(s=>pzIptalEdilir(s,pzAd)).length)}
     <button class="small" type="button" data-act="pzSecHepsi">Bu sayfadakilerin hepsini seç (${_pzSyfN})</button>
     <button class="small ghost" type="button" data-act="pzSecTemizle">Seçimi temizle</button></div>`}
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset)return;const pzAd=pz.pazaryeri||"trendyol";
@@ -9955,7 +9955,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||t.dat
 function pzAsamaHtml(say){const a=pzAsama();return `<span role="tablist" aria-label="Sipariş aşaması" style="display:inline-flex;gap:6px;flex-wrap:wrap">${PZ_ASAMA.map(([k,ad])=>`<button class="small ${a===k?"primary":""}" type="button" data-act="pzAsama" data-id="${k}" role="tab" aria-selected="${a===k}">${ad} <b>${(say[k]||0).toLocaleString("tr-TR")}</b></button>`).join("")}</span>`}
 function pzHSecBar(l,ek){const sec=pzHSecilen(),yaz=sec.filter(({s})=>pzHYazilir(s)).length,bek=l.filter(({s})=>pzKargoBekler(s)).length;
   return `<div class="pz-sec-bar ${sec.length?"notice":""}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5;${sec.length?"":"padding:2px 0"}">${ek||""}
-    ${sec.length?`<b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b><button class="small primary" type="button" data-act="pzHKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzHIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(({s,k})=>pzIslemeAlinir(s,k)).length)}${pzTopFatDugme(sec,"pzHFatura")}${(n=>n?`<button class="small danger" type="button" data-act="pzHIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(({s,k})=>pzIptalEdilir(s,k)).length)}`:`<span class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip kargo fişlerini tek seferde yazdırabilirsiniz.</span>`}
+    ${sec.length?`<b>${sec.length.toLocaleString("tr-TR")} sipariş seçili</b><button class="small primary" type="button" data-act="pzHKargo" ${yaz?"":"disabled"} title="${yaz<sec.length?esc((sec.length-yaz)+" siparişin kargo kodu yok ya da iptal/iade; onlar atlanır"):""}">🖨 Kargo fişlerini yazdır (${yaz})</button>${(n=>n&&!state.readonly?`<button class="pz-isleme pz-isleme-toplu" type="button" data-act="pzHIsleme">🛠️ Seçilenleri işleme al (${n})</button>`:"")(sec.filter(({s,k})=>pzIslemeAlinir(s,k)).length)}${pzTopKrgDugme(sec,"pzHKrgDegis")}${pzTopFatDugme(sec,"pzHFatura")}${(n=>n?`<button class="small danger" type="button" data-act="pzHIptal" style="font-weight:800">✖ Seçilenleri iptal et (${n})</button>`:"")(sec.filter(({s,k})=>pzIptalEdilir(s,k)).length)}`:`<span class="muted" style="font-size:.8rem">☑ Kutularla sipariş seçip kargo fişlerini tek seferde yazdırabilirsiniz.</span>`}
     <button class="small primary" type="button" data-act="pzToplama" title="Siparişlerdeki ürünleri tek listede toplar (en çok istenen üstte)">🧺 Toplama listesi</button>
     <button class="small" type="button" data-act="pzHBekleyen" ${bek?"":"disabled"}>📦 Kargo bekleyenleri seç (${bek})</button>
     <button class="small" type="button" data-act="pzHHepsi">Bu sayfadakilerin hepsini seç (${_pzHSayfa.length})</button>
@@ -10496,7 +10496,8 @@ function pzIadeKargoHtml(x){const kt=[x.kargo,x.kargoTakip].filter(Boolean).join
   return yazi?`<div style="margin-top:5px;display:inline-block;padding:3px 10px;border-radius:6px;font-size:.8rem;font-weight:700;color:${renk};background:color-mix(in srgb,${renk} 10%,transparent);border:1px solid color-mix(in srgb,${renk} 35%,transparent)">${ik} ${esc(yazi)}${kt?` <span style="font-weight:400">· ${esc(kt)}</span>`:""}</div>`:""}/* v235: KARGO FİRMASI DEĞİŞTİR (Trendyol; kargoya verilmemiş paket). Değişince paket birkaç saniye arayla yeniden okunur;
    yeni kargo firması ve barkodu gelince listede güncellenir ve istenirse kargo fişi hemen yazdırılır. Trendyol: paket başına 5 dakikada bir. */
 const PZ_TY_KARGO={YKMP:"Yurtiçi Kargo",ARASMP:"Aras Kargo",SURATMP:"Sürat Kargo",PTTMP:"PTT Kargo",DHLECOMMP:"DHL eCommerce (MNG)",TEXMP:"Trendyol Express",KOLAYGELSINMP:"Kolay Gelsin",HOROZMP:"Horoz Lojistik",CEVAMP:"CEVA Lojistik"};
-const pzKargoDegisDugme=(s,k)=>(k==="trendyol"&&PZ_PAKET_ACIK.test(String(s.durum||""))||k==="hepsiburada"&&/^(Created|Picking)$/.test(String(s.durum||"")))&&!state.readonly?`<button class="small ghost" type="button" data-act="pzKargoDegis" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin kargo firmasını değiştir (${k==="hepsiburada"?"barkod değişmez":"yeni barkod oluşur"})">🔁 Kargo değiştir</button>`:"";
+const pzKargoDegisir=(s,k)=>!state.readonly&&(k==="trendyol"&&PZ_PAKET_ACIK.test(String(s.durum||""))||k==="hepsiburada"&&/^(Created|Picking)$/.test(String(s.durum||"")));
+const pzKargoDegisDugme=(s,k)=>pzKargoDegisir(s,k)?`<button class="small ghost" type="button" data-act="pzKargoDegis" data-id="${esc(s.paketId)}" data-pz="${esc(k)}" title="Paketin kargo firmasını değiştir (${k==="hepsiburada"?"barkod değişmez":"yeni barkod oluşur"})">🔁 Kargo değiştir</button>`:"";
 // Siparişin bu cihazdaki bütün kopyaları (pazaryeri listesi ve ortak liste) güncellenir
 function pzSipGuncelle(k,paketId,yeni){for(const l of [pz.pazaryeri===k?pz.siparisler:null,(_anaPz.veri[k]||{}).liste])for(const s of l||[])if(s.paketId===paketId)Object.assign(s,yeni)}
 /* v255: Hepsiburada kargo değiştirme — yalnız paketlenmiş siparişte; seçenekleri Hepsiburada o paket için listeler. Barkod ve paket numarası değişmez. */
@@ -10519,6 +10520,84 @@ function pzHbKargoModal(s){const simdi=pzKargoAdi(s);
       try{const r=await pzCagir({islem:"kargoDegis",pazaryeri:"hepsiburada",paketNo:pno,siparisNo:s.siparisNo,kargo:kod});
         pzSipGuncelle("hepsiburada",s.paketId,{kargo:r.kargo||x.ad||kod});closeModal();render();toast(`Kargo ${r.kargo||x.ad||kod} olarak değiştirildi ✓`+(pno?" (barkod aynı kalır)":""));setTimeout(()=>{try{pzCanliYenile()}catch(_){}},3000)}
       catch(err){er.textContent=(err&&err.message)||String(err);du.textContent="";b.disabled=false}})})}
+/* v404: TOPLU KARGO DEĞİŞTİR (kullanıcı 2026-12-28). Seçili siparişlerden Trendyol ve Hepsiburada'nın kargoya verilmemiş olanları; her pazaryeri için bir firma
+   seçilir, siparişler sırayla ve tekli değiştirmeyle aynı sunucu yolundan gider. Trendyol: yeni barkodlar toplu beklenir, istenirse fişler tek seferde yazdırılır;
+   barkodu gelmeyen siparişin eski kodu listeden silinir (geçersiz fiş basılmasın) ve 3 dakika boyunca arka planda bakılır. Hepsiburada: seçenek sipariş başınadır. */
+function pzTopKrgDugme(l,act){const n=l.filter(({s,k})=>pzKargoDegisir(s,k)).length;return n?`<button class="small" type="button" data-act="${act}" style="font-weight:800;border-color:var(--accent)" title="Seçili Trendyol ve Hepsiburada siparişlerinin kargo firmasını birlikte değiştirir">🔁 Kargo değiştir (${n})</button>`:""}
+async function pzKrgYeni(a){const y=(await pzCagir({islem:"paketBilgi",pazaryeri:"trendyol",paketId:a.s.paketId})).siparis,t=String(y&&y.kargoTakip||"").trim();
+  return !y||pzKargoAdi(y)===a.simdi?null:{y,barkod:!!t&&t!==a.eski}}
+const pzKrgYaz=(a,y)=>pzSipGuncelle("trendyol",a.s.paketId,{kargo:y.kargo,kargoTakip:y.kargoTakip,durum:y.durum||a.s.durum});
+function pzKrgIzle(l,f0){let i=0;const tur=async()=>{let n=0;for(const a of l.slice()){if(firmaId!==f0)return;try{const r=await pzKrgYeni(a);if(firmaId!==f0)return;if(r&&r.barkod){pzKrgYaz(a,r.y);l.splice(l.indexOf(a),1);n++}}catch(_){}}
+    if(n){renderSonra();toast(`${n} siparişin yeni kargo barkodu geldi ✓`)}if(l.length&&++i<6)setTimeout(tur,30000)};if(l.length)setTimeout(tur,30000)}
+let _pzTopKrgIs=false;
+function pzTopKrgModal(liste){
+  if(_pzTopKrgIs){toast("Toplu kargo değiştirme zaten çalışıyor");return}
+  const A=liste.filter(({s,k})=>pzKargoDegisir(s,k)).map(({s,k})=>({s,k,simdi:pzKargoAdi(s),sec:[],hata:""})),dis=liste.filter(({s,k})=>!pzKargoDegisir(s,k));
+  if(!A.length){toast("Seçili siparişlerde kargosu değiştirilebilecek olan yok (Trendyol ve Hepsiburada'nın kargoya verilmemiş siparişleri)");return}
+  if(A.length>100){toast("Bir kerede en fazla 100 siparişin kargosu değiştirilir; daha az sipariş seçin");return}
+  const f0=firmaId,PA=k=>PZ_ADLAR[k]||k,TY=A.filter(a=>a.k==="trendyol"),HB=A.filter(a=>a.k==="hepsiburada"),pno=s=>String(s.durum||"")==="Picking"?(s.hbPaketNo||""):"",disSay={};
+  for(const {k} of dis)disSay[k]=(disSay[k]||0)+1;
+  openModal(`<div class="section-head"><h2>🔁 Toplu kargo değiştir · ${A.length} sipariş</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
+    <div id="tkGovde" style="display:grid;gap:10px">
+      ${TY.length?`<div class="field"><label for="tkTy">Trendyol (${TY.length} sipariş) · yeni kargo firması</label><select id="tkTy"><option value="">Değiştirme</option>${Object.entries(PZ_TY_KARGO).map(([c,ad])=>`<option value="${c}">${esc(ad)}</option>`).join("")}</select>
+        <div class="muted" style="font-size:.8rem;margin-top:4px">Yeni barkod oluşur, eski kargo fişi geçersiz olur. Trendyol bir siparişin kargosunu 5 dakikada bir kez değiştirir.</div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:.9rem;margin-top:6px"><input type="checkbox" id="tkYazdir" checked> Yeni barkodlar gelince kargo fişlerini yazdır</label></div>`:""}
+      ${HB.length?`<div class="field"><label for="tkHb">Hepsiburada (${HB.length} sipariş) · yeni kargo firması</label><select id="tkHb" disabled><option value="">Seçenekler alınıyor…</option></select>
+        <div class="muted" style="font-size:.8rem;margin-top:4px">Hepsiburada'nın bu siparişler için izin verdiği firmalar listelenir. Paketlenmiş siparişte barkod değişmez.</div></div>`:""}
+      <div id="tkListe"></div>
+      ${dis.length?`<div class="muted" style="font-size:.85rem">Seçili ${dis.length} siparişin kargosu buradan değiştirilemez: ${Object.entries(disSay).map(([k,n])=>`${esc(PA(k))} ${n}`).join(", ")}. Yalnız Trendyol ve Hepsiburada'nın kargoya verilmemiş siparişleri değiştirilebilir.</div>`:""}</div>
+    <div class="err" id="tkErr" role="alert"></div><div class="muted" id="tkDurum" role="status"></div>
+    <div class="modal-foot" id="tkAlt"><button type="button" data-m="close">Vazgeç</button><button type="button" class="primary" data-m="degis" disabled>Kargoyu değiştir</button></div>`,
+  root=>{root.style.maxWidth="820px";const q=x=>root.querySelector(x),du=q("#tkDurum"),er=q("#tkErr");let dur=false,hbHazir=!HB.length;
+    const hedef=a=>{const kod=(q(a.k==="trendyol"?"#tkTy":"#tkHb")||{}).value||"";if(!kod)return {not:a.hata||"değişmeyecek",kotu:!!a.hata};
+      const x=a.k==="trendyol"?{kod,ad:PZ_TY_KARGO[kod]}:a.sec.find(y=>y.kod===kod);if(!x)return {not:a.hata||"Hepsiburada bu siparişte bu kargoyu sunmuyor",kotu:true};
+      return pzKargoAdi({kargo:x.ad||x.kod})===a.simdi?{not:"zaten bu kargoda"}:{kod:x.kod,ad:x.ad||x.kod}};
+    const satir=(a,ic,ik)=>`<tr><td>${ik||""}</td><td><b>${esc(a.s.siparisNo)}</b><div class="muted" style="font-size:.75rem">${esc(PA(a.k))} · ${esc(a.s.faturaAd||a.s.musteri||"")}</div></td><td>${ic}</td></tr>`;
+    const ciz=()=>{let n=0;const t=A.map(a=>{const x=hedef(a);if(x.kod)n++;return satir(a,x.kod?`${esc(a.simdi)} → <b>${esc(x.ad)}</b>${a.k==="trendyol"&&pzFisBasildi(a.s)?`<div class="neg" style="font-size:.75rem">kargo fişi basılmış; yeni fiş gerekecek</div>`:""}`:`${esc(a.simdi)} <span class="${x.kotu?"neg":"muted"}">· ${esc(x.not)}</span>`)}).join("");
+      q("#tkListe").innerHTML=`<div class="tscroll" style="max-height:38vh"><table><thead><tr><th></th><th>Sipariş</th><th>Kargo</th></tr></thead><tbody>${t}</tbody></table></div>`;
+      const b=q('[data-m="degis"]');if(b){b.disabled=!n;b.textContent=n?`🔁 ${n} siparişin kargosunu değiştir`:"Kargoyu değiştir"}};
+    ciz();
+    if(HB.length)(async()=>{const kl=HB.slice();let n=0;const isci=async()=>{for(let a;(a=kl.shift());){if(!root.isConnected||firmaId!==f0)return;
+          try{const r=await pzCagir({islem:"kargoSecenek",pazaryeri:"hepsiburada",paketNo:pno(a.s),siparisNo:a.s.siparisNo});a.sec=r.secenekler||[];if(!a.sec.length)a.hata="Hepsiburada bu sipariş için kargo seçeneği vermedi"}
+          catch(e){a.hata="Seçenekler alınamadı: "+(e.message||e)}n++;const o=q("#tkHb option");if(o&&!hbHazir)o.textContent=`Seçenekler alınıyor… ${n} / ${HB.length}`}};
+      await Promise.all([isci(),isci(),isci()]);if(!root.isConnected||_pzTopKrgIs)return;hbHazir=true;
+      const m=new Map();for(const a of HB)for(const x of new Map(a.sec.map(y=>[y.kod,y])).values())if(pzKargoAdi({kargo:x.ad||x.kod})!==a.simdi){const o=m.get(x.kod)||{ad:x.ad||x.kod,n:0};o.n++;m.set(x.kod,o)}
+      const sl=q("#tkHb");sl.innerHTML=`<option value="">${m.size?"Değiştirme":"Değiştirilebilecek kargo firması yok"}</option>`+[...m].sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>`<option value="${esc(k)}">${esc(o.ad)}${o.n<HB.length?` (${o.n} siparişte seçilebilir)`:""}</option>`).join("");sl.disabled=!m.size;ciz()})();
+    root.addEventListener("change",e=>{if(!_pzTopKrgIs&&/^tk(Ty|Hb)$/.test(e.target.id))ciz()});
+    root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;
+      if(m==="dur"){dur=true;b.disabled=true;return}
+      if(_pzTopKrgIs)return;if(m==="close")return closeModal();if(m!=="degis")return;
+      if(firmaId!==f0){er.textContent="Firma değişti; pencereyi kapatıp siparişleri yeniden seçin.";return}
+      const is=A.map(a=>({...a,...hedef(a)})).filter(a=>a.kod),yazdir=!!(q("#tkYazdir")||{}).checked,oz={};if(!is.length)return;
+      for(const a of is){const x=PA(a.k)+" → "+a.ad;oz[x]=(oz[x]||0)+1}const tyVar=is.some(a=>a.k==="trendyol");
+      if(!confirm(`${is.length} siparişin kargo firması değiştirilsin mi?\n\n${Object.entries(oz).map(([x,n])=>`• ${x}: ${n} sipariş`).join("\n")}${tyVar?"\n\nTrendyol siparişlerinin barkodu değişir; eski kargo fişleri geçersiz olur.":""}`))return;
+      _pzTopKrgIs=true;er.textContent="";const ov=document.getElementById("ov");if(ov)ov.id="ovKilit";document.removeEventListener("keydown",escClose);
+      const cik=ev=>{ev.preventDefault();ev.returnValue=""};window.addEventListener("beforeunload",cik);
+      root.querySelectorAll("#tkGovde select,#tkGovde input,.section-head button").forEach(x=>x.disabled=true);
+      const alt=y=>{q("#tkAlt").innerHTML=`<span class="muted" style="margin-right:auto">Bitene kadar programı kapatmayın.</span><button type="button" data-m="dur">${y}</button>`};
+      let son="",bek=[];
+      try{alt("Bu siparişten sonra dur");
+        for(let i=0;i<is.length;i++){const a=is[i];if(dur){son="Siz durdurdunuz.";break}if(firmaId!==f0){son="Firma değiştiği için durduruldu.";break}
+          du.textContent=`Kargo değiştiriliyor… ${i+1} / ${is.length} (${PA(a.k)} ${a.s.siparisNo})`;a.eski=String(a.s.kargoTakip||"").trim();
+          try{if(a.k==="trendyol"){await pzCagir({islem:"paketGuncelle",pazaryeri:"trendyol",paketId:a.s.paketId,siparisNo:a.s.siparisNo,tur:"kargo",kargo:a.kod});a.sonuc="bek"}
+            else{const r=await pzCagir({islem:"kargoDegis",pazaryeri:"hepsiburada",paketNo:pno(a.s),siparisNo:a.s.siparisNo,kargo:a.kod});a.sonuc="ok";if(firmaId===f0)pzSipGuncelle("hepsiburada",a.s.paketId,{kargo:r.kargo||a.ad})}}
+          catch(x){a.sonuc="hata";a.mesaj=x.message||String(x)}}
+        // Trendyol'un yeni barkodları: 4 sn arayla, en çok ~90 sn. Hata dönenlere de bir kez bakılır (bağlantı koptuysa değişmiş olabilir)
+        dur=false;bek=is.filter(a=>a.sonuc==="bek");let bakilacak=is.filter(a=>a.k==="trendyol"&&a.sonuc);
+        if(bek.length)alt("Beklemeden bitir");
+        for(let i=0;i<22&&bakilacak.length&&!dur&&firmaId===f0;i++){du.textContent=bek.length?`Kargo değişti; yeni barkodlar bekleniyor… ${is.filter(a=>a.k==="trendyol"&&a.sonuc==="ok").length} / ${bek.length+is.filter(a=>a.k==="trendyol"&&a.sonuc==="ok").length}`:"Sonuç kontrol ediliyor…";
+          for(let t=0;t<16&&!dur;t++)await new Promise(r=>setTimeout(r,250));if(dur||firmaId!==f0)break;const kl=bakilacak.slice();
+          const isci=async()=>{for(let a;(a=kl.shift());){try{const r=await pzKrgYeni(a);if(!r||firmaId!==f0)continue;if(r.barkod){a.sonuc="ok";a.yeni=r.y;pzKrgYaz(a,r.y)}else a.sonuc="bek"}catch(_){}}};
+          await Promise.all([isci(),isci(),isci()]);bek=is.filter(a=>a.sonuc==="bek");bakilacak=bek.slice()}}
+      finally{_pzTopKrgIs=false;window.removeEventListener("beforeunload",cik);if(ov)ov.id="ov";document.addEventListener("keydown",escClose)}
+      if(firmaId===f0){for(const a of bek)pzSipGuncelle("trendyol",a.s.paketId,{kargo:a.ad,kargoTakip:""});pzKrgIzle(bek.slice(),f0)}
+      const ok=is.filter(a=>a.sonuc==="ok"||a.sonuc==="bek"),ht=is.filter(a=>a.sonuc==="hata"),yok=is.filter(a=>!a.sonuc),fis=ok.filter(a=>a.yeni);
+      du.textContent="";q("#tkGovde").innerHTML=`<div class="notice"><b>${ok.length} / ${is.length} siparişin kargosu değişti</b>${son?`<div class="neg">${esc(son)}</div>`:""}${bek.length?`<div>${bek.length} siparişin yeni barkodu henüz gelmedi; gelince listede görünür, fişini o zaman yazdırın.</div>`:""}</div>
+        <div class="tscroll" style="max-height:50vh"><table><tbody>${is.map(a=>satir(a,a.sonuc==="ok"?`${esc(a.simdi)} → <b>${esc(a.ad)}</b>${a.yeni?`<div class="muted" style="font-size:.75rem">yeni barkod ${esc(a.yeni.kargoTakip)}</div>`:""}`:a.sonuc==="bek"?`${esc(a.simdi)} → <b>${esc(a.ad)}</b><div class="muted" style="font-size:.75rem">yeni barkod bekleniyor</div>`:a.sonuc==="hata"?`${esc(a.simdi)} (değişmedi)<div class="neg">${esc(a.mesaj)}</div>`:`${esc(a.simdi)} <span class="muted">· denenmedi</span>`,{ok:"✅",bek:"⏳",hata:"✕"}[a.sonuc]||"⏭")).join("")}</tbody></table></div>`;
+      q("#tkAlt").innerHTML=`${fis.length?`<button type="button" data-m="fis">🖨 Yeni kargo fişlerini yazdır (${fis.length})</button>`:""}<button type="button" class="primary" data-m="close">Tamam</button>`;root.querySelectorAll(".section-head button").forEach(x=>x.disabled=false);
+      const bas=()=>kargoFisYazdir("trendyol",fis.map(a=>({...a.s,kargo:a.yeni.kargo,kargoTakip:a.yeni.kargoTakip,_pz:"trendyol"}))).catch(x=>toast("Barkod hazırlanamadı: "+(x.message||x)));
+      const fb=q('[data-m="fis"]');if(fb)fb.addEventListener("click",bas);
+      render();if(!ht.length&&!yok.length)toast(`${ok.length} siparişin kargosu değiştirildi ✓`);setTimeout(()=>{try{pzCanliYenile()}catch(_){}},3000);if(yazdir&&fis.length&&firmaId===f0)bas()})})}
 function pzKargoDegisModal(paketId,k){const s=pzSipBul(paketId,k)||pzSipBul(paketId);if(!s){toast("Sipariş listede yok; siparişleri yenileyin");return}
   if(k==="hepsiburada")return pzHbKargoModal(s);
   const simdi=pzKargoAdi(s);
@@ -12089,6 +12168,8 @@ document.getElementById("main").addEventListener("click",async e=>{
   else if(a==="pzHIptal")pzTopluIptalModal(pzHSecilen());
   else if(a==="pzSecFatura"){const k=pz.pazaryeri||"trendyol";pzTopFatModal(pzSipSecilen(k).map(s=>({s,k})))}
   else if(a==="pzHFatura")pzTopFatModal(pzHSecilen().slice());
+  else if(a==="pzSecKrgDegis"){const k=pz.pazaryeri||"trendyol";pzTopKrgModal(pzSipSecilen(k).map(s=>({s,k})))}
+  else if(a==="pzHKrgDegis")pzTopKrgModal(pzHSecilen().slice());
   else if(a==="pzSecIptal"){const k=pz.pazaryeri||"trendyol";pzTopluIptalModal(pzSipSecilen(k).map(s=>({s,k})))}
   else if(a==="pzKargoDegis"){pzKargoDegisModal(b.dataset.id,b.dataset.pz)}
   else if(a==="kargoTek"){/* v318: sipariş önce açık pazaryerinin listesinde, yoksa bütün pazaryerlerinin kayıtlı listelerinde aranır (Tümü ekranı ve dönem dışı siparişler) */
