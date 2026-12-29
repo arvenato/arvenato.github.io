@@ -3544,14 +3544,16 @@ function topluFiyatHedef(plan){
     if([u.barkod,u.kod].some(k=>kez.get(pzKimlik(k))>1)){cift.push(u);continue}
     for(const p of l){const d=pzIlanDurum(u,p),s=Number(d[3])||0,hedef=f=>pzPF(u,p,pzKuralF(p,f));
       if(Number(d[0])!==1&&(p==="trendyol"||!(s>0)||pzPS(u,p,stokMiktar(u))>0)){kapali.push([u,p]);continue}
-      if(pzKuralAtla(p,y)){kural.push([u,p]);continue}
-      if(p!=="ozon"&&s>0&&_frBuyuk(s,hedef(e))&&_frBuyuk(s,hedef(y))){fark.push([u,p,s]);continue}
+      if(pzKuralAtla(p,y,u)){kural.push([u,p]);continue}
+      const ekli=f=>r2(hedef(f)+pzSabitEk(p,u,f)*pzPk(u,p));
+      if(p!=="ozon"&&s>0&&[hedef(e),hedef(y),ekli(e),ekli(y)].every(f=>_frBuyuk(s,f))){fark.push([u,p,s]);continue}
       is.push({u,p,islem:"fiyatGonder",satis:pzKuralF(p,y),buyuk:true})}}
   return {is,ilanli,kapali,kural,fark,cift,sifir}}
 function topluFiyatHtml(H){const tr=n=>n.toLocaleString("tr-TR"),ad=l=>l.slice(0,3).map(x=>esc(x)).join(" · ")+(l.length>3?" …":""),shp=p=>p==="shopify"&&/arvenato/i.test(state.firma||"");
   const pzl=PZ_TEK_YAZ.map(p=>[p,H.is.filter(x=>x.p===p).length]).filter(x=>x[1]),not=[];
   if(pzl.some(x=>shp(x[0])))not.push("Shopify işaretsiz: oradaki fiyatlar kampanya nedeniyle bilerek farklı.");
   if(H.is.some(x=>x.p==="ozon"))not.push("Ozon'a ayarlarınızdaki çarpan ve ek tutarla, güncel kurdan gider.");
+  {const n=H.is.filter(x=>pzSabitEk(x.p,x.u,x.satis)>0).length;if(n)not.push(`Amazon'a ${tr(n)} üründe kart fiyatı + sabit ek (50 / 80 TL) gider; ek gönderirken kendiliğinden eklenir.`)}
   if(H.kural.length)not.push(`${tr(H.kural.length)} üründe Amazon'a gönderilmez (200 TL altı kuralı).`);
   if(H.kapali.length)not.push(`${tr(H.kapali.length)} ilan satışta olmadığı için atlanacak.`);
   if(H.fark.length)not.push(`<b>${tr(H.fark.length)} ilan atlanacak:</b> pazaryerindeki fiyat karttakinden çok farklı (paket satışı olabilir): ${ad(H.fark.map(x=>x[0].ad+" ("+PZ_ADLAR[x[1]]+" "+money(x[2])+")"))}`);
@@ -3618,7 +3620,7 @@ function urunTopluForm(tip){  const sec=state.urunler.filter(u=>urunSecim.has(u.
           if(firmaRol!=="sahip")gn=`<div class="notice" style="margin-top:8px;font-size:.85rem">Fiyat yalnız programda değişir; pazaryerlerine yalnız firma sahibinin hesabından gönderilir.</div>`;
           else{const hazir=pzIlan.firma===firmaId&&pzIlan.tamam;gBek=gBek||Date.now();
             if(!hazir&&Date.now()-gBek<20000){pzIlanHazirla();er.textContent="Pazaryeri ilan bilgileri yükleniyor; birkaç saniye sonra yeniden basın.";return}
-            const H=topluFiyatHedef(p);if(H.is.length&&ortakBekleUyar(H.is.map(x=>x.u).find(ortakBekler)))return;
+            b.disabled=true;await pzSabitOku();b.disabled=false;if(!root.isConnected)return;const H=topluFiyatHedef(p);if(H.is.length&&ortakBekleUyar(H.is.map(x=>x.u).find(ortakBekler)))return;
             gPlan=H;gSec=new Set();gn=topluFiyatHtml(H);if(!hazir)gn+=`<div class="notice" style="margin-top:8px;border-color:var(--neg,#b42318)">Pazaryeri ilan bilgileri okunamadı; bazı ilanlar burada görünmeyebilir. İnternet bağlantınızı kontrol edin.</div>`}}
         const dn=tip==="satis"?p.filter(x=>!(gPlan&&gPlan.ilanli.has(x.u.id))&&pzFiyatGider(x.u)).length:0;
         if(onayAdim===0){ozetEl.innerHTML=`<div class="notice"><b>${p.length.toLocaleString("tr-TR")} üründe ${tip==="satis"?"satış":"alış"} fiyatı değişecek.</b>${dn?` <b>${dn} ürün</b> pazaryerlerine de gönderilecek (üstü çizili fiyat da aynı olur).`:""}${a.length?` <b>${a.length}</b> üründe fiyat yarıdan fazla düşüyor ya da iki katından fazla artıyor; onaydan sonra bir kez daha sorulacak.`:""}</div>${gn}`;
@@ -4329,7 +4331,18 @@ function gercekBarkodDuzenle(uid){const u=state.urunler.find(x=>x.id===uid);if(!
       catch(err){b.disabled=false;root.querySelector("#gbErr").textContent=errMsg(err)}})})}
 /* v386: kural=true (Kadıoğlu sayfası): SEYFİ'de 75 TL altı fiyat Hepsiburada / Pazarama'ya çarpanlı (×3 / ×2,5 / ×2, ,90) gider, Amazon'a 200 TL altı gönderilmez
    (Arvenato'dan gelen fiyatın Seyfi yolu ortak_fiyat_kuyruk_kok ile aynı). Arvenato'nun Amazon / Pazarama ekleri zaten pzPF'te. */
-const pzKuralAtla=(p,f)=>p==="amazon"&&f<200&&!/arvenato/i.test(state.firma||"");
+/* v410 (kullanıcı 2026-12-29): SEYFİ'de kartı 100 TL altı ürün Amazon'a kart fiyatı + sabit ekle gider (ortak sayfada 80, tek sayfada 50); işaretli üründe kart 100'ü geçse de ek kalır.
+   Eki veritabanı ekler (pz_kuyruk_amazon_sabit_ek_seyfi): program kuyruğa TAM kart fiyatını yazar, eki kendisi EKLEMEZ (yoksa elle yazılmış fiyat sayılır).
+   İşaretler (amazon_sabit_ek) yalnız okunur: amazon_sabit_ek_oku. Okunamazsa eski kural geçerli kalır (100-200 TL gönderilmez). */
+const pzSabit={firma:null,zaman:0,m:{}};
+const pzSabitVar=()=>firmaId===KDG_SEYFI; // tetik yalnız bu firmada çalışır (adı Seyfi olan başka firma kayıtları da var)
+async function pzSabitOku(){if(!pzSabitVar()||!sb||!firmaId||pzSabit.firma===firmaId&&Date.now()-pzSabit.zaman<60000)return;const f=firmaId;
+  try{const {data,error}=await Promise.race([sb.rpc("amazon_sabit_ek_oku",{p_firma:f}),new Promise((_,red)=>setTimeout(()=>red(new Error("zaman aşımı")),8000))]);
+    if(error)throw error;if(firmaId===f)Object.assign(pzSabit,{firma:f,zaman:Date.now(),m:data&&typeof data==="object"?data:{}})}catch(e){}}
+// Üründe geçerli ek: işaretliyse işaretteki tutar; işaretsizde kart 100 TL altındaysa en az 50 (kesin tutarı veritabanı belirler); ötekinde 0
+const pzSabitIsaret=u=>pzSabit.firma===firmaId&&u?Number(pzSabit.m[u.id])||0:0;
+const pzSabitEk=(p,u,f)=>p!=="amazon"||!(f>0)||!pzSabitVar()?0:pzSabitIsaret(u)||(f<100?50:0);
+const pzKuralAtla=(p,f,u)=>p==="amazon"&&f<200&&!/arvenato/i.test(state.firma||"")&&!pzSabitEk(p,u,f);
 const pzKuralF=(p,f)=>["hepsiburada","pazarama"].includes(p)&&!/arvenato/i.test(state.firma||"")?pzCarpanliFiyat(f):f;
 function hizliDuzenle(uid,alan,onDeger,kural){
   if(alan==="gercekBarkod")return gercekBarkodDuzenle(uid);
@@ -4342,9 +4355,9 @@ function hizliDuzenle(uid,alan,onDeger,kural){
   let yeni=null,adim=1;
   // Ürünün ilanı olan (yazılabilen) pazaryerleri: satış fiyatı / stok değişince bunlara da gönderilir (gönderim sırası)
   const kapaliU=stokMu&&satisTamKapali(u),listeli=alan!=="alis"&&!gercekMu&&!kapaliU&&firmaRol==="sahip"&&!state.readonly&&sb?(kural===true?PZ_TEK_YAZ:PZ_FS_YAZ).filter(k=>pzIlanDurum(u,k)):[];let pzGonder=true;
-  const kF=kural===true&&alan==="satis",gidenL=()=>kF?listeli.filter(k=>!pzKuralAtla(k,yeni)):listeli;
-  const kuralYazi=()=>{if(!kF)return "";const fl=gidenL().map(k=>[k,pzPF(u,k,pzKuralF(k,yeni))]).filter(([k,f])=>Math.abs(f-yeni)>=0.005),at=listeli.filter(k=>pzKuralAtla(k,yeni));
-    return (fl.length?`<div class="notice" style="font-size:.85rem"><b>Fiyat kuralınıza göre farklı gidecek:</b> ${esc(fl.map(([k,f])=>PZ_ADLAR[k]+" "+money(f)).join(", "))}</div>`:"")+(at.length?`<div class="notice" style="font-size:.85rem">Amazon'a gönderilmez (200 TL altı kuralı).</div>`:"")+(gidenL().includes("ozon")?`<div class="notice" style="font-size:.85rem">Ozon'a ayarlarınızdaki çarpan ve ek tutarla, güncel kurdan çevrilip gider.</div>`:"")};
+  const kF=kural===true&&alan==="satis",gidenL=()=>kF?listeli.filter(k=>!pzKuralAtla(k,yeni,u)):listeli;
+  const kuralYazi=()=>{if(!kF)return "";const fl=gidenL().map(k=>[k,pzPF(u,k,pzKuralF(k,yeni))]).filter(([k,f])=>Math.abs(f-yeni)>=0.005),at=listeli.filter(k=>pzKuralAtla(k,yeni,u)),ekA=gidenL().includes("amazon")&&pzSabitEk("amazon",u,yeni)>0?pzSabitIsaret(u)||-1:0;
+    return (fl.length?`<div class="notice" style="font-size:.85rem"><b>Fiyat kuralınıza göre farklı gidecek:</b> ${esc(fl.map(([k,f])=>PZ_ADLAR[k]+" "+money(f)).join(", "))}</div>`:"")+(at.length?`<div class="notice" style="font-size:.85rem">Amazon'a gönderilmez (200 TL altı kuralı).</div>`:"")+(ekA?`<div class="notice" style="font-size:.85rem">Amazon'a ${ekA>0?`<b>${money(r2((yeni+ekA)*pzPk(u,"amazon")))}</b> gider: kart fiyatı + ${money(ekA)} sabit ek.`:"kart fiyatı + sabit ek (tek sayfada 50, ortak sayfada 80 TL) gider."}</div>`:"")+(gidenL().includes("ozon")?`<div class="notice" style="font-size:.85rem">Ozon'a ayarlarınızdaki çarpan ve ek tutarla, güncel kurdan çevrilip gider.</div>`:"")};
   const ciz=root=>{const f=root.querySelector("#hdGovde");
     if(adim===1)f.innerHTML=`<div class="field"><label for="hdDeger">${gercekMu?"Depoda sayılan adet":"Yeni "+ad.toLocaleLowerCase("tr")}${adetMu?" ("+esc(u.birim||"Adet")+")":" (₺, KDV dahil)"}</label>
         <input id="hdDeger" type="number" ${adetMu?'step="1"':'step="0.01" min="0"'} inputmode="decimal" value="${esc(String(onDeger!=null&&yeni==null?onDeger:yeni!=null?yeni:eski))}"></div>
@@ -11313,6 +11326,7 @@ async function kdDuz(uid,alan){if(_kdDuzIs||!kdSahip())return;const f=firmaId,g=
   try{pzIlanHazirla();if(!kdIlanHazir()){toast("Pazaryeri ilanları okunuyor, pencere birazdan açılacak…");for(let i=0;i<100&&!kdIlanHazir()&&firmaId===f&&view===g;i++)await new Promise(r=>setTimeout(r,200))}
     if(firmaId!==f||view!==g||modalRoot.firstElementChild)return;
     if(!kdIlanHazir()||!Object.keys(pzIlan.veri).length){toast("Pazaryeri ilan listesi okunamadı. Fiyat ve stok pazaryerlerine gitmeyeceği için pencere açılmadı; biraz sonra yeniden deneyin.");return}
+    if(alan==="satis"){await pzSabitOku();if(firmaId!==f||view!==g||modalRoot.firstElementChild)return}
     hizliDuzenle(uid,alan,null,true)}finally{_kdDuzIs=false}}
 // Bilgisayarda çift tıklama, telefonda çift dokunma (aynı kutuya yarım saniye içinde iki dokunuş)
 let _kdDok={k:"",z:0};
