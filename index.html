@@ -1289,14 +1289,16 @@ function vTukenenTumu(){
   </section>`}
 /* v353: Son 3 günde tükenen ürünler › "🗄️ Ürünü arşivle": ürün bu firmada arşive alınır, satışı açık olan pazaryerlerinde stok 0 yapılır
    (iş sıranın en önüne), kart "Satışa kapalı" işaretlenir. Aynı ürünün öteki firmalardaki (ör. Arvenato) bağlı kartı da aynı biçimde
-   arşive alınır, o firmanın ilanlarında stok 0 yapılır. Önce onay penceresi hangi firmada hangi pazaryerinin kapanacağını gösterir. */
+   arşive alınır, o firmanın ilanlarında stok 0 yapılır. Önce onay penceresi hangi firmada hangi pazaryerinin kapanacağını gösterir.
+   v414 (kullanıcı 2026-12-30): Ozon ve BidMay ilanları da görünür, stokları 0 yapılır (önce yalnız PZ_FS_YAZ'daki 7 pazaryeri). BidMay'de barkoddan görünen
+   ama başka karta ait ilana (pzIlanBaskasi) dokunulmaz; öteki firmanın kartında da aynı kural. */
 async function urunArsivKapatModal(uid){
   const u=state.urunler.find(x=>x.id===uid);if(!u)return;
   if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
   try{pzIlanHazirla()}catch(e){}
   const kapanacak=(durum,k)=>{const d=durum(k);return d&&!(Number(d[1])===0)};
   // Bu firma
-  const buListe=PZ_FS_YAZ.filter(k=>pzIlanDurum(u,k)),buDokun=buListe.filter(k=>pzDokunmazU(k,u)),buKapat=buListe.filter(k=>!buDokun.includes(k)&&kapanacak(x=>pzIlanDurum(u,x),k));
+  const buListe=PZ_TEK_YAZ.filter(k=>pzIlanDurum(u,k)&&!pzIlanBaskasi(u,k)),buDokun=buListe.filter(k=>pzDokunmazU(k,u)),buKapat=buListe.filter(k=>!buDokun.includes(k)&&kapanacak(x=>pzIlanDurum(u,x),k));
   openModal(`<div class="section-head"><h2>🗄️ Ürünü arşivle</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     <div><b>${esc(u.ad)}</b><div class="muted" style="font-size:.85rem">${esc(u.barkod||u.kod||"")}</div></div>
     <div id="uaBilgi"><div class="muted">⏳ Öteki firmalardaki bağlı kartlar ve ilanları okunuyor…</div></div>
@@ -1346,12 +1348,14 @@ async function urunArsivKapatModal(uid){
       const diger=[],okunamadi=[];
       for(const r of kartlar){const g=r.firma_id,v=r.veri,ilan={};
         const [esl]=await Promise.all([sb.from("kayitlar").select("veri").eq("firma_id",g).eq("koleksiyon","ayar").eq("id","pzKodEsleme").maybeSingle().then(x=>(x.data&&x.data.veri)||{},()=>({})),
-          ...PZ_FS_YAZ.map(p=>pzOrtak.al(g,"ilan-"+p).then(s=>{if(s&&s.veri&&s.veri.m)ilan[p]=s.veri.m}))]);
+          ...PZ_TEK_YAZ.map(p=>pzOrtak.al(g,"ilan-"+p).then(s=>{if(s&&s.veri&&s.veri.m)ilan[p]=s.veri.m}))]);
         if(!Object.keys(ilan).length)okunamadi.push(fAd.get(g)||"öteki firma");
         const alt=p=>Object.entries(esl[p]||{}).filter(([,id])=>id===r.id).map(([k])=>k);
-        const durum=p=>{const m=ilan[p];if(!m)return null;const b=pzKimlik(v.barkod),k=pzKimlik(v.kod);return (b&&m[b])||(k&&m[k])||alt(p).map(s=>m[s]).find(Boolean)||null};
+        const durum=p=>{const m=ilan[p];if(!m)return null;const b=pzKimlik(v.barkod),k=pzKimlik(v.kod);
+          if(p==="bidmay"&&!alt(p).some(s=>m[s])){const x=k&&m[k]?k:b&&m[b]?b:"";if(x&&m["AR"+x])return null}
+          return (b&&m[b])||(k&&m[k])||alt(p).map(s=>m[s]).find(Boolean)||null};
         const altKimlik=p=>{const a=alt(p)[0];if(a)return a;if(p==="n11"){const d=durum(p),b=pzKimlik(v.barkod),k=pzKimlik(v.kod);if(d){const s=Object.keys(ilan[p]).find(x=>ilan[p][x]===d&&x!==b&&x!==k);if(s)return s}}return String(v.barkod||"")};
-        const liste=PZ_FS_YAZ.filter(p=>durum(p));diger.push({firma:g,firmaAd:fAd.get(g)||"Öteki firma",id:r.id,veri:v,bag:r.bag,liste,kapat:liste.filter(p=>kapanacak(durum,p)),durum,altKimlik})}
+        const liste=PZ_TEK_YAZ.filter(p=>durum(p));diger.push({firma:g,firmaAd:fAd.get(g)||"Öteki firma",id:r.id,veri:v,bag:r.bag,liste,kapat:liste.filter(p=>kapanacak(durum,p)),durum,altKimlik})}
       plan={diger,okunamadi};ciz()}
     catch(err){root.querySelector("#uaBilgi").innerHTML=`<div class="err">Öteki firmalar okunamadı: ${esc(err.message||String(err))}. Yine de yalnız bu firmada yapabilirsiniz.</div>`;
       plan={diger:[],okunamadi:[]};root.querySelector('[data-m="git"]').disabled=false}})}
