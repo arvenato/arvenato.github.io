@@ -2834,6 +2834,11 @@ const pzStokAcikPz=()=>{const a=((state.ayarEk||{}).pazaryeriTest||{}).stokAcikP
 /* v325: ortak stoklu kart, öteki firmanın stoğu okunana kadar "⏳" gösterilir (yenileyince 0 görünmesin). Satışa kapalı yazısı yalnız gerçekten 0 giden pazaryeri varsa */
 const ortakBekler=u=>!!(u&&u.ortakFirma&&!(_ortakOk&&_ortakOkF===firmaId));
 const ortakBekleUyar=u=>{if(!ortakBekler(u))return false;toast("Ortak stok (öteki firma) henüz okunuyor; birkaç saniye sonra yeniden deneyin.");ortakYukleSonra();return true};// v384
+/* v412 (2026-12-29: Min Cetvelli'nin fiyatı sayfa yeni açılmışken değişti, 7 pazaryerine 76 yerine stok 0 gitti): ürünün stoğu ancak öteki firmanın
+   kartları okununca bellidir. Okunana kadar stokMiktar yalnız bu firmanın kartını sayar: Arvenato'da 0, Seyfi'de Arvenato satışları düşülmemiş (fazla) stok.
+   O sırada hesaplanan stok hiçbir pazaryerine gönderilmez; fiyat tek başına gider, stoğu otomatik stok turu düzeltir. Yeni eklenen bağlı kart da havuza girene kadar bekler. */
+const stokBelli=u=>!!(_ortakOk&&_ortakOkF===firmaId&&!(u&&u.ortakFirma&&u.ortakUrun&&!_ortak.has(u.id)));
+const stokBekleUyar=l=>{if([].concat(l).every(stokBelli))return false;toast("Ortak stok (öteki firma) henüz okunuyor; birkaç saniye sonra yeniden deneyin.");ortakYukleSonra();return true};
 const stokYaz=u=>ortakBekler(u)?'<span class="muted" title="Ortak stok okunuyor">⏳</span>':fmtMiktar(u.miktar);
 /* v384 (kullanıcı 2026-12-23: "stok ekleyince Satışa aç aktif, basmayınca göndermiyor"): Arvenato'ya aktarılan 8.000+ kartta pzStokKapali işareti var ama
    bütün pazaryerleri stokAcikPz'de olduğundan gerçek stok gidiyor; düğme bu işarete baktığı için yanlışlıkla "Satışa aç" gösteriyordu. Artık düğme, rozet
@@ -3782,7 +3787,7 @@ function satisKapatModal(uid,kapat){
   if(!listeli.length){if(acma){const {id:_,...rest}=u;delete rest.pzStokKapali;api.setDoc("urunler",u.id,rest).then(()=>toast("Satışa kapalı işareti kaldırıldı")).catch(err=>toast("Kaydedilemedi: "+errMsg(err)));return}
     toast("Bu ürün bağlı pazaryerlerinde ilanlı görünmüyor. Önce “🛒 Pazaryeri durumlarını oku” ile ilanları okutun.");return}
   // ayri: bu pazaryeri düğmeyle değil, ayrı bir nedenle (paket farkı, yanlış ilan…) pzStokYasak'a yazılmış; açarken işaretsiz gelir, kullanıcı isterse işaretler
-  const ayri=k=>acma&&pzYasakta(u,k)&&!(u.pzKapatilan||[]).includes(k),stokP=k=>acma?pzPS(u,k,stokMiktar(u)):0;
+  const ayri=k=>acma&&pzYasakta(u,k)&&!(u.pzKapatilan||[]).includes(k),stokP=k=>acma?pzPS(u,k,stokMiktar(u)):0;if(acma&&stokBekleUyar(u))return;
   openModal(`<div class="section-head"><h2>${acma?"✅ Satışa aç":"⛔ Satışa kapat"}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     <div><b>${esc(u.ad)}</b><div class="muted" style="font-size:.85rem">${esc(u.barkod||u.kod||"")}</div></div>
     <div class="muted" style="font-size:.88rem">${acma?"Seçilen pazaryerlerine programdaki stok gönderilir.":"Seçilen pazaryerlerinde ilanın stoğu <b>0</b> yapılır; ürün satışa kapanır."} Gönderim sıranın <b>en önüne</b> alınır (genelde 1–2 dakikada gider).</div>
@@ -3880,7 +3885,7 @@ function satisTopluModal(kapat){
   if(!(firmaRol==="sahip"&&sb)){toast("Bu işlem için firma sahibi olmalısınız");return}
   const sec=state.urunler.filter(u=>urunSecim.has(u.id));if(!sec.length){toast("Önce ürün seçin");return}
   const uyari=tsUyari();if(uyari){toast(uyari);return}
-  if(!kapat&&sec.some(ortakBekler)){ortakBekleUyar(sec.find(ortakBekler));return}
+  if(!kapat&&stokBekleUyar(sec))return;
   const ilanli=new Map(sec.map(u=>[u.id,PZ_TEK_YAZ.filter(k=>pzIlanDurum(u,k))])),ayri=(u,k)=>pzYasakta(u,k)&&!(u.pzKapatilan||[]).includes(k);
   const pzler=PZ_TEK_YAZ.map(k=>[k,sec.filter(u=>ilanli.get(u.id).includes(k)&&(kapat||(pzSifirGider(u,k)&&!ayri(u,k)))).length]).filter(x=>x[1]).map(([k,n])=>({k,n}));
   const arsivli=kapat?0:sec.filter(u=>u.arsiv).length;
@@ -4001,9 +4006,10 @@ async function pzFsSiraya(is){if(!is.length)return 0;
   // Hepsiburada / İdefix: fiyat ve stok aynı istekte gider; ayrı stok işi o an ilanda görünen ESKİ fiyatı geri yazıyordu (2026-11-27).
   // Bu yüzden orada stok, fiyat işinin içine konur (ayrıca istenen stok varsa o, yoksa programdaki stok) ve ayrı stok işi gönderilmez.
   {const tekIstek=new Set(["hepsiburada","idefix"]),stokIs=new Map(is.filter(x=>x.islem==="stokGonder").map(x=>[x.u.id+"|"+x.p,x])),ek=[],cikar=new Set();
-    is=is.map(x=>{if(x.islem!=="fiyatGonder")return x;const k=x.u.id+"|"+x.p,s=stokIs.get(k),stok=s?Math.max(0,Math.floor(Number(s.stok)||0)):pzPS(x.u,x.p,stokMiktar(x.u));
+    is=is.map(x=>{if(x.islem!=="fiyatGonder")return x;const k=x.u.id+"|"+x.p,s=stokIs.get(k);if(!s&&!stokBelli(x.u))return {...x,stok:null};// v412: ortak stok okunmadı
+      const stok=s?Math.max(0,Math.floor(Number(s.stok)||0)):pzPS(x.u,x.p,stokMiktar(x.u));
       if(tekIstek.has(x.p)){if(s)cikar.add(s);return {...x,stok}}
-      if(!s){const y={u:x.u,p:x.p,islem:"stokGonder",stok};stokIs.set(k,y);ek.push(y)}return x});
+      if(!s){const y={u:x.u,p:x.p,islem:"stokGonder",stok};stokIs.set(k,y);ek.push(y)}return {...x,stok:null}});
     is=is.filter(x=>!cikar.has(x)).concat(ek)}
   // v354: stoğuna dokunulmayan ilanlara stok işi eklenmez, fiyat işinden stok çıkarılır
   is=is.filter(x=>!(x.islem==="stokGonder"&&pzDokunmazU(x.p,x.u))).map(x=>x.islem==="fiyatGonder"&&x.stok!=null&&pzDokunmazU(x.p,x.u)?{...x,stok:null}:x);
@@ -4023,12 +4029,12 @@ function pzTekModal(uid,p){
   if(!PZ_TEK_YAZ.includes(p)){toast(PZ_ADLAR[p]+" için fiyat / stok gönderme henüz yok");return}
   const d=pzIlanDurum(u,p);if(!d){toast(PZ_ADLAR[p]+"'da bu ürünün ilanı bulunamadı");return}
   // sf / ss: programın bu pazaryeri için karşılığı (paketli ilanda fiyat × paket, stok ÷ paket)
-  const pf=Number(d[3])||0,ps=Math.floor(Number(d[1])||0),sf=pzPF(u,p,Number(u.satisFiyat)||0),ss=pzPS(u,p,stokMiktar(u));let onay=false;
+  const pf=Number(d[3])||0,ps=Math.floor(Number(d[1])||0),sf=pzPF(u,p,Number(u.satisFiyat)||0),ssAl=()=>stokBelli(u)?pzPS(u,p,stokMiktar(u)):null,ss=ssAl();let onay=false;
   openModal(`<div class="section-head"><h2><span style="color:${PZ_ILAN_RENK[p]}">●</span> ${esc(PZ_ADLAR[p])} · fiyat / stok</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
     <div><b>${esc(u.ad)}</b><div class="muted" style="font-size:.84rem">${esc(u.barkod||u.kod||"")} · ${d[0]===1?"satışta":"pasif"}${d[2]?" · "+esc(d[2]):""}</div></div>
     <div class="tscroll"><table class="kart-yok"><thead><tr><th></th><th class="num">${esc(PZ_ADLAR[p])}'da şu an</th><th class="num">Programda</th></tr></thead><tbody>
       <tr><td>Satış fiyatı</td><td class="num">${pf?money(pf):"—"}</td><td class="num">${money(sf)}</td></tr>
-      <tr><td>Stok</td><td class="num">${ps.toLocaleString("tr-TR")}</td><td class="num">${ss.toLocaleString("tr-TR")}</td></tr></tbody></table></div>
+      <tr><td>Stok</td><td class="num">${ps.toLocaleString("tr-TR")}</td><td class="num">${ss==null?'<span class="muted" title="Ortak stok okunuyor">⏳</span>':ss.toLocaleString("tr-TR")}</td></tr></tbody></table></div>
     <div class="grid2">
       <div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ptF" checked> Yeni fiyat (₺, KDV dahil)</label><input id="ptFiyat" type="number" step="0.01" min="0" inputmode="decimal" value="${p==="ozon"?sf:pf||sf}"></div>
       <div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ptS"> Yeni stok</label><input id="ptStok" type="number" step="1" min="0" max="20000" inputmode="numeric" value="${ps}"></div>
@@ -4042,7 +4048,7 @@ function pzTekModal(uid,p){
     root.addEventListener("input",e=>{onay=false;if(e.target.id==="ptFiyat")$("#ptF").checked=true;if(e.target.id==="ptStok")$("#ptS").checked=true;$('[data-m="gonder"]').textContent=PZ_ADLAR[p]+"'a gönder";er.textContent=""});
     root.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;
       if(m==="close")return closeModal();
-      if(m==="prog"){$("#ptFiyat").value=sf;$("#ptStok").value=ss;$("#ptF").checked=sf>0;$("#ptS").checked=true;onay=false;return}
+      if(m==="prog"){const s2=ssAl();$("#ptFiyat").value=sf;$("#ptF").checked=sf>0;if(s2!=null){$("#ptStok").value=s2;$("#ptS").checked=true}else{$("#ptS").checked=false;stokBekleUyar(u)}onay=false;return}
       if(m!=="gonder")return;
       const fG=$("#ptF").checked,sG=$("#ptS").checked,yf=r2(Number(String($("#ptFiyat").value).replace(",","."))),ys=Math.floor(Number($("#ptStok").value));
       if(!fG&&!sG){er.textContent="Fiyat ya da stok seçin.";return}
@@ -4210,7 +4216,7 @@ function pzFiyatRaporModal(op){const yalnizStok=!!(op&&op.mod==="stok"),kok=(op&
   // Stok farkı: programdaki stok (tam sayı) ile pazaryerindeki stok
   let _ls=[];
   const stokSatirlar=()=>{const out=[];
-    for(const u of state.urunler){const ps=Math.max(0,Math.floor(stokMiktar(u))),h={};let en=0,var_=false;
+    for(const u of state.urunler){if(!stokBelli(u))continue;const ps=Math.max(0,Math.floor(stokMiktar(u))),h={};let en=0,var_=false;
       for(const p of PZ_ILAN.filter(k=>pzIlan.veri[k])){const d=pzIlanDurum(u,p);if(!d)continue;if(fAktif&&d[0]!==1)continue;
         const s=Math.floor(Number(d[1])||0),fark=s-pzPS(u,p,ps);h[p]={s,fark,ak:d[0]===1};
         if(fark!==0&&(!fPz||fPz===p)){var_=true;if(Math.abs(fark)>en)en=Math.abs(fark)}}
@@ -4227,7 +4233,7 @@ function pzFiyatRaporModal(op){const yalnizStok=!!(op&&op.mod==="stok"),kok=(op&
         <td class="num"><b data-fr="stok" data-p="program" data-u="${r.u.id}" style="cursor:cell">${r.ps}</b></td>
         ${spz.map(p=>{const x=r.h[p];if(!x)return `<td class="num muted">—</td>`;const fk=x.fark!==0,ed=yaz.includes(p)?` style="cursor:cell"`:"";
           return `<td class="num" style="${fk?(x.fark<0?"color:var(--neg,#c0392b);font-weight:600":"color:#b26a00;font-weight:600"):""}"><span data-fr="stok" data-p="${p}" data-u="${r.u.id}"${ed}>${x.s}</span>${fk?`<div style="font-size:.72rem">${x.fark>0?"+":""}${x.fark}</div>`:""}${fk&&yaz.includes(p)&&sahip&&!pzFsSirada(r.u.id,p)?`<button type="button" class="small" data-m="tekStokEsitle" data-p="${p}" data-u="${r.u.id}" title="${esc(PZ_ADLAR[p])} stoğunu program stoğuna (${r.ps}) eşitler ve hemen gönderir" style="padding:1px 6px;min-height:0;font-size:.7rem;margin:2px 0;font-weight:600">⇄ Eşitle</button>`:""}${x.ak?"":`<div class="muted" style="font-size:.68rem">pasif</div>`}${pzFsSirada(r.u.id,p)?`<div style="font-size:.68rem;color:var(--accent)">⏳ sırada</div>`:frHataHtml(pzFsHata(r.u.id,p,"stokGonder"))}</td>`}).join("")}
-        <td class="num">${r.en}</td></tr>`).join("")||`<tr><td colspan="${spz.length+4}" class="empty">Filtreye uyan stok farkı yok.</td></tr>`}</tbody></table></div>
+        <td class="num">${r.en}</td></tr>`).join("")||`<tr><td colspan="${spz.length+4}" class="empty">${stokBelli()?"Filtreye uyan stok farkı yok.":"⏳ Ortak stok (öteki firma) okunuyor; birkaç saniye sonra yeniden açın."}</td></tr>`}</tbody></table></div>
       ${_ls.length>1000?`<div class="muted" style="font-size:.78rem">İlk 1.000 ürün gösteriliyor.</div>`:""}`};
   // Toplu stok eşitleme: hedef pazaryeri stoğu = program stoğu (ya da başka bir pazaryerinin stoğu)
   const sEsAc=(root,p)=>{const kay=PZ_ILAN.filter(k=>pzIlan.veri[k]&&k!==p);
@@ -4251,7 +4257,7 @@ function pzFiyatRaporModal(op){const yalnizStok=!!(op&&op.mod==="stok"),kok=(op&
     for(const id of sec){const u=state.urunler.find(x=>x.id===id);if(!u)continue;
       for(const p of topluHedef()){const d=pzIlanDurum(u,p);if(!d||pzFsSirada(u.id,p))continue;
         if(t==="fiyat"){const pf=r2(Number(u.satisFiyat)||0),pp=pzPF(u,p,pf),e=r2(Number(d[3])||0);if(!(pf>0)||!(e>0)||Math.abs(pp-e)<0.01)continue;const bk=_frBuyuk(e,pp);if(bk)buyuk++;is.push({u,p,islem:"fiyatGonder",satis:pf,buyuk:bk})}
-        else{const ps=Math.min(20000,Math.max(0,Math.floor(stokMiktar(u)))),e=Math.floor(Number(d[1])||0);if(pzPS(u,p,ps)===e)continue;is.push({u,p,islem:"stokGonder",stok:ps})}}}
+        else{if(!stokBelli(u))continue;const ps=Math.min(20000,Math.max(0,Math.floor(stokMiktar(u)))),e=Math.floor(Number(d[1])||0);if(pzPS(u,p,ps)===e)continue;is.push({u,p,islem:"stokGonder",stok:ps})}}}
     return {t,is,buyuk}};
   const topluBar=()=>{if(firmaRol!=="sahip"||state.readonly||!sec.size)return "";const o=topluOnay;
     return `<div class="notice" style="display:flex;flex-direction:column;gap:6px;font-size:.88rem;margin:6px 0">
@@ -4302,7 +4308,7 @@ function pzFiyatRaporModal(op){const yalnizStok=!!(op&&op.mod==="stok"),kok=(op&
       if(m==="tekEsitle"){const u=state.urunler.find(x=>x.id===b.dataset.u),p=b.dataset.p,pf=r2(Number(u&&u.satisFiyat)||0);if(!u||!(pf>0)){toast("Programda satış fiyatı yok");return}
         b.disabled=true;try{await pzFsSiraya([{u,p,islem:"fiyatGonder",satis:pf,buyuk:true}]);toast(`${PZ_ADLAR[p]}: ${u.ad.slice(0,40)} → ${money(pf)} gönderime alındı`);ciz(root)}
         catch(err){b.disabled=false;toast("Gönderilemedi: "+(err.message||err))}return}
-      if(m==="tekStokEsitle"){const u=state.urunler.find(x=>x.id===b.dataset.u),p=b.dataset.p;if(!u)return;const ps=Math.max(0,Math.floor(stokMiktar(u)));
+      if(m==="tekStokEsitle"){const u=state.urunler.find(x=>x.id===b.dataset.u),p=b.dataset.p;if(!u||stokBekleUyar(u))return;const ps=Math.max(0,Math.floor(stokMiktar(u)));
         if(ps>20000){toast("Stok en fazla 20.000 gönderilebilir");return}
         b.disabled=true;try{await pzFsSiraya([{u,p,islem:"stokGonder",stok:ps}]);toast(`${PZ_ADLAR[p]}: ${u.ad.slice(0,40)} → stok ${ps} gönderime alındı`);ciz(root)}
         catch(err){b.disabled=false;toast("Gönderilemedi: "+(err.message||err))}return}
@@ -8520,6 +8526,7 @@ async function pzTopluGuncelleModal(op){op=op||{};
       const sec=new Set([...root.querySelectorAll("[data-gac]:checked")].map(c=>c.dataset.gac));
       const l=hucre.filter(h=>h.durum==="hazir"&&sec.has(h.u.id+"|"+h.p));
       if(!l.length){root.querySelector("#guErr").textContent="Güncellenecek ilan seçin";return}
+      if(ne.has("stok")&&stokBekleUyar(l.map(h=>h.u)))return;
       const ic2=l.filter(h=>ne.has("icerik")&&h.govde),fs=[];
       for(const h of l){const d=pzIlanDurum(h.u,h.p);
         if(ne.has("fiyat")&&!h.fiyatAtla&&Number(h.u.satisFiyat)>0){const pf=r2(Number(h.u.satisFiyat)||0);fs.push({u:h.u,p:h.p,islem:"fiyatGonder",satis:pf,buyuk:_frBuyuk(Number(d&&d[3])||0,pzPF(h.u,h.p,pf))})}
