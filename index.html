@@ -3420,7 +3420,7 @@ function urunForm(existing){
         <div id="sPzAcDurum">${pzAcDurumHtml()}</div><div id="sPzOn"></div>`;
       if(pzAcik)pzOzYukle(pzAcik)};
     // Pazaryerlerinde ürün açma: kayıtlı ürünle (karttaki kaydedilmemiş değişiklik varsa durur) → özet + onay → tek tek gönderim → sonuç takibi
-    const pzAcKayit=()=>(((state.ayarEk||{}).pzUrunAc||{})[existing&&existing.id])||{};
+    const pzAcKayit=()=>{const k=(((state.ayarEk||{}).pzUrunAc||{})[existing&&existing.id])||{};return k.amazon?{...k,amazon:pzAcOku("amazon",k.amazon)}:k};
     const PZ_AC_DURUM={gonderildi:["⏳ gönderildi, pazaryeri onayı bekleniyor",""],tamam:["✓ ilan açıldı / onaya düştü","color:var(--accent,#17624d);font-weight:600"],hata:["✕ reddedildi","color:var(--neg,#c0392b)"],zatenVar:["• bu barkodla ürün zaten var","color:var(--neg,#c0392b)"]};
     function pzAcDurumHtml(){const k=pzAcKayit(),l=PZ_ACMA.filter(p=>k[p]);if(!l.length)return "";
       return `<div style="font-size:.8rem;margin-top:4px"><b>Ürün açma durumu:</b> ${l.map(p=>{const d=PZ_AC_DURUM[k[p].durum]||[k[p].durum,""];return `<div><b>${esc(PZ_ADLAR[p])}</b>: <span style="${d[1]}">${esc(d[0])}</span>${k[p].mesaj?` <span class="muted">— ${esc(k[p].mesaj)}</span>`:""} <span class="muted">(${new Date(k[p].zaman||0).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})})</span></div>`}).join("")}</div>`}
@@ -3429,7 +3429,7 @@ function urunForm(existing){
     const pzAcTakip=async()=>{if(pzTakipVar)return;pzTakipVar=true;
       try{for(let tur=0;tur<15;tur++){const k=pzAcKayit(),bek=PZ_ACMA.filter(p=>k[p]&&k[p].durum==="gonderildi");if(!bek.length||!root.isConnected)break;
         if(tur)await new Promise(r=>setTimeout(r,20000));if(!root.isConnected)break;const yeni={};const u0=state.urunler.find(x=>x.id===existing.id);if(!u0)break;
-        for(const p of bek){try{const r=await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u0.kod,id:k[p].id||""});if(r.durum==="tamam"||r.durum==="hata")yeni[p]={...k[p],durum:r.durum,mesaj:String(r.mesaj||"").slice(0,300),zaman:Date.now()}}catch(err){/* bir sonraki turda yeniden sorulur */}}
+        for(const p of bek){try{const r=pzAcSonuc(p,await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u0.kod,id:k[p].id||""}));if(r.katalog&&k[p].mesaj!==r.mesaj)yeni[p]={...k[p],mesaj:r.mesaj};if(r.durum==="tamam"||r.durum==="hata")yeni[p]={...k[p],durum:r.durum,mesaj:String(r.mesaj||"").slice(0,300),zaman:Date.now()}}catch(err){/* bir sonraki turda yeniden sorulur */}}
         if(Object.keys(yeni).length){await pzAcKaydet(yeni);const d=root.querySelector("#sPzAcDurum");if(d)d.innerHTML=pzAcDurumHtml()}}}
       finally{pzTakipVar=false}};
     const pzAcHazirla=async b=>{const alan=root.querySelector("#sPzOn"),u0=state.urunler.find(x=>x.id===existing.id);if(!u0){alan.innerHTML=`<div class="err">Önce ürünü kaydedin.</div>`;return}
@@ -3438,6 +3438,7 @@ function urunForm(existing){
       if(fark){alan.innerHTML=`<div class="err">Kartta kaydedilmemiş değişiklik var. Önce <b>Kaydet</b>'e basıp ürünü yeniden açın.</div>`;return}
       b.disabled=true;alan.innerHTML=`<div class="muted">Hazırlanıyor…</div>`;const uu={...u0,miktar:stokMiktar(u0)},hazir=[],k=pzAcKayit();
       for(const p of PZ_ACMA){let r;try{r=await pzUrunGovde(uu,p)}catch(err){r={ek:[err.message||String(err)],govde:null}}
+        if(p==="amazon"&&k[p]&&k[p].durum==="hata"&&pzAmzDur(k[p].mesaj))r={...r,birak:true};
         hazir.push({p,...r,once:k[p]&&/^(gonderildi|tamam)$/.test(k[p].durum)?(k[p].durum==="tamam"?"açıldı / onaya düştü":"gönderildi, onay bekleniyor")+" ("+pzAcZaman(k[p].zaman)+")":""})}
       alan.innerHTML=`<div class="notice" style="font-size:.85rem"><b>Pazaryerlerinde ürün aç:</b> ${esc(u0.ad)}<br>Satış fiyatı <b>${money(u0.satisFiyat)}</b> (üstü çizili fiyat da aynı) · stok <b>${esc(String(uu.miktar))} ${esc(u0.birim||"")}</b> · KDV %${esc(String(u0.kdvOran))}<br>Pazaryerleri ürünü kendi onayından geçirir; sonuçlar burada görünür.</div>
         ${hazir.map(h=>`<label style="display:flex;gap:8px;align-items:center;font-size:.88rem;flex-wrap:wrap"><input type="checkbox" data-acpz="${h.p}" ${h.ek.length?"disabled":h.once||h.birak?"":"checked"}> <b>${esc(PZ_ADLAR[h.p])}</b> ${h.ek.length?`<span class="neg">gönderilmez: ${esc(h.ek.join(", "))}</span>`:h.once?`<span class="muted">${esc(h.once)} · yeniden göndermek için işaretleyin</span>`:""}${!h.ek.length&&h.bilgi?`<span class="muted" style="font-size:.8rem">${esc(h.bilgi)}</span>`:""}<span data-acdurum="${h.p}"></span></label>`).join("")}
@@ -7992,20 +7993,38 @@ const _mkNorm=s=>String(s||"").toLocaleLowerCase("tr").replace(/ı/g,"i").replac
 const PZ_AMZ_GENEL="Genel";
 const pzAmzMarka=mk=>{mk=String(mk||"").trim();return pzAmzGenericListe().some(x=>_mkNorm(x)&&_mkNorm(x)===_mkNorm(mk))?PZ_AMZ_GENEL:mk};
 const pzAmzEan=s=>{s=String(s||"").replace(/\s+/g,"");if(pzEanGecerli(s))return s;const m=s.match(/\d{8,14}/g)||[];return m.find(x=>[8,12,13,14].includes(x.length)&&pzEanGecerli(x))||""};
-// Barkodsuz açma (GTIN muafiyeti): "Generic" giden kendi markalarımız (dükkan kodundaki EAN başka markanındır, Amazon o markaya bağlayıp reddeder) ve geçerli EAN'i olmayan ürünler
-const pzAmzMuaf=u=>pzAmzMarka(u.marka)===PZ_AMZ_GENEL||!pzAmzEan(u.barkod);
+/* v415 (kullanıcı 2026-12-31): Amazon'a giden barkod. Tedarikçi harfleri (baştaki AR / SYF…, ortadaki KDO / YLM / BDK / PIN / BFX / AR, sondaki renk harfi) atlanır; kalan rakamların
+   kontrol hanesi tutuyorsa üreticinin barkodudur. Karttaki barkod ve stok kodu değişmez. YALNIZ Amazon içindir: Hepsiburada ve İdefix pzAmzEan kullanmayı sürdürür. */
+const pzAmzOneksiz=ham=>{let s=String(ham||"").toUpperCase().replace(/\s+/g,"");if(!s)return "";s=s.replace(/[-_X]1$/,"");if(/\d[-_X]\d{1,4}$/.test(s))return "";s=s.replace(/(\d{8,14})[-_]?[A-ZÇĞİÖŞÜ]+$/,"$1");const tam=x=>[8,12,13,14].includes(x.length)&&pzEanGecerli(x)?x:"";if(/^\d+$/.test(s))return tam(s);s=s.replace(/^[A-ZÇĞİÖŞÜ]{1,6}(?=\d)/,"");if(/^\d+$/.test(s))return tam(s);const m=/^(\d{3})(KDO|YLM|BDK|PIN|BFX|AR)(\d{5,11})$/.exec(s);return m&&(m[1]+m[3]).length>=12?tam(m[1]+m[3]):""};
+// Barkodun sonunda paket eki var mı (-4, -50, x12, -SET9): o barkod tek ürünündür, paket Amazon'a barkodsuz gider. Ürün adına bakılmaz. "SYF100X150X500" gibi ölçü kodları paket sayılmaz.
+const pzAmzPaketEk=ham=>{const s=String(ham||"").toUpperCase().replace(/\s+/g,"").replace(/[-_X]1$/,"");return /\d{8,}/.test(s)&&/[-_X](?:SET)?\d{1,4}$/.test(s)};
+const pzAmzBarkod=u=>{if(pzAmzPaketEk(u.barkod))return "";const g=uGB(u).replace(/\s+/g,"");return [8,12,13,14].includes(g.length)&&pzEanGecerli(g)?g:pzAmzOneksiz(u.barkod)};
+// Aynı üretici barkodunu taşıyan öteki kartlar (renk çeşidi, adında adet yazan paket): hepsi aynı Amazon sayfasına düşer
+let _amzAyni=null;
+function pzAmzAyniBarkod(u,bk){if(!bk||!u.id)return [];const l=state.urunler||[],an=b=>b.padStart(14,"0");
+  if(!_amzAyni||_amzAyni.l!==l||Date.now()-_amzAyni.z>60000){const m=new Map();for(const x of l){if(x.arsiv)continue;const b=pzAmzBarkod(x);if(b)m.set(an(b),[...(m.get(an(b))||[]),x])}_amzAyni={l,z:Date.now(),m}}
+  return (_amzAyni.m.get(an(bk))||[]).filter(x=>x.id!==u.id)}
 // Amazon'da ürün adı: aynı adlı ürünler karışmasın diye sonuna barkodun son 4 hanesi eklenir
 const pzAmzAd=u=>{const ad=String(u.ad||"").trim(),s=String(u.barkod||u.kod||"").replace(/[^0-9A-Za-z]/g,"").slice(-4).toUpperCase();return (!s||ad.toUpperCase().endsWith(s)?ad:ad.slice(0,194)+" "+s).slice(0,200)};
 /* Amazon: ürüne özel zorunlu alanları ürünün kendi bilgisinden doldurur (yalnızca boş ve zorunlu olanları; kategori varsayılanı / ürüne özel değer önceliklidir).
-   Renk ve boyut ürün adından; bulunamazsa renk "Çok Renkli", boyut "Tek Ebat". Kağıt boyutu ve çizgi kalınlığı yalnızca adda geçiyorsa. */
+   v415 (kullanıcı 2026-12-31): değer uydurulmaz. Renk, boyut, kağıt boyutu, çizgi kalınlığı ve model yalnız ürün adında yazıyorsa dolar; yoksa alan boş kalır, adı gösterilir ve ürün gönderilmez.
+   "standart" gibi yer tutucuları sunucu siliyor; Amazon'un bu yüzden geri çevirdiği alanlarda (PZ_AMZ_BOS) boş sayılır, Çizgi Kalınlığı gibi öteki alanlarda olduğu gibi kalır.
+   İçerik güncellemede (u._icerik) eski doldurma sürer: orada bu alanlar Amazon'a gitmez. */
+const PZ_AMZ_BOS=new Set(["size","coverage","specific_uses_for_product","model_name","included_components"]);
+const pzAmzBos=(id,v)=>PZ_AMZ_BOS.has(String(id))&&/^(standart|standard|diğer|diger|belirtilmemiş|belirtilmemis|yok|-)$/i.test(String(v??"").trim());
+const PZ_AMZ_ALAN={size:"Boyut",color:"Renk","ink.color":"Mürekkep Rengi",coverage:"Kapsama",specific_uses_for_product:"Özel Kullanım Alanları",included_components:"İçindeki Parçalar",model_name:"Model Adı",paper_size:"Kağıt Boyutu",line_size:"Çizgi Kalınlığı",item_type_name:"Ürün Türü Adı"};
+// Ürün adındaki model kodu ("B2741", "M-750", "VF10AK"); iki ayrı kod varsa hangisi olduğu bilinemez, boş kalır
+const pzAmzModel=ad=>{const l=[...new Set((String(ad||"").match(/(?<![\p{L}\p{N}])\p{L}{1,5}-?\d{2,6}\p{L}{0,3}(?![\p{L}\p{N}])/gu)||[]).filter(x=>!/^(no|x|ral|set|adet|pk|paket|din|iso|uv|mm|cm)-?\d/i.test(x)))];return l.length===1?l[0]:""};
+const _PZ_OLCU=/((?<![\d.,])\d+(?:[.,]\d+)?\s*(?:cm|mm|m)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*(?:cm|mm|m)?\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*(?:cm|mm|m)|(?<![\d.,])\d{2,}(?:[.,]\d+)?\s*[x×]\s*\d{2,}(?:[.,]\d+)?(?:\s*[x×]\s*\d{2,}(?:[.,]\d+)?)?|(?<![\d.,])\d+(?:[.,]\d+)?\s*(?:cm|mm|ml|lt|gr|g|kg|m)|(?<![\p{L}\p{N}])[AB][3-6])(?![\p{L}\p{N}])(?!\s*['’]\s*l[iıuü])/iu;
 const _PZ_RENK=["Siyah","Beyaz","Kırmızı","Mavi","Lacivert","Yeşil","Sarı","Turuncu","Mor","Lila","Pembe","Gri","Kahverengi","Turkuaz","Bordo","Bej","Krem","Altın","Gümüş","Şeffaf","Füme","Neon"];
-function pzAmzOto(u,oz,liste){const ad=String(u.ad||"").trim(),n=_norm(ad);
-  const renk=()=>{const r=_PZ_RENK.filter(c=>(" "+n+" ").includes(" "+_norm(c)+" "));return r.length===1?r[0]:"Çok Renkli"};
+function pzAmzOto(u,oz,liste){const ad=String(u.ad||"").trim(),n=_norm(ad),ic=!!u._icerik;
+  if(!ic)for(const id of Object.keys(oz))if(pzAmzBos(id,(oz[id]||{}).deger))delete oz[id];
+  const renk=()=>{const r=_PZ_RENK.filter(c=>(" "+n+" ").includes(" "+_norm(c)+" "));return r.length===1?r[0]:ic||r.length||/(^| )(karisik|karma|renkli)( |$)/.test(n)?"Çok Renkli":""};
   const bul={color:renk,"ink.color":renk,
-    size:()=>{const m=/(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*(?:cm|mm|m)?|\d+(?:[.,]\d+)?\s*(?:cm|mm|ml|lt|gr|g|kg|m)\b|\b[AB][3-6]\b)/i.exec(ad);return m?m[1].trim():"Tek Ebat"},
+    size:()=>{if(!ic){const b=_PZ_OLCU.exec(ad);return b?b[1].trim():""}const m=/(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*(?:cm|mm|m)?|\d+(?:[.,]\d+)?\s*(?:cm|mm|ml|lt|gr|g|kg|m)\b|\b[AB][3-6]\b)/i.exec(ad);return m?m[1].trim():"Tek Ebat"},
     paper_size:()=>{const m=/\b([AB][3-6])\b/i.exec(ad)||/(\d+\s*[x×]\s*\d+\s*(?:cm)?)/i.exec(ad);return m?m[1].toUpperCase().replace(/\s+/g,""):""},
     line_size:()=>{const m=/(\d+[.,]\d+)\s*mm/i.exec(ad);return m?m[1].replace(",",".")+" mm":""},
-    included_components:()=>ad.slice(0,100),model_name:()=>String(u.kod||u.barkod||"").trim(),item_type_name:()=>String(u.kategori||"").trim(),
+    included_components:()=>ad.slice(0,100),model_name:()=>ic?String(u.kod||u.barkod||"").trim():pzAmzModel(ad),item_type_name:()=>String(u.kategori||"").trim(),
     generic_keyword:()=>[String(u.kategori||""),String(u.marka||"")].join(" ").trim()};
   for(const o of liste.filter(o=>o.zorunlu)){const m=oz[o.id];if((m&&(m.degerId||m.deger))||!bul[o.id])continue;const v=bul[o.id]();if(v)oz[o.id]={ad:o.ad,degerId:"",deger:v}}}
 // Ürün adındaki adet ("12'li", "8 Adet", "3lü") — yoksa 1
@@ -8027,7 +8046,7 @@ function pzHazirlik(u,p){const ek=[];
     // Karttaki menşei zorunlu özellik sayısını doldurmuş göstermesin (Trendyol "isteğe bağlı" bildiriyor); yalnız kategori varsayılanında da varsa sayılır
     if(p==="trendyol"&&!(e.ozellik||{})["1192"])delete oz["1192"];
     // Amazon: zorunlu alan listesi eşleştirmede saklanır; ürün adından dolanlar (renk, boyut…) eksik sayılmaz
-    if(p==="amazon"&&Array.isArray(e.zorunluIds)){pzAmzOto(u,oz,e.zorunluIds.map(id=>({id,ad:id,zorunlu:true})));const eks=e.zorunluIds.filter(id=>!(oz[id]&&(oz[id].degerId||oz[id].deger)));if(eks.length)ek.push(`${eks.length} zorunlu özellik`)}
+    if(p==="amazon"&&Array.isArray(e.zorunluIds)){pzAmzOto(u,oz,e.zorunluIds.map(id=>({id,ad:id,zorunlu:true})));const eks=e.zorunluIds.filter(id=>!(oz[id]&&(oz[id].degerId||oz[id].deger)));if(eks.length)ek.push("Amazon'da zorunlu alan boş: "+eks.map(id=>PZ_AMZ_ALAN[id]||((e.ozellik||{})[id]||{}).ad||((_pzOzOnb["amazon:"+e.id]||[]).find(o=>String(o.id)===id)||{}).ad||id).join(", "))}
     else{const dolu=Object.values(oz).filter(x=>x&&(x.degerId||x.deger)).length,z=Number(e.zorunluSay)||0;if(dolu<z)ek.push(`${z-dolu} zorunlu özellik`)}}
   return ek}
 /* Ürün açma gövdesi (yalnızca hazırlar, GÖNDERMEZ): pazaryerinin resmi ürün oluşturma isteğinin birebir gövdesi + eksikler.
@@ -8065,20 +8084,6 @@ function pzHbKokHarita(kf){const c=_hbKok[kf];if(c&&Date.now()-c.zaman<30*60000)
 const PZ_YENI_MARKA="Arvenato";
 const pzYeniMarka=m=>pzKimlik(m)==="SEYFIKIRTASIYE"?PZ_YENI_MARKA:m;
 const _kokUrun={},_kokIlan={};
-/* v345: Amazon'da kısıtlanmış jenerik ASIN'e teklif verilemediğinde (hata 5886) açılan yedek yeni ilanın eksik ürün özellikleri,
-   ASIN'in Amazon kataloğundaki kayıtlı bilgilerinden (sunucu işlevi amazon-seyfi-kopya, yalnızca okuma) tamamlanır.
-   Marka, ürün adı, model/parça no, açıklama, görsel, fiyat ve stok KOPYALANMAZ (Arvenato'nun kendi bilgisi kalır); yalnız eksik anahtarlar eklenir. */
-const _amzKopya={};
-const PZ_KOPYA_ATLA=/^(brand|manufacturer|item_name|part_number|model_name|model_number|merchant_suggested_asin|product_site_launch_date|variation_theme|parentage_level|child_parent_sku_relationship|bullet_point|product_description|generic_keyword|externally_assigned_product_identifier|purchasable_offer|fulfillment_availability|list_price|merchant_shipping_group|condition_type|main_product_image_locator|swatch_product_image_locator|other_product_image_locator_\d+)$/;
-async function pzAmzKopyaBirlestir(g,asin){if(!sb||!g||!/^[A-Z0-9]{10}$/.test(String(asin||"")))return g;
-  if(!_amzKopya[asin]){_amzKopya[asin]=sb.functions.invoke("amazon-seyfi-kopya",{body:{asin}}).then(r=>r.data);_amzKopya[asin].catch(()=>{delete _amzKopya[asin]})}
-  const d=await _amzKopya[asin];if(!d||!d.ok||!d.katalog)return g;
-  const at={...(g.attributes||{})};for(const [k,v] of Object.entries(d.katalog))if(Array.isArray(v)&&!PZ_KOPYA_ATLA.test(k)&&!(k in at))at[k]=v;
-  // Sunucu "standart" gibi yer tutucu değerleri siliyor ("Boyut gerekli ancak eksik"); boyut için programın kullandığı "Tek Ebat" yazılır
-  if(at.size&&/^(standart|standard|diğer|diger|belirtilmemiş|belirtilmemis|yok|-)$/i.test(String((at.size[0]||{}).value||"").trim()))at.size=[{...at.size[0],value:"Tek Ebat"}];
-  // GTIN muafiyeti Arvenato hesabında "Jenerik" marka adıyla tanındı ("Genel" ile Amazon hata 8560 veriyordu; Jenerik ile doğrulama VALID)
-  for(const a of ["brand","manufacturer"])if(at[a]&&at[a][0]&&/^genel$/i.test(String(at[a][0].value||"").trim()))at[a]=[{...at[a][0],value:"Jenerik"}];
-  return {...g,productType:d.productType||g.productType,attributes:at}}
 function pzKokUrunler(kf){if(!_kokUrun[kf]){const p=ortakHepsi(()=>sb.from("kayitlar").select("id,kod:veri->>kod,barkod:veri->>barkod").eq("firma_id",kf).eq("koleksiyon","urunler"));_kokUrun[kf]=p;p.catch(()=>{delete _kokUrun[kf]})}return _kokUrun[kf]}
 function pzKokIlanHarita(kf,p){const a=kf+"|"+p,c=_kokIlan[a];if(c&&Date.now()-c.zaman<10*60000)return c.p;
   const pr=(async()=>{let il=null;const o=await pzOrtak.al(kf,"ilan-"+p);if(o&&o.veri&&o.veri.m)il=o.veri;
@@ -8095,28 +8100,49 @@ async function pzKokIlanVar(u,p){if(!u.ortakFirma||!u.ortakUrun||!sb)return fals
 /* v407 (kullanıcı 2026-12-29: "artık arvenatodan ürün eklemeye başlıyoruz, amazona da gitsin ürünler yeni ürün olarak"):
    Bağlı (ortak stoklu) kart Amazon'da hangi yoldan gönderilirse gönderilsin "Arvenato'ya yerleştir" gibi işlenir: Seyfi'nin ilanı varsa ona eklenir, yoksa YENİ ÜRÜN açılır.
    İstisna: "Yalnız katalogtan ekle" (u._katalog) ve ilan içeriği güncelleme (u._icerik) yeni ürün açmaz. */
-// Araya / başa program eki konmuş barkodun aslı ("692KDO6032305910" → "6926032305910"). Sonunda "-4" gibi paket eki olan barkod çevrilmez (o adedin barkodu değildir).
-const pzAmzEksizEan=s=>{const m=/^(\d*)(?:KDO|YLM|BDK|PIN|BFX)(\d+)$/i.exec(String(s||"").replace(/\s+/g,"")),e=m?m[1]+m[2]:"";return pzEanGecerli(e)?e:""};
 // Yeni Amazon ilanı açılmayan markalar: Rich / Selfy hiç gitmez (2026-12-10); ötekiler hesap "Risk Altında" olunca durduruldu (2026-12-18, kullanıcı kararı). Marka kartta yazmasa da adında geçiyorsa sayılır.
 const pzAmzRisk=u=>{const s=(String(u.marka||"")+" "+String(u.ad||"")).replace(/İ/g,"I").replace(/ı/g,"i");if(/\brich\b|selfy|\bart-?x\b/i.test(s))return "Rich / Selfy Amazon'a gönderilmez";
   const m=/faber[\s-]*castell|tombow|uni[\s-]*ball|edding|stabilo/i.exec(s);return m?`${m[0]}: Amazon marka ihlali riski yüzünden bu markada yeni ilan açılmıyor`:""};
 const pzMarkaYasak=u=>{const r=pzAmzRisk(u);return r&&(/arvenato/i.test(state.firma||"")||r.startsWith("Rich"))?r:""};
 // Adet karşılaştırması için addaki paket sayısı ("12 Adet", "10'lu", "12 kutu"); yoksa 1
 const pzAmzPaket=ad=>{const m=/(\d{1,3})\s*(?:'?\s*l[iıuü](?![a-zçğıöşü])|(?:adet|pcs|kutu|paket|tüp|parça)(?![a-zçğıöşü]))/.exec(String(ad||"").replace(/[’`´]/g,"'").toLocaleLowerCase("tr-TR"));return m?Math.max(1,Number(m[1])):1};
-/* Markalı yeni ürün gönderilmeden önce Amazon'a sorulur (yalnız kontrol modu; Amazon'da hiçbir şey açılmaz):
-   - kabul edilmeyecekse sebebi baştan görünür · - barkod Amazon'da zaten varsa ilanın adı gösterilir ve işaretsiz gelir · - o ilan başka adetse (tek / 12'li) gönderilmez. */
+/* v415: Amazon "kısıtlanmış jenerik ASIN" ya da "marka onayı" dediyse durulur: sebep ürünün yanında yazar, ikinci sayfa açılmaz, marka değiştirilip yeniden denenmez. Boş dönerse bu iki cevap değildir. */
+const pzAmzDur=m=>{m=String(m||"");
+  if(/kısıtlanmış jenerik|restricted generic|to this generic ASIN|\b5886\b/i.test(m))return "Amazon'daki sayfası kısıtlı, başka satıcı eklenemiyor. Ürün durduruldu; ikinci sayfa açılmaz.";
+  if(/onay [iİ]steyin|onaylanmamıştır|satmak için onay|yeni ASIN['’]?ler oluştur|approval to (?:list|sell)/i.test(m))return "Amazon bu marka için onay istiyor. Ürün durduruldu; marka değiştirilip yeniden denenmez. Amazon'dan onay alınırsa elle yeniden gönderilebilir.";
+  return ""};
+/* v415: Amazon'un "katalogda görünüyor" cevabı satışta demek değildir; Amazon sonradan "Bu markayı satmak için onay almalısınız" diyebiliyor (2026-12-31 denemesinde 3 üründe 3'ü).
+   Bu cevap onay bekliyor sayılır ve yeniden sorulur. Eskiden "açıldı" diye saklanmış kayıtlar da böyle okunur. */
+const PZ_AMZ_KATALOG="katalogda görünüyor, satışı henüz açılmadı",PZ_AMZ_KATALOG_H=`<span class="muted">⏳ Amazon kataloğunda görünüyor, satışı henüz açılmadı</span>`;
+const pzAmzKatalogMu=(p,m)=>p==="amazon"&&/^katalogda görünüyor/.test(String(m||""));
+const pzAcOku=(p,s)=>s&&s.durum==="tamam"&&pzAmzKatalogMu(p,s.mesaj)?{...s,durum:"gonderildi",mesaj:PZ_AMZ_KATALOG}:s;
+const pzAcSonuc=(p,r)=>r&&r.durum!=="hata"&&pzAmzKatalogMu(p,r.mesaj)?{...r,durum:"bekliyor",mesaj:PZ_AMZ_KATALOG,katalog:true}:r;
+/* Yeni ürün gönderilmeden önce Amazon'a sorulur (yalnız kontrol modu; Amazon'da hiçbir şey açılmaz):
+   - kabul edilmeyecekse sebebi, zorunlu alan boşsa adı baştan görünür · - barkod Amazon'da zaten varsa ilanın adı gösterilir ve işaretsiz gelir · - o ilan başka adetse (tek / 12'li) gönderilmez.
+   v415: markasız (Jenerik / Genel) ürünlere de sorulur; onlar da artık üretici barkoduyla gidiyor. */
 const _amzOn=new Map();
-async function pzAmzOnKontrol(u,g){const mk=String((((g.attributes||{}).brand||[])[0]||{}).value||"");if(!sb||mk==="Jenerik"||mk===PZ_AMZ_GENEL)return {};
+async function pzAmzOnKontrol(u,g){if(!sb)return {};
   const an=firmaId+"|"+JSON.stringify(g);let c=_amzOn.get(an);
   if(!c||Date.now()-c.z>600000){c={z:Date.now(),p:pzCagir({islem:"urunAc",pazaryeri:"amazon",kod:u.kod||u.barkod,govde:{...g,mod:"dogrula"}})};_amzOn.set(an,c);c.p.catch(()=>{_amzOn.delete(an)})}
   let r;try{r=await c.p}catch(e){return {bilgi:"⚠ Amazon'a önden sorulamadı: "+String(e.message||e).slice(0,160),birak:true}}
-  const er=(r.sorunlar||[]).filter(s=>s.seviye==="ERROR").map(s=>s.mesaj).join(" · ").slice(0,400),b=String(r.baslik||"");
+  const hs=(r.sorunlar||[]).filter(s=>s.seviye==="ERROR"),bosMu=s=>String(s.kod)==="90220"||/gerekli ancak eksik/i.test(s.mesaj),bl=hs.filter(bosMu),er=hs.filter(s=>!bosMu(s)).map(s=>s.mesaj).join(" · ").slice(0,400),b=String(r.baslik||"");
   if(r.asin&&b){const n=pzAmzPaket(u.ad),m=pzAmzPaket(b);
     // Büyük sayı öteki adda başka biçimde geçiyorsa ("20'li" / "20 Yaprak") kesin sayılmaz: adı gösterilir, kullanıcı karar verir
     if(n!==m&&!new RegExp("(^|\\D)"+Math.max(n,m)+"(\\D|$)").test(n>m?b:String(u.ad)))return {ek:[`Bu barkod Amazon'da başka adetle satılıyor: “${b}” (${r.asin}, ${m} adet görünüyor). Sizinki ${n} adet; yanlış ilana eklenmesin diye gönderilmez`],govde:null}}
-  if(er||r.ok===false)return {ek:["Amazon kabul etmiyor: "+(er||r.durum||"sebep bildirilmedi")],govde:null};
+  if(er||bl.length||r.ok===false){const ek=[],dur=pzAmzDur(er);if(dur)ek.push(dur+" Amazon'un cevabı: "+er.slice(0,160));
+    if(bl.length)ek.push("Amazon'da zorunlu alan boş: "+bl.map(s=>(/“([^”]+)”/.exec(s.mesaj)||[])[1]||s.alan||s.mesaj).join(", "));
+    if(er&&!dur)ek.push("Amazon kabul etmiyor: "+er);
+    return {ek:ek.length?ek:["Amazon kabul etmiyor: "+(r.durum||"sebep bildirilmedi")],govde:null,bosAlan:dur||er?[]:bl.flatMap(s=>String(s.alan||"").split(/\s*,\s*/)).filter(Boolean)}}
   if(r.asin)return {yol:"amzilan",birak:true,bilgi:b?`Barkod Amazon'da zaten var: “${b}” (${r.asin}). Yeni sayfa açılmaz, bu ilana satıcı olarak eklenir; aynı ürünse işaretleyin`:`Amazon bu ürünü ${r.asin} ile eşleştirdi, adı okunamadı; Amazon'da bakıp aynı ürünse işaretleyin`};
   return {bilgi:"✓ Amazon ön kontrolünden geçti"}}
+/* Hazırlanan yeni ürünü (r) Amazon'a önden sorar. Amazon yeni bir zorunlu alan bildirirse (ör. makasta Model Adı) alan listesi tazelenir ve kartta karşılığı varsa bir kez daha hazırlanır. */
+async function pzAmzSor(u,r){if(!r.govde||(r.ek||[]).length)return {...r,yol:"yeni"};
+  const k=await pzAmzOnKontrol(u,r.govde),tur=r.govde.productType;
+  if((k.bosAlan||[]).length&&!u._amzTekrar){const eksik=l=>k.bosAlan.some(a=>!l.some(o=>o.zorunlu&&(String(o.id)===a||String(o.id).startsWith(a+"."))));
+    try{let l=await pzOzellikler("amazon",tur);if(eksik(l)){delete _pzOzOnb["amazon:"+tur];l=await pzOzellikler("amazon",tur)}if(!eksik(l)){const y=await pzUrunGovde({...u,_amzTekrar:true},"amazon");if(y.govde)return y}}catch(e){}}
+  const c={...r,yol:"yeni",...k},ay=c.govde?pzAmzAyniBarkod(u,c.govde.barkod):[];
+  if(ay.length){c.birak=true;c.bilgi=[c.bilgi,`Aynı üretici barkodu ${ay.length} kartta daha var (ör. “${String(ay[0].ad||"").slice(0,60)}”); hepsi tek Amazon sayfasına düşer. Renk ya da paket çeşidi değilse işaretleyin`].filter(Boolean).join(" · ")}
+  return c}
 async function pzUrunGovde(u,p){
   if(p==="amazon"&&u.ortakFirma&&u.ortakUrun&&!u._oto&&!u._amzIc&&!u._amzYeni&&!u._katalog&&!u._icerik)return pzUrunGovde({...u,_oto:true},p);
   if(u._oto){let kv=false;try{kv=p==="ozon"||p==="bidmay"?false:await pzKokIlanVar(u,p)}catch(err){return {ek:[err.message||String(err)],govde:null,yol:""}}
@@ -8124,16 +8150,12 @@ async function pzUrunGovde(u,p){
     // Arvenato'yu Seyfi Kırtasiye markasına bağlamıştı: öyle gönderilirse ürün Seyfi markasıyla açılır)
     if(!kv&&pzYeniMarka(u.marka)===PZ_YENI_MARKA&&["n11","idefix","pazarama","trendyol"].includes(p)){const e=pzEsMarka(PZ_YENI_MARKA,p);
       if(!e||!pzKimlik(e.ad).includes("ARVENATO"))return {ek:[`${PZ_ADLAR[p]||p}'da “${PZ_YENI_MARKA}” markası eşleştirilmemiş${e?` (şu an “${e.ad}” markasına bağlı)`:""}${p==="n11"?"":" — marka başvurusu gerekebilir"}`],govde:null,yol:"yeni"}}
-    // Amazon'da marka değiştirilmez: SEYFİKİRTASİYE zaten markasız ("Generic") ve barkodsuz (GTIN muafiyeti) açılır (pzAmzMarka / pzAmzMuaf)
+    // Amazon'da marka değiştirilmez: SEYFİKİRTASİYE zaten markasız ("Generic") açılır (pzAmzMarka); üretici barkodu varsa o da gider (pzAmzBarkod)
     const r=await pzUrunGovde({...u,_oto:false,_amzIc:true,_katalog:kv&&(p==="idefix"||p==="hepsiburada"),_amzYeni:!kv,marka:kv||p==="amazon"?u.marka:pzYeniMarka(u.marka)},p);
-    // v226: Amazon'da Seyfi'nin ilanı "kısıtlanmış jenerik ASIN" ise teklif reddedilir: markasız (Generic) üründe aynı gönderimde
-    // yedek olarak markasız + barkodsuz yeni ilan gövdesi de gider; sunucu teklif o hatayla reddedilirse yedeği açar
-    // v345: yedek yeni ilan, Seyfi'nin ASIN'inin Amazon katalogundaki ürün bilgileriyle (renk kodu, kapsama, boyut, kullanım alanı…) tamamlanır;
-    // yoksa Amazon "Boyut / Renk Kodu / Kapsama gerekli" ya da "ürün detayları yetersiz" diye reddediyordu
-    if(kv&&p==="amazon"&&r.govde&&pzAmzMarka(u.marka)===PZ_AMZ_GENEL){try{const y=await pzUrunGovde({...u,_oto:false,_amzYeni:true},p);if(y.govde&&!(y.ek||[]).length){let yg=y.govde;try{yg=await pzAmzKopyaBirlestir(yg,r.govde.asin)}catch(e2){}r.govde={...r.govde,yedek:yg}}}catch(e){}}
-    if(p==="amazon"&&!kv&&r.govde&&!(r.ek||[]).length)return {...r,yol:"yeni",...(await pzAmzOnKontrol(u,r.govde))};
+    // v415: Seyfi'nin sayfası kısıtlıysa Amazon'un cevabı gösterilir; aynı ürün için ikinci (markasız, barkodsuz) sayfa açılmaz (v226 / v345'teki yedek yol kaldırıldı)
+    if(p==="amazon"&&!kv)return pzAmzSor(u,r);
     return {...r,yol:kv?"ilan":"yeni"}}
-  const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
+  const ek=pzHazirlik(u,p).filter(x=>!/zorunlu özellik$|^Amazon'da zorunlu alan boş/.test(x));const sayi=x=>/^\d+$/.test(String(x))?Number(x):x;
   const ad=String(u.ad||"").trim().slice(0,100),kod=String(u.kod||"").trim(),bk=String(u.barkod||"").trim().replace(/\s+/g,"");
   const fiyat=pzPF(u,p,p==="pazarama"&&!/arvenato/i.test(state.firma||"")?pzCarpanliFiyat(u.satisFiyat):Number(u.satisFiyat)||0),kdv=Number(u.kdvOran)||0,stok=pzSifirGider(u,p)?0:pzPS(u,p,Number(u.miktar)||0),desi=Number(u.desi)>0?Number(u.desi):1;
   const acik=String(u.aciklama||"").trim(),acikHtml=esc(acik).replace(/\r?\n/g,"<br>"),gor=(u.gorseller||[]).filter(x=>/^https:\/\//i.test(x)).slice(0,8);
@@ -8185,12 +8207,14 @@ async function pzUrunGovde(u,p){
   if(p==="amazon"&&u.mensei){const o=liste.find(x=>String(x.id)==="country_of_origin"),d=(o&&o.degerler)||[];
     if(d.length&&!d.some(x=>String(x.id)===u.mensei))delete oz.country_of_origin;else if(o||oz.country_of_origin)oz.country_of_origin={ad:"Orijin Ülke",degerId:u.mensei,deger:menseiAd(u.mensei)}}
   if(p==="amazon")pzAmzOto(u,oz,liste);
-  const markaOz=liste.find(pzMarkaOz);
-  for(const o of liste.filter(o=>o.zorunlu&&!pzMarkaOz(o))){const v=oz[o.id];if(!v||!(v.degerId||v.deger))ek.push(`“${o.ad}” özelliği`);else if(p==="pazarama"&&!v.degerId)ek.push(`“${o.ad}” listeden seçilmeli`)}
+  const markaOz=liste.find(pzMarkaOz),amzBos=[];
+  for(const o of liste.filter(o=>o.zorunlu&&!pzMarkaOz(o))){const v=oz[o.id];if(!v||!(v.degerId||v.deger)){if(p==="amazon")amzBos.push(o.ad);else ek.push(`“${o.ad}” özelliği`)}else if(p==="pazarama"&&!v.degerId)ek.push(`“${o.ad}” listeden seçilmeli`)}
+  if(amzBos.length)ek.push("Amazon'da zorunlu alan boş: "+amzBos.join(", "));
   const ozl=Object.entries(oz).filter(([,v])=>v&&(v.degerId||v.deger));
   if(p==="amazon"){const M="A33AVAJ2PDY3EV",ay=pzUrunAyar().amazon||{},mk0=pzAmzMarka(u.marka),
-      // v407: "Genel" ile Amazon 8560 hatası veriyor, Arvenato hesabında muafiyet "Jenerik" adıyla tanınıyor. Markalı üründe KDO / YLM… ekli barkodun aslı gider (barkodsuz giden ~680 ürün reddedilmişti)
-      mkAd=u._amzYeni&&mk0===PZ_AMZ_GENEL?"Jenerik":mk0,asil=u._amzYeni&&mk0!==PZ_AMZ_GENEL?pzAmzEksizEan(u.barkod):"",adet=pzAdet(ad),muaf=!asil&&pzAmzMuaf(u),bk=muaf?"":asil||pzAmzEan(u.barkod);
+      // v407: "Genel" ile Amazon 8560 hatası veriyor, Arvenato hesabında muafiyet "Jenerik" adıyla tanınıyor
+      // v415: üretici barkodu varsa (kendi markamızda da) o gider; yoksa ya da barkod paket ekliyse barkodsuz (GTIN muafiyeti)
+      mkAd=u._amzYeni&&mk0===PZ_AMZ_GENEL?"Jenerik":mk0,adet=pzAdet(ad),bk=!u._icerik?pzAmzBarkod(u):mk0===PZ_AMZ_GENEL?"":pzAmzEan(u.barkod),muaf=!bk;
     // Ürün Amazon kataloğunda barkodla bulunursa sunucu yalnızca teklif alanlarını (fiyat, stok, durum) gönderir
     const L=v=>[{value:v,language_tag:"tr_TR",marketplace_id:M}],V=v=>[{value:v,marketplace_id:M}];
     // v227: Amazon açıklamada / madde işaretlerinde HTML kabul etmiyor (Trendyol'dan gelen açıklamalarda div, img, br var): düz yazıya çevrilir
@@ -8214,7 +8238,7 @@ async function pzUrunGovde(u,p){
     for(const [id,v] of ozl){const x=_amzDeger(id,v.degerId||v.deger),o=meta[id]||{},yazi=typeof x==="string"&&!v.degerId;
       // v226: "25 cm" gibi birimli değerler ve ölçü alanları (….length / .width / .height) özellik listesi birim demese de sayı + birim gider
       // (yazı olarak giderse Amazon "değer geçersiz · width.unit yetersiz" der)
-      const birimli=o.birim||(typeof x==="string"&&/^\s*\d+(?:[.,]\d+)?\s*(cm|mm|m|g|gr|kg|ml|l|lt)\s*$/i.test(x))||(/\.(length|width|height)$/.test(id)&&/^\s*\d+(?:[.,]\d+)?\s*$/.test(String(x)));
+      const birimli=o.birim||(id!=="size"&&typeof x==="string"&&/^\s*\d+(?:[.,]\d+)?\s*(cm|mm|m|g|gr|kg|ml|l|lt)\s*$/i.test(x))||(/\.(length|width|height)$/.test(id)&&/^\s*\d+(?:[.,]\d+)?\s*$/.test(String(x)));
       const icerik=birimli?birimle(x):(yazi?{value:x,language_tag:"tr_TR"}:{value:x});
       if(id.includes(".")){const [a,k]=id.split(".");const g=(ust[a]=ust[a]||{marketplace_id:M});g[k]=o.dizi?[icerik]:icerik}
       else at[id]=[{...icerik,marketplace_id:M}]}
@@ -8223,7 +8247,8 @@ async function pzUrunGovde(u,p){
     if(at.language)at.language=at.language.map(x=>({...x,type:x.type||"published"}));
     if(at.subject_code)at.subject_code=at.subject_code.map(x=>({...x,type:x.type||"bisac_subject_code"}));
     if(!at.list_price)at.list_price=[{currency:"TRY",value_with_tax:fiyat,marketplace_id:M}];
-    return {ek,govde:{mod:"gonder",sku:kod,barkod:bk,ad:String(u.ad||"").trim(),productType:e&&e.id,attributes:at}}}
+    const hz={ek,govde:{mod:"gonder",sku:kod,barkod:bk,ad:String(u.ad||"").trim(),productType:e&&e.id,attributes:at}};
+    return u._amzIc||u._icerik?hz:pzAmzSor(u,hz)}
   if(p==="hepsiburada"){const ay=pzUrunAyar().hepsiburada||{};
     const at={merchantSku:kod,VaryantGroupID:ana,Barcode:bk,UrunAdi:ad,UrunAciklamasi:acikHtml,Marka:String(u.marka||"").trim(),GarantiSuresi:Number(ay.garanti)||0,
       kg:String(Math.max(1,Math.ceil(desi))),tax_vat_rate:String(kdv),price:String(fiyat).replace(".",","),stock:String(stok)};
@@ -8374,7 +8399,7 @@ function pzTIHataModal(){const kap=pzTI.kapat||0;
 const GD_DURUM={sirada:["⏳ Sırada",""],gonderiliyor:["📤 Gönderiliyor",""],gonderildi:["🕓 Onay bekleniyor",""],tamam:["✅ Açıldı","satis"],hata:["✕ Hata / reddedildi","alis"],zatenVar:["● Zaten var",""]};
 let gdIs="";
 function pzGonderimListe(){const ac=(state.ayarEk||{}).pzUrunAc||{},m=new Map();
-  for(const [id,o] of Object.entries(ac))for(const [p,s] of Object.entries(o||{}))if(s&&s.durum&&GD_DURUM[s.durum])m.set(id+"|"+p,{id,p,durum:s.durum,mesaj:s.mesaj||"",zaman:Number(s.zaman)||0,sid:s.id||""});
+  for(const [id,o] of Object.entries(ac))for(const [p,s0] of Object.entries(o||{})){const s=pzAcOku(p,s0);if(s&&s.durum&&GD_DURUM[s.durum])m.set(id+"|"+p,{id,p,durum:s.durum,mesaj:s.mesaj||"",zaman:Number(s.zaman)||0,sid:s.id||""})}
   const gor=new Set();for(const x of pzTI.veri||[]){if(x.islem)continue;// fiyat / stok gönderimleri ürün açma listesinde gösterilmez
     const k=x.urun_id+"|"+x.pazaryeri;if(gor.has(k))continue;gor.add(k);
     if(x.durum==="bekliyor"||x.durum==="isleniyor")m.set(k,{...(m.get(k)||{id:x.urun_id,p:x.pazaryeri,sid:""}),durum:x.durum==="bekliyor"?"sirada":"gonderiliyor",mesaj:"",zaman:Date.parse(x.guncelleme)||0})}
@@ -8401,11 +8426,10 @@ function pzGonderimHtml(){
   </section>`}
 // Hata metnine göre kısa öneri (ne yapılmalı)
 function gdOneri(x){const m=String(x.mesaj||"");
+  if(x.p==="amazon"){const d=pzAmzDur(m);if(d)return d}
   if(/menşei/i.test(m)&&/zorunlu/i.test(m))return x.u.mensei?`Kartta menşei artık seçili (${menseiAd(x.u.mensei)}): yeniden gönderin.`:"Ürün kartında ya da toplu seçimde Menşei'yi seçip yeniden gönderin.";
   if(/not_matched/i.test(m))return "İdefix ürünü kendi kataloğuyla eşleştiremedi; ürün İdefix panelinde eşleşme bekliyor.";
   if(/CATEGORY_FAILED_TO_MATCH/i.test(m)){const n=(/CATALOG_CATEGORY\s+(\d+)/i.exec(m)||[])[1],kt=(_pzKatOnb.idefix||[]).find(y=>String(y.id)===n);return "İdefix bu ürünü kataloğunda başka kategoride tutuyor"+(kt?": "+kt.yol:n?" (kategori no "+n+")":"")+". Düzelt ile İdefix kategorisini değiştirip yeniden gönderin."}
-  if(/kısıtlanmış jenerik ASIN|5886/i.test(m))return "Amazon bu jenerik (markasız) ASIN'e başka satıcı eklenmesine izin vermiyor; bu ürün Arvenato'dan bu ilana eklenemez.";
-  if(/onaylanmamıştır|Onay İsteyin|marka adı Amazon/i.test(m))return pzAmzMarka(x.u.marka)===PZ_AMZ_GENEL?"Marka artık “Genel” gönderiliyor: yeniden sıraya ekleyin.":"Bu marka Amazon'da onaylı değil: Ürün açma ayarlarında “Genel” markalara ekleyin ya da Amazon'dan marka onayı isteyin.";
   if(/Tekrarlayan işlem/i.test(m))return "Pazarama bu ürünü zaten işliyor olabilir: önce Pazarama panelinde ürünü kontrol edin; yoksa yeniden sıraya ekleyin.";
   if(/\(429\)|çok fazla istek/i.test(m))return "Pazaryeri o an yoğundu: yeniden sıraya ekleyin.";
   if(/ASIN\s+B0[A-Z0-9]{8}/.test(m))return "Bu barkod Amazon'da zaten var: yeniden sıraya ekleyince mevcut ürüne teklif olarak bağlanır.";
@@ -8415,6 +8439,7 @@ function gdOneri(x){const m=String(x.mesaj||"");
   if(/kategori/i.test(m))return "Kategori sorunu: Düzelt ile kategori eşleştirmesini kontrol edin.";
   return ""}
 async function gdTekrarEkle(l){if(gdIs)return;const f=firmaId;gdIs="Hazırlanıyor…";render();const is=[],eksik=[];
+  if(l.length>1)l=l.filter(x=>{const d=x.p==="amazon"?pzAmzDur(x.mesaj):"";if(d)eksik.push(x.u.ad+": "+d);return !d});
   try{for(const [i,x] of l.entries()){if(firmaId!==f)return;gdIs=`Hazırlanıyor… ${i+1}/${l.length}`;renderSonra();
       // Katalogtan eklemede hata almış ürün yeniden yine katalogtan denenir (yeni ürün açılmasın)
       try{const r=await pzUrunGovde({...x.u,miktar:stokMiktar(x.u),_katalog:/^Katalogtan ekle/.test(String(x.mesaj||""))},x.p);if((r.ek||[]).length||!r.govde||r.birak)eksik.push(x.u.ad+" ("+PZ_ADLAR[x.p]+"): "+(r.birak?r.bilgi+" (ürünü seçip pazaryerinde açma penceresinden işaretleyin)":(r.ek||[]).join(", ")));else is.push({id:x.id,p:x.p,govde:r.govde,u:x.u})}
@@ -8426,7 +8451,8 @@ async function gdTekrarEkle(l){if(gdIs)return;const f=firmaId;gdIs="Hazırlanıy
 async function gdOnaySorgula(){if(gdIs)return;const f=firmaId,l=pzGonderimListe().filter(x=>x.durum==="gonderildi"&&(!ui.gdPz||x.p===ui.gdPz));if(!l.length)return;
   let yk={},n=0,tamam=0,red=0;const kaydet=async()=>{if(!Object.keys(yk).length)return;const t=((state.ayarEk||{}).pzUrunAc||{}),y={...t};for(const id of Object.keys(yk))y[id]={...(t[id]||{}),...yk[id]};await api.setDoc("ayar","pzUrunAc",y);yk={}};
   try{for(const x of l){if(firmaId!==f)return;n++;gdIs=`Onay durumları soruluyor… ${n}/${l.length}`;renderSonra();
-      try{const r=await pzCagir({islem:"urunSonuc",pazaryeri:x.p,kod:x.u.kod||x.u.barkod,id:x.sid||""});
+      try{const r=pzAcSonuc(x.p,await pzCagir({islem:"urunSonuc",pazaryeri:x.p,kod:x.u.kod||x.u.barkod,id:x.sid||""}));
+        if(r.katalog&&x.mesaj!==r.mesaj){const o=pzAcOku(x.p,(((state.ayarEk||{}).pzUrunAc||{})[x.id]||{})[x.p]);if(o)(yk[x.id]=yk[x.id]||{})[x.p]={...o,mesaj:r.mesaj}}
         if(r.durum==="tamam"||r.durum==="hata"){const o=(((state.ayarEk||{}).pzUrunAc||{})[x.id]||{})[x.p]||{};(yk[x.id]=yk[x.id]||{})[x.p]={...o,durum:r.durum,mesaj:String(r.mesaj||"").slice(0,300),zaman:Date.now()};if(r.durum==="tamam")tamam++;else red++}}
       catch(e){/* sonra yeniden sorulur */}
       if(n%20===0)await kaydet()}
@@ -8530,7 +8556,7 @@ async function pzTopluGuncelleModal(op){op=op||{};
         const bek=Object.keys(sd).filter(k=>sd[k]==="gonderildi"&&kimlik[k]);if(!bek.length)break;
         for(const k of bek){const [id,p]=k.split("|"),u=urunler.find(x=>x.id===id);
           try{const r=p==="hepsiburada"?await pzHbCagir({islem:"urunSonuc",id:kimlik[k]}):await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u.kod||u.barkod,id:kimlik[k]});
-            if(r.durum==="tamam"){sd[k]="tamam";sonuc[k]=`<span style="color:var(--accent,#17624d);font-weight:600">✓ içerik güncellendi</span>`}
+            if(r.durum==="tamam"||pzAmzKatalogMu(p,r.mesaj)){sd[k]="tamam";sonuc[k]=`<span style="color:var(--accent,#17624d);font-weight:600">✓ içerik güncellendi</span>`}
             else if(r.durum==="hata"){sd[k]="red";sonuc[k]=`<span class="neg">✕ reddedildi: ${esc(String(r.mesaj||"").slice(0,250))}</span>`}}
           catch(err){/* sonraki turda */}}
         if(root.isConnected)ciz()}}
@@ -8560,13 +8586,14 @@ const pzGeciciRozet=d=>!!d&&d[0]!==1&&/^(gönderildi|açıldı), onay/.test(Stri
 // l: [{u,p,kayit}] · her pazaryeri kendi sırasında, hepsi aynı anda sorulur (yalnız okur); sonuçlar sonda tek seferde pzUrunAc'a yazılır
 async function pzAcSonucSor(l,her,devam){const f=firmaId,kul=new Map(),yk={};for(const x of l){if(!kul.has(x.p))kul.set(x.p,[]);kul.get(x.p).push(x)}
   await Promise.all([...kul.values()].map(async k=>{for(const x of k){if(firmaId!==f||!devam())return;let r;
-    try{r=await pzCagir({islem:"urunSonuc",pazaryeri:x.p,kod:x.u.kod||x.u.barkod,id:x.kayit.id||""})}catch(e){r={durum:"okunamadi",mesaj:String((e&&e.message)||e)}}
+    try{r=pzAcSonuc(x.p,await pzCagir({islem:"urunSonuc",pazaryeri:x.p,kod:x.u.kod||x.u.barkod,id:x.kayit.id||""}))}catch(e){r={durum:"okunamadi",mesaj:String((e&&e.message)||e)}}
     if(firmaId!==f)return;let yeni=null;
     if(r&&(r.durum==="tamam"||r.durum==="hata")){yeni={...x.kayit,durum:r.durum,mesaj:String(r.mesaj||"").slice(0,300),zaman:Date.now()};(yk[x.u.id]=yk[x.u.id]||{})[x.p]=yeni}
+    else if(r&&r.katalog&&x.kayit.mesaj!==r.mesaj)(yk[x.u.id]=yk[x.u.id]||{})[x.p]={...x.kayit,mesaj:r.mesaj};
     await her(x,r||{},yeni)}}));
   if(firmaId!==f||!Object.keys(yk).length)return;
   // Bu arada yeniden gönderilmiş olanın kaydına dokunulmaz (işlem numarası aynı olmalı)
-  const t=(state.ayarEk||{}).pzUrunAc||{},n={...t};let v=0;for(const id of Object.keys(yk))for(const p of Object.keys(yk[id])){const o=(t[id]||{})[p]||{};if(o.durum==="gonderildi"&&String(o.id||"")===String(yk[id][p].id||"")){n[id]={...(n[id]||{}),[p]:yk[id][p]};v++}}
+  const t=(state.ayarEk||{}).pzUrunAc||{},n={...t};let v=0;for(const id of Object.keys(yk))for(const p of Object.keys(yk[id])){const o=pzAcOku(p,(t[id]||{})[p])||{};if(o.durum==="gonderildi"&&String(o.id||"")===String(yk[id][p].id||"")){n[id]={...(n[id]||{}),[p]:yk[id][p]};v++}}
   if(v)await api.setDoc("ayar","pzUrunAc",n)}
 async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri), duzelt ("id|p": açılınca düzeltme bölümü)}
   if(firmaRol!=="sahip"||state.readonly){toast("Pazaryerlerinde ürün açmak için firma sahibi olmalısınız");return}
@@ -8599,11 +8626,11 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
   let hucre=[];// {u,p,ek[],govde,durum:"hazir"|"var"|"once"|"eksik", ilan (var), kayit (once), onceki (daha önce reddedilen gönderim)}
   const birak=new Set(),soruluyor=new Set(),okunamadi=new Set(),elle=new Set();let sorBilgi="";// birak: kullanıcının işaretini kaldırdığı hücreler · elle: sıradan sonra bu pencereden tek tek yeniden gönderilenler
   const sonuc={},sd={};let gonderildi=false,duz="";// sonuc: hücrenin gönderim sonucu (html) · sd: sonucun türü (hata | red | gonderildi | zatenVar | tamam) · duz: düzeltilen hücre
-  const hesapla=async(u,p,k)=>{const h={u,p,ek:[],govde:null,durum:"eksik"},d=pzIlanDurum(u,p),kay=((k||acKayit())[u.id]||{})[p]||null;
-    if(d&&!(pzGeciciRozet(d)&&kay&&kay.durum!=="zatenVar")){h.durum="var";h.ilan=d}
+  const hesapla=async(u,p,k)=>{const h={u,p,ek:[],govde:null,durum:"eksik"},d=pzIlanDurum(u,p),kay=pzAcOku(p,((k||acKayit())[u.id]||{})[p])||null,dur=p==="amazon"&&!!kay&&kay.durum==="hata"&&!!pzAmzDur(kay.mesaj);
+    if(d&&!(pzGeciciRozet(d)&&kay&&kay.durum!=="zatenVar")&&!(dur&&d[0]!==1)){h.durum="var";h.ilan=d}
     else if(pzTISirada(u.id,p))h.durum="sirada";
     else if(k&&kay&&/^(gonderildi|tamam)$/.test(kay.durum)){h.durum="once";h.kayit=kay}
-    else{if(kay&&kay.durum==="hata")h.onceki=kay;try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u),_katalog:!!op.katalog&&!op.oto,_oto:!!op.oto},p);h.ek=r.ek||[];h.govde=r.govde;h.yol=r.yol||"";h.bilgi=r.bilgi||"";h.birak=!!r.birak;if(h.birak)birak.add(u.id+"|"+p)}catch(err){h.ek=[err.message||String(err)]}h.durum=h.ek.length||!h.govde?"eksik":"hazir"}
+    else{if(kay&&kay.durum==="hata")h.onceki=kay;try{const r=await pzUrunGovde({...u,miktar:stokMiktar(u),_katalog:!!op.katalog&&!op.oto,_oto:!!op.oto},p);h.ek=r.ek||[];h.govde=r.govde;h.yol=r.yol||"";h.bilgi=r.bilgi||"";h.birak=!!r.birak||dur;if(h.birak)birak.add(u.id+"|"+p)}catch(err){h.ek=[err.message||String(err)]}h.durum=h.ek.length||!h.govde?"eksik":"hazir"}
     return h};
   const katalogRed=h=>{if(h.durum==="hazir"&&h.onceki&&/not_matched|FAILED_TO_MATCH/i.test(String(h.onceki.mesaj||"")))birak.add(h.u.id+"|"+h.p);return h};
   const ozet=()=>{const say=d=>hucre.filter(h=>h.durum===d).length;
@@ -8620,10 +8647,10 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       const bil=h.bilgi?`<div class="muted" style="font-size:.72rem;max-width:220px">${esc(h.bilgi)}</div>`:"";
       if(s)return `<td${ek}><div style="font-size:.78rem">${s}</div>${sd[k]==="hata"||sd[k]==="red"?`<div><button class="small" type="button" data-m="tekrar" data-k="${esc(k)}" style="margin-top:4px">↻ Tekrar gönder</button></div>`:""}${sd[k]==="hata"||sd[k]==="red"?`<div>${dz}</div>`:""}</td>`;
       if(h.durum==="hazir"&&gonderildi)return `<td${ek}><div style="font-size:.78rem;color:var(--accent,#17624d);font-weight:600">hazır</div>${bil}${red}<button class="small primary" type="button" data-m="tekrar" data-k="${esc(k)}" style="margin-top:4px">🚀 Gönder</button>${red?" "+dz:""}</td>`;
-      if(h.durum==="hazir")return `<td${ek}><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-tac="${esc(k)}" ${birak.has(k)?"":"checked"}> ${h.yeniden?"yeniden gönder":"hazır"}</label>${h.yol?`<div class="muted" style="font-size:.72rem">${h.yol==="ilan"?"Seyfi ilanına 2. satıcı":h.yol==="amzilan"?"var olan Amazon ilanına satıcı":"yeni ürün"+(p==="amazon"?(pzAmzMarka(u.marka)===PZ_AMZ_GENEL?" · markasız, barkodsuz":""):pzKimlik(u.marka)==="SEYFIKIRTASIYE"?" · marka "+PZ_YENI_MARKA:"")}</div>`:""}${bil}${red?red+dz:""}</td>`;
+      if(h.durum==="hazir")return `<td${ek}><label style="display:flex;gap:4px;align-items:center;font-size:.78rem;color:var(--accent,#17624d);font-weight:600"><input type="checkbox" data-tac="${esc(k)}" ${birak.has(k)?"":"checked"}> ${h.yeniden?"yeniden gönder":"hazır"}</label>${h.yol?`<div class="muted" style="font-size:.72rem">${h.yol==="ilan"?"Seyfi ilanına 2. satıcı":h.yol==="amzilan"?"var olan Amazon ilanına satıcı":"yeni ürün"+(p==="amazon"?(pzAmzMarka(u.marka)===PZ_AMZ_GENEL?" · markasız":"")+(h.govde&&h.govde.barkod?" · barkod "+esc(h.govde.barkod):" · barkodsuz"):pzKimlik(u.marka)==="SEYFIKIRTASIYE"?" · marka "+PZ_YENI_MARKA:"")}</div>`:""}${bil}${red?red+dz:""}</td>`;
       if(h.durum==="var")return `<td class="muted" style="font-size:.78rem">● zaten var${h.ilan&&h.ilan[0]!==1&&h.ilan[2]?`<div style="font-size:.72rem">${esc(String(h.ilan[2]).slice(0,80))}</div>`:""}</td>`;
       if(h.durum==="once"){const kz=h.kayit,ac=kz.durum==="tamam",bek=soruluyor.has(k),eski=Date.now()-(Number(kz.zaman)||0)>30*60000;
-        return `<td class="muted" style="font-size:.78rem">${bek?"⏳ sonucu soruluyor…":ac?`<span style="color:var(--accent,#17624d);font-weight:600">✓ açıldı / onaya düştü</span>`:"⏳ pazaryerinin onayı bekleniyor"}<div style="font-size:.72rem">${esc(pzAcZaman(kz.zaman))}${ac?"":"'de gönderildi"}</div>${!bek&&okunamadi.has(k)?`<div class="neg" style="font-size:.72rem">sonucu şu an okunamadı</div>`:""}${!bek&&eski?`<button class="small ghost" type="button" data-m="yeniden" data-k="${esc(k)}" style="margin-top:4px" title="Bu ürünü bu pazaryerine bir kez daha gönderilecekler arasına alır">↻ Yeniden gönder</button>`:""}</td>`}
+        return `<td class="muted" style="font-size:.78rem">${bek?"⏳ sonucu soruluyor…":ac?`<span style="color:var(--accent,#17624d);font-weight:600">✓ açıldı / onaya düştü</span>`:pzAmzKatalogMu(p,kz.mesaj)?"⏳ Amazon kataloğunda görünüyor, satışı henüz açılmadı":"⏳ pazaryerinin onayı bekleniyor"}<div style="font-size:.72rem">${esc(pzAcZaman(kz.zaman))}${ac?"":"'de gönderildi"}</div>${!bek&&okunamadi.has(k)?`<div class="neg" style="font-size:.72rem">sonucu şu an okunamadı</div>`:""}${!bek&&eski?`<button class="small ghost" type="button" data-m="yeniden" data-k="${esc(k)}" style="margin-top:4px" title="Bu ürünü bu pazaryerine bir kez daha gönderilecekler arasına alır">↻ Yeniden gönder</button>`:""}</td>`}
       if(h.durum==="sirada")return `<td class="muted" style="font-size:.78rem">⏳ sırada (sunucuda)</td>`;
       return `<td${ek}><div class="neg" style="font-size:.75rem;max-width:180px">${esc(h.ek.join(", "))}</div>${dz}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
   openModal(`<div class="section-head"><h2>${op.oto?"🔀 Arvenato'ya yerleştir":op.katalog?"📚 Katalogtan ekle":"🚀 Pazaryerlerinde toplu aç"}</h2><button class="ghost small" data-m="close" type="button">Kapat</button></div>
@@ -8652,6 +8679,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       for(const x of l)soruluyor.add(x.u.id+"|"+x.p);let n=0,ok=0,red=0,cz=0;const bilgi=()=>`⏳ Daha önce gönderilen ${l.length} gönderimin sonucu pazaryerlerine soruluyor… ${n}/${l.length}`;sorBilgi=bilgi();ciz();
       try{await pzAcSonucSor(l,async(x,r,yeni)=>{const k=x.u.id+"|"+x.p,i=hucre.findIndex(h=>h.u.id===x.u.id&&h.p===x.p);n++;soruluyor.delete(k);sorBilgi=bilgi();
           if(r.durum==="okunamadi")okunamadi.add(k);else okunamadi.delete(k);
+          if(r.katalog&&i>=0&&hucre[i].durum==="once")hucre[i].kayit={...hucre[i].kayit,mesaj:r.mesaj};
           if(yeni){if(yeni.durum==="tamam")ok++;else red++;if(i>=0&&hucre[i].durum==="once"&&!sonuc[k])hucre[i]=katalogRed(await hesapla(hucre[i].u,x.p,{[x.u.id]:{[x.p]:yeni}}))}
           if(root.isConnected&&Date.now()-cz>700){cz=Date.now();ciz()}},()=>root.isConnected);
         sorBilgi=`Daha önce gönderilen ${l.length} gönderimin sonucu soruldu: ${ok} açıldı · ${red} reddedildi · ${l.length-ok-red} bekliyor.${red?" Reddedilenlerin sebebi tabloda yazıyor; yeniden gönderilebilecekler işaretli geldi.":""}`}
@@ -8663,7 +8691,8 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
         const t=acKayit(),bek=[];for(const u of urunler)for(const p of pzl)if(sd[u.id+"|"+p]==="gonderildi"&&((t[u.id]||{})[p]||{}).durum==="gonderildi")bek.push([u.id,p]);
         if(!Object.values(sd).includes("gonderildi"))break;if(!bek.length)continue;/* v394: kayıt sunucudan henüz gelmediyse sonraki turda bakılır */const yk={};
         for(const [id,p] of bek){const u=urunler.find(x=>x.id===id),o=t[id][p],k=id+"|"+p;
-          try{const r=await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u.kod||u.barkod,id:o.id||""});
+          try{const r=pzAcSonuc(p,await pzCagir({islem:"urunSonuc",pazaryeri:p,kod:u.kod||u.barkod,id:o.id||""}));
+            if(r.katalog&&sonuc[k]!==PZ_AMZ_KATALOG_H){sonuc[k]=PZ_AMZ_KATALOG_H;(yk[id]=yk[id]||{})[p]={...o,mesaj:r.mesaj}}
             if(r.durum==="tamam"||r.durum==="hata"){(yk[id]=yk[id]||{})[p]={...o,durum:r.durum,mesaj:String(r.mesaj||"").slice(0,300),zaman:Date.now()};
               if(r.durum==="tamam"){sonuc[k]=`<span style="color:var(--accent,#17624d);font-weight:600">✓ açıldı / onaya düştü</span>`;sd[k]="tamam";
                 const d0=pzIlanDurum(u,p);if(!d0||d0[0]!==1){if(pzIlanYaz(u,p,[0,pzSifirGider(u,p)?0:Math.max(0,Math.floor(stokMiktar(u))),"açıldı, onay / satışa açılma bekleniyor"]))pzIlanSakla()}}
@@ -8729,10 +8758,10 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       if(!D||D.id!==id||D.p!==p)return;
       const z=l.filter(o=>o.zorunlu&&!pzMarkaOz(o));D.oz=z;D.mensei=l.find(o=>pzMenseiOz(o,p)&&!o.zorunlu)||null;
       const varsay=(D.katSec?{}:((eK&&eK.ozellik)||{})),urunOz=((u.pzOzellik||{})[p])||{};
-      alan.innerHTML=z.length?`<div style="font-size:.85rem"><b>Zorunlu özellikler</b> <span class="muted">— boş bıraktığınız alanlar kategorinin varsayılanını kullanır</span></div><div class="grid2">${z.map(o=>{const v=(urunOz[o.id]||{}).deger||"",vs=(varsay[o.id]||{}).deger||"",dl="tddl_"+String(o.id).replace(/\W/g,"");
+      alan.innerHTML=z.length?`<div style="font-size:.85rem"><b>Zorunlu özellikler</b> <span class="muted">— boş bıraktığınız alanlar kategorinin varsayılanını kullanır</span></div><div class="grid2">${z.map(o=>{const dg=x=>{const y=(x[o.id]||{}).deger||"";return p==="amazon"&&pzAmzBos(o.id,y)?"":y},v=dg(urunOz),vs=dg(varsay),dl="tddl_"+String(o.id).replace(/\W/g,"");
           const bos=!v&&!vs;
           return `<div class="field"><label for="tdoz_${esc(o.id)}">${esc(o.ad)}${o.serbest?' <span class="muted">· serbest</span>':""}</label><input id="tdoz_${esc(o.id)}" data-tdoz="${esc(o.id)}" list="${dl}" value="${esc(v)}" placeholder="${vs?"varsayılan: "+esc(vs):(o.degerler.length?"Listeden seçin":"Değer yazın")}" style="${bos?"border-color:var(--neg,#c0392b)":""}"><datalist id="${dl}">${o.degerler.slice(0,3000).map(x=>`<option value="${esc(x.ad)}"></option>`).join("")}</datalist></div>`}).join("")}</div>
-        <label style="font-size:.82rem;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tdOzVars" checked> Girdiğim değerleri bu kategorinin varsayılanı yap (aynı kategorideki diğer ürünler için de geçerli olsun)</label>`
+        <label style="font-size:.82rem;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tdOzVars" ${p==="amazon"?"":"checked"}> Girdiğim değerleri bu kategorinin varsayılanı yap (aynı kategorideki diğer ürünler için de geçerli olsun)</label>`
         :`<div class="muted" style="font-size:.82rem">Bu kategoride (marka dışında) zorunlu özellik yok.</div>`;
       if(D.mensei){const v=(urunOz["1192"]||{}).deger||"",vs=(varsay["1192"]||{}).deger||"";alan.insertAdjacentHTML("beforeend",`<div class="field"><label for="tdMensei">Menşei <span class="muted">· ürünün üretildiği ülke (TR = Türkiye, CN = Çin); yalnız bu ürüne yazılır</span></label><input id="tdMensei" list="tdMenseiL" value="${esc(v)}" placeholder="${vs?"varsayılan: "+esc(vs):"Listeden seçin"}"><datalist id="tdMenseiL">${pzOzSecenek(D.mensei,p)}</datalist></div>`)}};
     const duzeltKaydet=async b=>{if(!D)return;const {id,p}=D,er=ic.querySelector("#tdErr");er.textContent="";
@@ -8834,8 +8863,9 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
           if(x.durum==="bekliyor"){h=`<span class="muted">⏳ sırada (sunucuda)</span>`;t=""}
           else if(x.durum==="isleniyor"){h=`<span class="muted">gönderiliyor…</span>`;t=""}
           else if(s.durum==="zatenVar"){h=`<span class="muted">● zaten var</span>`;t="zatenVar"}
+          else if(s.durum==="gonderildi"&&pzAmzKatalogMu(x.pazaryeri,s.mesaj)){h=PZ_AMZ_KATALOG_H;t="gonderildi"}
           else if(s.durum==="gonderildi"&&s.kontrol==="tamam"){h=`<span style="color:var(--accent,#17624d);font-weight:600">✓ açıldı / onaya düştü</span>`;t="tamam"}
-          else if(s.durum==="gonderildi"){if(sd[k]==="tamam"||sd[k]==="red")continue;/* v394: sonucu öğrenilmiş hücre "onay bekleniyor"a dönmez */h=`<span class="muted">⏳ gönderildi, onay bekleniyor</span>`;t="gonderildi"}
+          else if(s.durum==="gonderildi"){if(sd[k]==="tamam"||sd[k]==="red"||sonuc[k]===PZ_AMZ_KATALOG_H)continue;/* v394: sonucu öğrenilmiş hücre "onay bekleniyor"a dönmez */h=`<span class="muted">⏳ gönderildi, onay bekleniyor</span>`;t="gonderildi"}
           else if(s.kontrol==="hata"){h=`<span class="neg">✕ reddedildi: ${esc(String(s.mesaj||"").slice(0,200))}</span>`;t="red"}
           else{h=`<span class="neg">✕ ${esc(s.mesaj||"")}</span>`;t="hata"}
           if(sonuc[k]!==h){sonuc[k]=h;sd[k]=t;degisti=true}}
@@ -8846,7 +8876,7 @@ async function pzTopluAcModal(op){op=op||{};// op: {ids, p (yalnız bu pazaryeri
       // Çok üründe (ör. 6.500 × 5) hazırlık sürer: ilerleme gösterilir
       let n=0;const top=urunler.length*pzl.length;
       // v407: Amazon'a önden sorulacaklar dörder dörder sorulur (cevap 10 dk saklanır; aşağıdaki hazırlık aynı cevabı kullanır)
-      if(pzl.includes("amazon")&&(op.oto||!op.katalog)){const l=urunler.filter(u=>u.ortakFirma&&u.ortakUrun);let i=0,m=0;
+      if(pzl.includes("amazon")&&(op.oto||!op.katalog)){const l=urunler;let i=0,m=0;
         await Promise.all([0,1,2,3].map(async()=>{while(i<l.length&&root.isConnected){await hesapla(l[i++],"amazon",k);m++;if(root.isConnected)ic.innerHTML=`<div class="muted">Amazon'a önden soruluyor (hiçbir şey gönderilmez)… ${m.toLocaleString("tr-TR")} / ${l.length.toLocaleString("tr-TR")}</div>`}}));
         if(!root.isConnected)return}
       for(const u of urunler)for(const p of pzl){hucre.push(katalogRed(await hesapla(u,p,k)));if(++n%250===0&&root.isConnected)ic.innerHTML=`<div class="muted">${n.toLocaleString("tr-TR")} / ${top.toLocaleString("tr-TR")} hazırlandı…</div>`}
@@ -9506,7 +9536,7 @@ async function pzIlanSeciliOku(ids,bagli){const f=firmaId;const urunler=ids.map(
             if(!bulundu&&pzIlanKaldir(u,p))n++;pzIlanIs.adet++;sayac()}}
         else if(p==="amazon"){for(const u of urunler){if(pzIlan.firma!==f)return;const kod=String(u.kod||u.barkod||"").trim();if(!kod)continue;
             const r=await pzCagir({islem:"urunSonuc",pazaryeri:p,kod});
-            if(r.durum==="tamam"){const sat=/satışta/.test(String(r.mesaj||""));if(pzIlanYaz(u,p,[sat?1:0,Math.max(0,Math.floor(Number(u.miktar)||0)),sat?(r.asin||""):String(r.mesaj||"")+(r.asin?" · "+r.asin:""),Number(u.satisFiyat)||0]))n++}
+            const kt=pzAmzKatalogMu(p,r.mesaj);if(r.durum==="tamam"||kt){const sat=!kt&&/satışta/.test(String(r.mesaj||""));if(pzIlanYaz(u,p,[sat?1:0,Math.max(0,Math.floor(Number(u.miktar)||0)),sat?(r.asin||""):String(r.mesaj||"")+(r.asin?" · "+r.asin:""),Number(u.satisFiyat)||0]))n++}
             else if(r.durum==="hata"){if(pzIlanYaz(u,p,[0,0,String(r.mesaj||"hata").slice(0,200),0]))n++}
             else if(/henüz işliyor/.test(String(r.mesaj||""))){if(pzIlanKaldir(u,p))n++}
             pzIlanIs.adet++;sayac()}}
